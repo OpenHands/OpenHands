@@ -1,8 +1,34 @@
-import type { GitChangeDiff } from "#/api/open-hands.types";
+import type { GitChangeDiff, GitChangeStatus } from "#/api/open-hands.types";
 
 export interface GitDiffLineStats {
   additions: number;
   deletions: number;
+}
+
+// Git looks for a NUL byte in the first 8000 bytes of a blob (FIRST_FEW_BYTES
+// in git's xdiff-interface.c).
+const BINARY_SNIFF_LENGTH = 8000;
+
+function containsNulByte(value: string | null | undefined): boolean {
+  return (
+    typeof value === "string" &&
+    value.slice(0, BINARY_SNIFF_LENGTH).includes("\u0000")
+  );
+}
+
+/**
+ * Git treats a blob with a NUL byte near its start as binary and gives it no
+ * line stats. The agent server decodes blobs as text with replacement, which
+ * keeps NUL bytes, so the same check works on the decoded strings. U+FFFD is
+ * not a binary marker: a text file that is not valid UTF-8 (for example a
+ * Latin-1 file) decodes with U+FFFD, and git still counts its lines.
+ */
+function isBinaryGitDiff(diff: GitChangeDiff & { diff?: string }): boolean {
+  return (
+    containsNulByte(diff.diff) ||
+    containsNulByte(diff.original) ||
+    containsNulByte(diff.modified)
+  );
 }
 
 export function countUnifiedDiffStats(diff: string): {
@@ -493,11 +519,40 @@ class LineAligner {
 export function countGitChangeDiffStats(
   diff: GitChangeDiff & { diff?: string },
 ): GitDiffLineStats {
+  if (isBinaryGitDiff(diff)) {
+    return { additions: 0, deletions: 0 };
+  }
+
   if (typeof diff.diff === "string" && diff.diff.length > 0) {
     return countUnifiedDiffStats(diff.diff);
   }
 
   return countTextDiffStats(diff.original ?? "", diff.modified ?? "");
+}
+
+export interface GitChangeDiffEntry {
+  status: GitChangeStatus;
+  diff: (GitChangeDiff & { diff?: string }) | null | undefined;
+}
+
+/**
+ * Line stats for a whole change list: the sum of each file's stats. A change
+ * whose diff request failed or is still loading contributes nothing.
+ *
+ * A rename is only treated as one when the agent server reports it (status
+ * "R", from Git's own rename detection): its diff then holds the old and new
+ * blobs, so an unchanged rename counts no lines. A DELETED and an ADDED file
+ * are never paired by comparing their returned contents, because the server
+ * normalizes line terminators and equal strings do not prove an exact rename.
+ */
+export function countGitChangesDiffStats(
+  entries: GitChangeDiffEntry[],
+): GitDiffLineStats {
+  return sumGitDiffLineStats(
+    entries.flatMap((entry) =>
+      entry.diff ? [countGitChangeDiffStats(entry.diff)] : [],
+    ),
+  );
 }
 
 export function sumGitDiffLineStats(
