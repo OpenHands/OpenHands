@@ -7,11 +7,13 @@ import {
   resolveView,
 } from "#/components/features/factories/factory-card-options";
 import { MetricCard } from "#/components/features/factories/metric-card/metric-card";
+import { MetricChart } from "#/components/features/factories/metric-card/metric-chart";
 import { I18nKey } from "#/i18n/declaration";
 import type {
   MetricCardDeclaration,
   MetricCardRead,
   MetricCardView,
+  MetricPoint,
 } from "#/types/factory-cards";
 
 const declaration = (id: string) => {
@@ -101,8 +103,12 @@ describe("MetricCard", () => {
     });
 
     // Assert
-    expect(screen.getByTestId("metric-sparkline")).toBeInTheDocument();
-    expect(screen.getByTestId("metric-sparkline-open")).toBeInTheDocument();
+    const sparkline = screen.getByTestId("metric-sparkline");
+    const open = screen.getByTestId("metric-sparkline-open");
+    for (const path of sparkline.querySelectorAll("path")) {
+      expect(path.getAttribute("d")).not.toMatch(/NaN/i);
+    }
+    expect(open.getAttribute("d")).toMatch(/L[\d.]+ [\d.]+/);
   });
 
   it("formats a median duration and puts its footnote before n", async () => {
@@ -176,6 +182,45 @@ describe("MetricCard", () => {
     expect(screen.getByTestId("metric-card-sample")).toHaveTextContent(
       I18nKey.FACTORIES$CARD_SAMPLE,
     );
+  });
+
+  it("draws a sparkline whose omitted and null buckets are gaps, with no NaN", () => {
+    // Arrange
+    const card = declaration("sample:merged-prs-per-day");
+    const omitted = undefined as unknown as number | null;
+    const points: MetricPoint[] = [
+      { time: "2026-12-14T00:00:00Z", value: 4, state: "complete" },
+      { time: "2026-12-15T00:00:00Z", value: omitted, state: "complete" },
+      { time: "2026-12-16T00:00:00Z", value: 2, state: "complete" },
+      { time: "2026-12-17T00:00:00Z", value: null, state: "complete" },
+      { time: "2026-12-18T00:00:00Z", value: 1, state: "partial" },
+    ];
+
+    // Act
+    render(
+      <MetricChart
+        chart="sparkline"
+        points={points}
+        display={card.display}
+        asOf="2026-12-18T11:00:00Z"
+        title={card.display.title}
+        bucketUnit="day"
+      />,
+    );
+
+    // Assert
+    const sparkline = screen.getByTestId("metric-sparkline");
+    const solid = sparkline.querySelector("path:not([data-testid])");
+    const open = screen.getByTestId("metric-sparkline-open");
+    const solidD = solid?.getAttribute("d") ?? "";
+    const openD = open.getAttribute("d") ?? "";
+
+    expect(solidD).not.toMatch(/NaN/i);
+    expect(openD).not.toMatch(/NaN/i);
+    expect(solidD.split(/[ML]/).filter(Boolean)).toHaveLength(2);
+    expect(solidD).toMatch(/^M[\d.]+ [\d.]+ M[\d.]+ [\d.]+$/);
+    expect(openD).toMatch(/^M[\d.]+ [\d.]+$/);
+    expect(openD).not.toMatch(/L/);
   });
 
   it("names the period in the n footer", async () => {

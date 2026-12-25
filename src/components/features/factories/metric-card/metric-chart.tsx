@@ -121,7 +121,7 @@ function sparkPath(coords: { x: number; y: number | null }[]) {
   let d = "";
   let pen = false;
   for (const { x, y } of coords) {
-    if (y === null) {
+    if (y == null) {
       pen = false;
     } else {
       d += `${pen ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)} `;
@@ -143,7 +143,7 @@ function Sparkline({
   const coords = points.map((point, index) => ({
     x: index * step,
     y:
-      point.value === null || max === 0
+      point.value == null || max === 0
         ? null
         : SPARK_H - (point.value / max) * SPARK_H,
   }));
@@ -183,7 +183,7 @@ function Sparkline({
         ) : null}
       </svg>
       {/* Outside the stretched SVG, so the end dot stays round. */}
-      {end && end.y !== null ? (
+      {end && end.y != null ? (
         <span
           aria-hidden
           className={cn(

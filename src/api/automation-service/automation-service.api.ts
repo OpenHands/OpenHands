@@ -239,7 +239,8 @@ export interface AutomationVersionInfo {
 
 interface FactoryPageCardReadWirePoint {
   time: string;
-  value: number | null;
+  /** Absent on an empty bucket from some service versions. */
+  value?: number | null;
   count: number;
   state: BucketState;
   reported?: number | null;
@@ -324,7 +325,7 @@ function seriesResult(
   const headline = request?.headline ?? "window_total";
   const operation = request?.operation ?? "sum";
   const reported = points.filter(
-    (point) => point.value !== null && point.count > 0,
+    (point) => point.value != null && point.count > 0,
   );
   const total =
     operation === "sum" || operation === "count"
@@ -398,7 +399,7 @@ function toMetricCardRead(
         }),
         points: points.map(({ time, value, state, reported, expected }) => ({
           time,
-          value,
+          value: value ?? null,
           state,
           ...(typeof reported === "number" && { reported }),
           ...(typeof expected === "number" && { expected }),
