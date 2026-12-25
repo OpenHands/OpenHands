@@ -44657,6 +44657,24 @@
     "ca": "Cada {{weekday}} a les {{time}}",
     "id": "Setiap {{weekday}} pukul {{time}}"
   },
+  "AUTOMATIONS$SCHEDULE$ONCE_ON": {
+    "en": "Once on {{date}} at {{time}}",
+    "ja": "{{date}} {{time}} に1回のみ",
+    "zh-CN": "仅一次：{{date}} {{time}}",
+    "zh-TW": "僅一次：{{date}} {{time}}",
+    "ko-KR": "{{date}} {{time}}에 한 번만",
+    "no": "Én gang {{date}} kl. {{time}}",
+    "it": "Una volta il {{date}} alle {{time}}",
+    "pt": "Uma vez em {{date}} às {{time}}",
+    "es": "Una vez el {{date}} a las {{time}}",
+    "ar": "مرة واحدة في {{date}} عند {{time}}",
+    "fr": "Une fois le {{date}} à {{time}}",
+    "tr": "Bir kez {{date}} {{time}}",
+    "de": "Einmal am {{date}} um {{time}}",
+    "uk": "Один раз: {{date}} о {{time}}",
+    "ca": "Una vegada el {{date}} a les {{time}}",
+    "id": "Sekali pada {{date}} pukul {{time}}"
+  },
   "AUTOMATIONS$SECTION$ACTION": {
     "en": "Action",
     "ja": "アクション",

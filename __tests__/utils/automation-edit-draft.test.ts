@@ -52,6 +52,22 @@ describe("setupDraftFromAutomation", () => {
       expected: { triggerKind: "cron", frequency: "hourly" },
     },
     {
+      name: "one-time cron",
+      automation: automation({
+        trigger: {
+          type: "cron",
+          schedule: "0 10 5 3 * 0 2027",
+          timezone: "America/New_York",
+        },
+      }),
+      expected: {
+        triggerKind: "cron",
+        frequency: "once",
+        scheduleDateTime: "2027-03-05T10:00",
+        timezone: "America/New_York",
+      },
+    },
+    {
       name: "custom cron",
       automation: automation({
         trigger: { type: "cron", schedule: "*/17 * * * *" },
