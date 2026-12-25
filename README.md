@@ -170,7 +170,12 @@ OH_CONVERSATION_RUNTIME=docker agent-canvas
 
 Open [http://localhost:8000](http://localhost:8000) and start a new conversation. Existing local conversations are not converted. Each container mounts its conversation's workspace and persisted state, so workspace files and conversation history survive container replacement. Conversations using the same host workspace still share those files; choose separate directories or worktrees to avoid conflicting edits.
 
-This setting isolates conversation execution; it does not move the entire Canvas or automation service into a sandbox. For Windows, see [README.windows.md](./README.windows.md#option-3-with-multiple-docker-sandboxes-wsl-2).
+This setting isolates conversation execution; it does not move the entire Canvas or automation service into a sandbox.
+
+> [!NOTE]
+> The Docker runtime also disables host-folder workspaces unless you opt back in: without `OH_CONVERSATION_RUNTIME_SELECTABLE`, the backend reports no `local` runtime, so the workspace picker is read-only and projects cannot be attached. Start with `OH_CONVERSATION_RUNTIME_SELECTABLE=true` to keep host folders selectable. [Self-hosting](./docs/SELF_HOSTING.md#host-folders-with-the-docker-conversation-runtime) covers that interaction and the session-key policy for non-loopback binds.
+
+For Windows, see [README.windows.md](./README.windows.md#option-3-with-multiple-docker-sandboxes-wsl-2).
 
 ### Option 4: From Source
 
