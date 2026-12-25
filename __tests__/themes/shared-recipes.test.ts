@@ -11,7 +11,12 @@ import { SystemMessageContent } from "#/components/features/conversation-panel/s
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile } from "@tailwindcss/node";
-import { parse } from "postcss";
+import postcss, { parse } from "postcss";
+import prefixer from "postcss-prefix-selector";
+import {
+  AGENT_SERVER_UI_SCOPE_SELECTOR,
+  transformAgentServerUISelector,
+} from "#/styles/agent-server-ui-style-scope";
 import { beforeAll, describe, expect, it } from "vitest";
 import { extensionModuleCardPillClassName } from "#/utils/extension-module-card-classes";
 import {
@@ -614,6 +619,58 @@ describe("Loading and activity consumer CSS contracts", () => {
       ["30%", "calc(var(--spacing) * 4)", "flex-end"],
       ["75%", "calc(var(--spacing) * 4)", "flex-start"],
       ["55%", "calc(var(--spacing) * 4)", "flex-start"],
+    ]);
+  });
+});
+
+describe("compiled native drag-image boundary", () => {
+  it("ships shell defaults without a root prefix, preserving body-level tokens and geometry", async () => {
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const { root } = await postcss([
+      prefixer({
+        prefix: AGENT_SERVER_UI_SCOPE_SELECTOR,
+        transform: transformAgentServerUISelector,
+      }),
+    ]).process(compiler.build(["truncate", "rounded-md"]), { from: undefined });
+    const shellRules: Record<string, string>[] = [];
+    root.walkRules((rule) => {
+      if (rule.selector !== "[data-agent-server-ui-drag-image]") return;
+      const declarations: Record<string, string> = {};
+      rule.walkDecls((decl) => {
+        declarations[decl.prop] = decl.value.replace(/\s+/g, " ");
+      });
+      shellRules.push(declarations);
+    });
+    expect(shellRules).toEqual([
+      {
+        "--folder-drag-image-position": "fixed",
+        "--folder-drag-image-top": "0",
+        "--folder-drag-image-left": "-9999px",
+        "--folder-drag-image-margin": "0",
+        "--folder-drag-image-pointer-events": "none",
+        "--folder-drag-image-radius": "0.5rem",
+        "--folder-drag-image-padding": "0.25rem",
+        "--folder-drag-image-background": "var(--oh-surface-raised)",
+        "--folder-drag-image-shadow-alpha": "0.35",
+        "--folder-drag-image-shadow":
+          "0 8px 24px rgba(0, 0, 0, var(--folder-drag-image-shadow-alpha))",
+      },
+    ]);
+    const utilityRules: string[] = [];
+    root.walkRules((rule) => {
+      if (rule.selector.includes(".truncate")) utilityRules.push(rule.selector);
+      if (rule.selector.includes("drag-image")) {
+        expect(rule.selector).toBe("[data-agent-server-ui-drag-image]");
+      }
+      rule.walkDecls("--oh-surface-raised", () => {
+        expect(rule.selector).toContain(AGENT_SERVER_UI_SCOPE_SELECTOR);
+      });
+    });
+    expect(utilityRules).toEqual([
+      `${AGENT_SERVER_UI_SCOPE_SELECTOR} .truncate`,
     ]);
   });
 });

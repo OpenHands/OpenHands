@@ -4,6 +4,7 @@ import { useRef, type DragEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { I18nKey } from "#/i18n/declaration";
+import { AGENT_SERVER_UI_DRAG_IMAGE_ATTRIBUTE } from "#/styles/agent-server-ui-style-scope";
 import { cn } from "#/utils/utils";
 import type {
   ConversationGroupLaunch,
@@ -136,16 +137,30 @@ export function ConversationGroupFolderRow({
                   // can give it a rounded, surfaced background without altering
                   // the in-list row, and anchor it to the exact grab point.
                   const dragImage = node.cloneNode(true) as HTMLElement;
-                  dragImage.style.position = "fixed";
-                  dragImage.style.top = "0";
-                  dragImage.style.left = "-9999px";
-                  dragImage.style.width = `${rect.width}px`;
-                  dragImage.style.margin = "0";
-                  dragImage.style.pointerEvents = "none";
-                  dragImage.style.borderRadius = "0.5rem";
-                  dragImage.style.padding = "0.25rem";
-                  dragImage.style.backgroundColor = "var(--oh-surface-raised)";
-                  dragImage.style.boxShadow = "0 8px 24px rgba(0, 0, 0, 0.35)";
+                  dragImage.setAttribute(
+                    AGENT_SERVER_UI_DRAG_IMAGE_ATTRIBUTE,
+                    "",
+                  );
+                  dragImage.style.setProperty(
+                    "--folder-drag-image-width",
+                    `${rect.width}px`,
+                  );
+                  // Native-renderer bridge: keep the original inline cascade
+                  // while CSS owns the opaque static declaration values.
+                  dragImage.style.position =
+                    "var(--folder-drag-image-position)";
+                  dragImage.style.top = "var(--folder-drag-image-top)";
+                  dragImage.style.left = "var(--folder-drag-image-left)";
+                  dragImage.style.width = "var(--folder-drag-image-width)";
+                  dragImage.style.margin = "var(--folder-drag-image-margin)";
+                  dragImage.style.pointerEvents =
+                    "var(--folder-drag-image-pointer-events)";
+                  dragImage.style.borderRadius =
+                    "var(--folder-drag-image-radius)";
+                  dragImage.style.padding = "var(--folder-drag-image-padding)";
+                  dragImage.style.backgroundColor =
+                    "var(--folder-drag-image-background)";
+                  dragImage.style.boxShadow = "var(--folder-drag-image-shadow)";
                   document.body.appendChild(dragImage);
                   dataTransfer.setDragImage(
                     dragImage,
