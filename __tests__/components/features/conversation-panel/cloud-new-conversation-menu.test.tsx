@@ -1,3 +1,4 @@
+import { compiledClassStyle } from "../../../utils/compiled-class-style";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -207,4 +208,49 @@ describe("CloudNewConversationMenu", () => {
       ).toBeUndefined();
     });
   });
+});
+
+it("keeps measured fixed placement connected to compiled CSS as the viewport narrows", async () => {
+  const originalWidth = window.innerWidth;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(60, 101, 200, 28),
+  );
+  mocks.repositories = [];
+  try {
+    renderWithProviders(
+      <CloudNewConversationMenu
+        useFixedPlacement
+        popoverClassName="left-0 right-0"
+        trigger={(props) => (
+          <button data-testid="placement-trigger" {...props}>
+            Open
+          </button>
+        )}
+      />,
+    );
+    await userEvent.click(screen.getByTestId("placement-trigger"));
+    const popup = await screen.findByTestId("new-conversation-popover");
+    const style = await compiledClassStyle(popup.className);
+    expect(style.position).toBe("fixed");
+    expect(style.top).toBe("var(--cloud-menu-top)");
+    expect(style.left).toBe("var(--cloud-menu-left)");
+    expect(style.width).toBe("var(--cloud-menu-width)");
+    expect(popup.style.getPropertyValue("--cloud-menu-top")).toBe("133px");
+    expect(popup.style.getPropertyValue("--cloud-menu-left")).toBe("8px");
+    expect(popup.style.getPropertyValue("--cloud-menu-width")).toBe("256px");
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 200,
+    });
+    window.dispatchEvent(new Event("resize"));
+    await waitFor(() =>
+      expect(popup.style.getPropertyValue("--cloud-menu-width")).toBe("184px"),
+    );
+  } finally {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: originalWidth,
+    });
+    vi.restoreAllMocks();
+  }
 });

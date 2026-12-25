@@ -28,6 +28,7 @@
 }
 
 @theme inline {
+  --color-repository-menu-error-dark: #f87171;
   --color-canvas-app-error-panel: #0a0a0a;
   /* Existing quote and tool-result paint is fixed across light/dark themes.
      Keep these distinct from theme-varying muted/status feedback roles. */

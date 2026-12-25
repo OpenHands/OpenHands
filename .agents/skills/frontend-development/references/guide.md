@@ -9,23 +9,21 @@ The existing unlayered `.chat-input` recipe owns inherited text overflow and
 inheritance. Keep multiline editing, focus, disabled state and onboarding
 submission behavior unchanged. Both owners reject new arbitrary values.
 
-## Arbitrary-value default and remaining backlog
+## Arbitrary-value policy
 
 
+The Cloud repository chooser uses local CSS properties for measured fixed top/left/width in pixels. Keep placement measurement, viewport clamping, resize/scroll listeners and the unanchored absolute branch unchanged; classes own fixed positioning. `repository-menu-error-dark` preserves the existing `#f87171` dark error ink while light mode retains danger ink. This owner rejects inline appearance and arbitrary classes.
 The managed-session sidebar header shares `sidebar-section-bleed-width` for its existing `calc(100% + 0.625rem)` width. `managed-agent-menu-height` preserves the chooser list’s `40vh` max-height and overflow scrolling. Keep switching agents, session launch, keyboard dismissal and focus behavior unchanged. This owner rejects arbitrary classes.
 
 `shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
 new files, routes, helpers and primitive implementations. Named scale values,
 semantic tokens and the existing legitimate recipes remain valid.
 
-Only the exact audited legacy paths in `eslint.config.js` retain warning
-severity while their remaining styles are audited. New siblings and owners
-receive the error default.
-Remove a warning override after migrating that owner's remaining values. Keep
-measured geometry and theme colors with their owners rather than adding broad
-property allowances or moving literals merely to silence a warning. Executable
-probes cover the error default, every warning boundary and existing recipes in
-`__tests__/scripts/arbitrary-values-lint.test.ts`.
+All former legacy owners now use the error default, as do new siblings and
+owners. Keep measured geometry and theme colors with their owners rather than
+adding broad property allowances or moving literals merely to silence a warning.
+Executable probes cover migrated owners, former legacy siblings and existing
+recipes in `__tests__/scripts/arbitrary-values-lint.test.ts`.
 
 ## Reaction picker position
 
@@ -147,9 +145,8 @@ and semantic token references pass; hardcoded variable colors, opaque styles
 and style elements fail. Keep measured values in owner-local custom properties;
 classes or scoped CSS own the declarations that consume them.
 
-Only two exact owners retain warnings: cloud-new-conversation-menu and
-super-admin-setup-guide. The authoritative paths are in `eslint.config.js`; new
-siblings are errors. Remove an override after its measured styles are migrated.
+Only super-admin-setup-guide retains warnings. The authoritative path is
+in `eslint.config.js`; new siblings are errors. Remove an override after its measured styles are migrated.
 `__tests__/scripts/inline-styles-lint.test.ts` exercises these boundaries.
 
 The public embedding root retains its caller-owned `style` / `styleOverrides`

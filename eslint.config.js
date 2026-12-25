@@ -587,14 +587,6 @@ export default [
     },
   },
   {
-    // Exact audited backlog; new owners (including siblings) use the error default.
-    // Remove an owner after migrating its remaining color/geometry values.
-    files: [
-      "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-    ],
-    rules: { "shadcn/no-arbitrary-values": "warn" },
-  },
-  {
     // Check reusable recipes before consumers hide them behind imported constants.
     files: ["src/utils/*-classes.ts"],
     rules: {
@@ -640,10 +632,7 @@ export default [
   {
     // Exact audited backlog; runtime geometry still needs its owning migration.
     // The embedding API and syntax palette retain their separate boundaries below.
-    files: [
-      "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-      "src/components/features/setup-guide/super-admin-setup-guide.tsx",
-    ],
+    files: ["src/components/features/setup-guide/super-admin-setup-guide.tsx"],
     rules: { "shadcn/no-inline-styles": "warn" },
   },
   {
