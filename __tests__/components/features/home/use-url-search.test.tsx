@@ -2,6 +2,7 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { describe, expect, vi, beforeEach, it, afterEach } from "vitest";
 import { useUrlSearch } from "#/components/features/home/git-repo-dropdown/use-url-search";
 import GitService from "#/api/git-service/git-service.api";
+import type { GitRepository, RepositoryPage } from "#/types/git";
 
 vi.mock("#/api/git-service/git-service.api", () => ({
   default: {
@@ -58,7 +59,12 @@ describe("useUrlSearch", () => {
     it("should clear results when provider becomes null", async () => {
       mockSearchGitRepositories.mockResolvedValue({
         items: [
-          { id: "1", full_name: "owner/repo", git_provider: "github", is_public: true },
+          {
+            id: "1",
+            full_name: "owner/repo",
+            git_provider: "github",
+            is_public: true,
+          },
         ],
         next_page_id: null,
       });
@@ -66,7 +72,8 @@ describe("useUrlSearch", () => {
       type TestProps = { inputValue: string; provider: "github" | null };
 
       const { result, rerender } = renderHook(
-        ({ inputValue, provider }: TestProps) => useUrlSearch(inputValue, provider),
+        ({ inputValue, provider }: TestProps) =>
+          useUrlSearch(inputValue, provider),
         {
           initialProps: {
             inputValue: "https://github.com/owner/repo",
@@ -97,7 +104,12 @@ describe("useUrlSearch", () => {
     it("should call GitService when input is a valid URL and provider is set", async () => {
       mockSearchGitRepositories.mockResolvedValue({
         items: [
-          { id: "1", full_name: "owner/repo", git_provider: "github", is_public: true },
+          {
+            id: "1",
+            full_name: "owner/repo",
+            git_provider: "github",
+            is_public: true,
+          },
         ],
         next_page_id: null,
       });
@@ -201,10 +213,12 @@ describe("useUrlSearch", () => {
         resolveSearch = resolve;
       });
 
-      mockSearchGitRepositories.mockReturnValue(searchPromise as Promise<{
-        items: [];
-        next_page_id: null;
-      }>);
+      mockSearchGitRepositories.mockReturnValue(
+        searchPromise as Promise<{
+          items: [];
+          next_page_id: null;
+        }>,
+      );
 
       const { result } = renderHook(() =>
         useUrlSearch("https://github.com/owner/repo", "github"),
@@ -227,11 +241,106 @@ describe("useUrlSearch", () => {
     });
   });
 
+  describe("superseded searches", () => {
+    const repo = (full_name: string): GitRepository => ({
+      id: full_name,
+      full_name,
+      git_provider: "github",
+      is_public: true,
+    });
+
+    it("drops results that resolve after the input was cleared", async () => {
+      let resolveSearch: (value: RepositoryPage) => void;
+      const searchPromise = new Promise<RepositoryPage>((resolve) => {
+        resolveSearch = resolve;
+      });
+      mockSearchGitRepositories.mockReturnValue(searchPromise);
+
+      const { result, rerender } = renderHook(
+        ({ inputValue, provider }) => useUrlSearch(inputValue, provider),
+        {
+          initialProps: {
+            inputValue: "https://github.com/owner/repo",
+            provider: "github" as const,
+          },
+        },
+      );
+
+      await waitFor(() => {
+        expect(result.current.isUrlSearchLoading).toBe(true);
+      });
+
+      // The user clears the field while the request is still in flight.
+      rerender({ inputValue: "", provider: "github" as const });
+
+      await act(async () => {
+        resolveSearch!({
+          items: [repo("owner/repo")],
+          next_page_id: null,
+        });
+      });
+
+      expect(result.current.urlSearchResults).toEqual([]);
+      expect(result.current.isUrlSearchLoading).toBe(false);
+    });
+
+    it("keeps the newest results when an older search resolves last", async () => {
+      const resolvers: Array<(value: RepositoryPage) => void> = [];
+      mockSearchGitRepositories.mockImplementation(
+        () =>
+          new Promise<RepositoryPage>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+
+      const { result, rerender } = renderHook(
+        ({ inputValue, provider }) => useUrlSearch(inputValue, provider),
+        {
+          initialProps: {
+            inputValue: "https://github.com/owner/first",
+            provider: "github" as const,
+          },
+        },
+      );
+
+      await waitFor(() => {
+        expect(resolvers).toHaveLength(1);
+      });
+
+      rerender({
+        inputValue: "https://github.com/owner/second",
+        provider: "github" as const,
+      });
+
+      await waitFor(() => {
+        expect(resolvers).toHaveLength(2);
+      });
+
+      // The newer search resolves first, then the stale one lands.
+      await act(async () => {
+        resolvers[1]({ items: [repo("owner/second")], next_page_id: null });
+      });
+      await act(async () => {
+        resolvers[0]({ items: [repo("owner/first")], next_page_id: null });
+      });
+
+      expect(result.current.urlSearchResults.map((r) => r.full_name)).toEqual([
+        "owner/second",
+      ]);
+      expect(result.current.isUrlSearchLoading).toBe(false);
+    });
+  });
+
   describe("clear results on non-URL input", () => {
     it("should clear results when input changes from URL to non-URL", async () => {
       mockSearchGitRepositories.mockResolvedValue({
         items: [
-          { id: "1", full_name: "owner/repo", git_provider: "github", is_public: true },
+          {
+            id: "1",
+            full_name: "owner/repo",
+            git_provider: "github",
+            is_public: true,
+          },
         ],
         next_page_id: null,
       });
