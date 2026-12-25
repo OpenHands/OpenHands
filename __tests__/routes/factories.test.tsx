@@ -2416,6 +2416,37 @@ describe("a factory's saved overview layout", () => {
     expect(card.innerHTML).not.toMatch(/\b(bg|text|border)-(info|danger)\b/);
   });
 
+  it.each([
+    ["small", 0],
+    ["large", 1],
+  ] as const)(
+    "shows the runs per day legend only when the %s card has the room: %i",
+    async (size, legends) => {
+      // Arrange
+      vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+        ...unsavedPage,
+        cards: [{ card_id: "platform:runs-per-day", view: { size } }],
+        version: 2,
+      });
+      vi.mocked(AutomationService.listAutomationRuns).mockResolvedValue({
+        runs: [],
+        total: 0,
+      });
+
+      // Act
+      renderAt("/factories/f-core/overview");
+      await waitFor(() =>
+        expect(screen.getAllByTestId("runs-per-day-bar")).toHaveLength(7),
+      );
+
+      // Assert
+      const card = screen.getByTestId("factory-card-platform:runs-per-day");
+      expect(
+        within(card).queryAllByText(I18nKey.FACTORIES$OVERVIEW_COMPLETED),
+      ).toHaveLength(legends);
+    },
+  );
+
   it("does not save over a layout that changed after the editing started", async () => {
     // Arrange
     const user = userEvent.setup();
