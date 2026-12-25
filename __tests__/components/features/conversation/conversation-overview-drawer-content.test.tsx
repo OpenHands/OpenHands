@@ -188,7 +188,11 @@ function DrawerShell({
 }) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   return (
-    <div ref={containerRef} data-testid="drawer-resize-container">
+    <div
+      ref={containerRef}
+      data-testid="drawer-resize-container"
+      className="flex h-[600px]"
+    >
       <OpenSection
         section={CONVERSATION_OVERVIEW_DRAWER_SECTION.pull_requests}
       />
@@ -362,6 +366,30 @@ describe("ConversationOverviewDrawer desktop CSS", () => {
         screen.getByTestId("conversation-overview-drawer"),
       ).widthValue,
     ).toBe("500px");
+  });
+
+  it("stretches the resize grip wrapper to the drawer column height", async () => {
+    // Arrange: the production desktop row and its compiled stylesheet.
+    const user = userEvent.setup();
+    const view = renderShell();
+    await user.click(screen.getByTestId("open-drawer-section"));
+    const styles = await compiledStyles(view.container);
+    const wrapper = screen.getByTestId(
+      "conversation-overview-drawer-resize-handle",
+    );
+    const grip = wrapper.querySelector<HTMLElement>(".cursor-ew-resize")!;
+
+    // Assert: a block wrapper would collapse `self-stretch`, so the wrapper
+    // becomes a flex box that spans the drawer column instead of shrinking to
+    // the zero-width handle, and the grip keeps a 12px pointer target.
+    expect(styles(wrapper).declarations.get("display")).toBe("flex");
+    expect(styles(wrapper).declarations.get("height")).toBe("100%");
+    expect(styles(grip).declarations.get("position")).toBe("absolute");
+    expect(styles(grip).declarations.get("inset-block")).toBe("0px");
+    // `w-3` at the default 0.25rem spacing is the issue's 12px grip.
+    expect(styles(grip).declarations.get("width")).toBe(
+      "calc(var(--spacing) * 3)",
+    );
   });
 
   it("cleans an in-progress resize when the drawer unmounts", async () => {
