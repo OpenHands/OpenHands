@@ -148,7 +148,30 @@ export function ChatMessage({
     return () => observer.disconnect();
   }, [message, canStopPendingMessage, useTruncatedUserBody]);
 
-  const messageContent = useTruncatedUserBody ? (
+  // Keep the assistant markdown subtree referentially stable across hover
+  // state flips so hovering a long reply does not re-render MarkdownRenderer.
+  const agentMessageContent = React.useMemo(
+    () =>
+      useTruncatedUserBody ? null : (
+        <div
+          ref={pendingMessageContentRef}
+          className="min-w-0 text-sm leading-6 whitespace-normal message-word-break"
+        >
+          <MarkdownRenderer
+            includeStandard
+            includeHeadings
+            allowHtml
+            components={chatBubbleMarkdownComponents}
+            streaming={isStreaming}
+          >
+            {message}
+          </MarkdownRenderer>
+        </div>
+      ),
+    [useTruncatedUserBody, isStreaming, message],
+  );
+
+  const renderedMessageContent = useTruncatedUserBody ? (
     <div ref={pendingMessageContentRef} className="min-w-0">
       <UserMessageBody
         message={message}
@@ -158,23 +181,8 @@ export function ChatMessage({
       />
     </div>
   ) : (
-    <div
-      ref={pendingMessageContentRef}
-      className="min-w-0 text-sm leading-6 whitespace-normal message-word-break"
-    >
-      <MarkdownRenderer
-        includeStandard
-        includeHeadings
-        allowHtml
-        components={chatBubbleMarkdownComponents}
-        streaming={isStreaming}
-      >
-        {message}
-      </MarkdownRenderer>
-    </div>
+    agentMessageContent
   );
-
-  const renderedMessageContent = messageContent;
 
   const messageBubble = (
     <article

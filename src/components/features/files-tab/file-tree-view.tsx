@@ -1,9 +1,9 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { I18nKey } from "#/i18n/declaration";
 import { buildFileTree } from "#/utils/file-tree";
-import { TreeNode } from "./tree-node";
+import { getChildSelectedPath, TreeNode } from "./tree-node";
 
 interface FileTreeViewProps {
   paths: string[];
@@ -11,7 +11,7 @@ interface FileTreeViewProps {
   onSelectFile: (path: string) => void;
 }
 
-export function FileTreeView({
+function FileTreeViewComponent({
   paths,
   selectedPath,
   onSelectFile,
@@ -34,10 +34,13 @@ export function FileTreeView({
           key={child.path}
           node={child}
           depth={0}
-          selectedPath={selectedPath}
+          selectedPath={getChildSelectedPath(child, selectedPath)}
           onSelectFile={onSelectFile}
         />
       ))}
     </ul>
   );
 }
+
+export const FileTreeView = memo(FileTreeViewComponent);
+FileTreeView.displayName = "FileTreeView";

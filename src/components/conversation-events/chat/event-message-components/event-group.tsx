@@ -52,9 +52,65 @@ interface EventGroupProps {
    * remounts. Falls back to local state when omitted.
    */
   open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  /** Optional stable key passed back to `onOpenChange` so list callers avoid inline closures. */
+  groupKey?: string;
+  onOpenChange?: (open: boolean, groupKey?: string) => void;
   /** The fully-rendered event messages to show when the group is expanded. */
   children: React.ReactNode;
+}
+
+function areEventGroupPropsEqual(
+  prev: EventGroupProps,
+  next: EventGroupProps,
+): boolean {
+  if (
+    prev.open !== next.open ||
+    prev.isLive !== next.isLive ||
+    prev.hasReasoning !== next.hasReasoning ||
+    prev.session !== next.session ||
+    prev.groupKey !== next.groupKey ||
+    prev.onOpenChange !== next.onOpenChange ||
+    prev.children !== next.children
+  ) {
+    return false;
+  }
+
+  // Live groups inspect `allEvents` for in-flight AgentErrorEvents.
+  if (next.isLive && prev.allEvents !== next.allEvents) {
+    return false;
+  }
+
+  if (prev.events.length !== next.events.length) {
+    return false;
+  }
+
+  const actionsChanged = prev.actionById !== next.actionById;
+  for (let i = 0; i < prev.events.length; i += 1) {
+    const event = prev.events[i];
+    if (event !== next.events[i]) {
+      return false;
+    }
+    if (
+      actionsChanged &&
+      (isObservationEvent(event) || isUserRejectObservation(event))
+    ) {
+      const actionId = event.action_id ?? "";
+      if (prev.actionById?.get(actionId) !== next.actionById?.get(actionId)) {
+        return false;
+      }
+    }
+  }
+
+  // When no shared `actionById` map is passed, summary resolution falls back to `allEvents`.
+  if (
+    !prev.actionById &&
+    !next.actionById &&
+    prev.allEvents !== next.allEvents
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 /**
@@ -70,7 +126,7 @@ interface EventGroupProps {
  * Expanded: one tool reveals its details directly; multiple tools keep their
  * individual disclosures in a bordered list.
  */
-export function EventGroup({
+function EventGroupComponent({
   events,
   session,
   hasReasoning = false,
@@ -78,6 +134,7 @@ export function EventGroup({
   actionById,
   isLive = false,
   open,
+  groupKey,
   onOpenChange,
   children,
 }: EventGroupProps) {
@@ -85,7 +142,9 @@ export function EventGroup({
   const [localExpanded, setLocalExpanded] = React.useState(false);
   const expanded = open ?? localExpanded;
   const toggleExpanded = () =>
-    onOpenChange ? onOpenChange(!expanded) : setLocalExpanded(!expanded);
+    onOpenChange
+      ? onOpenChange(!expanded, groupKey)
+      : setLocalExpanded(!expanded);
   const contentId = React.useId();
   const buttonId = `${contentId}-toggle`;
   const lookupSource = allEvents ?? events;
@@ -240,3 +299,9 @@ export function EventGroup({
     </div>
   );
 }
+
+export const EventGroup = React.memo(
+  EventGroupComponent,
+  areEventGroupPropsEqual,
+);
+EventGroup.displayName = "EventGroup";
