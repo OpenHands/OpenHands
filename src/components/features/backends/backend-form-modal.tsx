@@ -225,7 +225,7 @@ function BackendStatusBadge({
       const info = await new ServerClient(
         getAgentServerClientOptions({
           host: backend.host,
-          sessionApiKey: backend.apiKey || null,
+          sessionApiKey: backend.apiKey ?? "",
           timeout: 5000,
         }),
       ).getServerInfo();
