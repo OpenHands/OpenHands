@@ -431,6 +431,36 @@ Full skill body.`,
     );
   });
 
+  it("keeps a settings-backed toggle while a stale refetch lands during save", async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const skill = buildSkill({ name: "save-me" });
+    mockSkillList([skill]);
+    const read = vi
+      .spyOn(SettingsService, "getSettings")
+      .mockResolvedValue(buildSettings({ disabled_skills: [] }));
+    let release!: (value: boolean) => void;
+    const save = vi.spyOn(SettingsService, "saveSettings").mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          release = resolve;
+        }),
+    );
+    renderSkillsSettingsScreen("/skills", client);
+    const toggle = await screen.findByTestId("skill-toggle-save-me");
+    await user.click(toggle);
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    read.mockResolvedValue(
+      buildSettings({ disabled_skills: ["another-skill"] }),
+    );
+    await act(() => client.invalidateQueries());
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    read.mockResolvedValue(buildSettings({ disabled_skills: ["save-me"] }));
+    await act(async () => release(true));
+  });
+
   it("saves an updated disabled list when a skill is toggled off and settings already has disabled_skills", async () => {
     const user = userEvent.setup();
     const skill = buildSkill({ name: "another-skill" });
