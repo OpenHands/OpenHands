@@ -417,6 +417,235 @@ describe("createMarsTunnelBridge", () => {
     expect(session).toMatchObject({ status: "SESSION_STATUS_READY" });
   });
 
+  it("pins the creating connection across createSession polling and the follow-up openTunnel when the active team changes", async () => {
+    // Arrange
+    const registry = fakeRegistry();
+    const credentials = createCredentialStore({
+      userDataPath: mkdtempSync(join(tmpdir(), "mars-bridge-pin-")),
+    });
+    const tokenA = `dop_v1_${"a".repeat(64)}`;
+    const tokenB = `dop_v1_${"b".repeat(64)}`;
+    const teamA = credentials.save({
+      kind: "pat",
+      token: tokenA,
+      label: "Team A",
+    });
+    const teamB = credentials.save({
+      kind: "pat",
+      token: tokenB,
+      label: "Team B",
+    });
+    credentials.setActive(teamA.id);
+
+    const seenAuthHeaders: string[] = [];
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        const headers = new Headers(init?.headers);
+        seenAuthHeaders.push(headers.get("authorization") ?? "");
+        if (init?.method === "POST") {
+          return new Response(
+            JSON.stringify({
+              session: {
+                session_id: "sess_team_a",
+                status: "SESSION_STATUS_PROVISIONING",
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        expect(url).toContain("/sessions/sess_team_a");
+        if (headers.get("authorization") !== `Bearer ${tokenA}`) {
+          return new Response(JSON.stringify({ message: "Not Found" }), {
+            status: 404,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            session: {
+              session_id: "sess_team_a",
+              status: "SESSION_STATUS_READY",
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      });
+
+    const bridge = createMarsTunnelBridge({
+      registry,
+      credentials,
+      ensureAwake: async ({ api: pinnedApi, sessionId }) => {
+        // Switch active team mid-provisioning before polling readiness.
+        bridge.setActiveConnection(teamB.id);
+        return pinnedApi.getSession(sessionId);
+      },
+      env: { MARS_API_BASE_URL: API_URL },
+    });
+
+    try {
+      // Act
+      const session = await bridge.createSession("cfg_a", "agent-a");
+      await bridge.openTunnel({ sessionId: "sess_team_a" });
+
+      // Assert
+      expect(session).toMatchObject({
+        session_id: "sess_team_a",
+        status: "SESSION_STATUS_READY",
+      });
+      expect(seenAuthHeaders).toEqual([`Bearer ${tokenA}`, `Bearer ${tokenA}`]);
+      expect(registry.attach).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessionId: "sess_team_a",
+          owner: teamA.id,
+        }),
+      );
+      // Verify the tunnel dialer receives Team A's token, not Team B's.
+      const attachCall = registry.attach.mock.calls[0][0] as unknown as {
+        getAccessToken: () => Promise<string>;
+      };
+      expect(await attachCall.getAccessToken()).toBe(tokenA);
+    } finally {
+      fetchSpy.mockRestore();
+      await bridge.dispose();
+    }
+  });
+
+  it("clears pinned session ownership on signOut and destroySession while keeping unpinned reconnects on the active team", async () => {
+    // Arrange
+    const startTunnel = vi.fn(
+      async (opts?: {
+        sessionId?: string;
+        getAccessToken?: () => string | Promise<string | null> | null;
+      }) => ({
+        sessionId: opts?.sessionId ?? "",
+        remotePort: 8000,
+        localPort: 51000,
+        status: "connected" as const,
+        getAccessToken: opts?.getAccessToken,
+        stop: vi.fn(async () => {}),
+      }),
+    );
+    const credentials = createCredentialStore({
+      userDataPath: mkdtempSync(join(tmpdir(), "mars-bridge-clear-")),
+    });
+    const tokenA = `dop_v1_${"a".repeat(64)}`;
+    const tokenB = `dop_v1_${"b".repeat(64)}`;
+    const teamA = credentials.save({
+      kind: "pat",
+      token: tokenA,
+      label: "Team A",
+    });
+    const teamB = credentials.save({
+      kind: "pat",
+      token: tokenB,
+      label: "Team B",
+    });
+    credentials.setActive(teamA.id);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        const headers = new Headers(init?.headers);
+        const auth = headers.get("authorization") ?? "";
+        if (init?.method === "POST") {
+          const body = JSON.parse(String(init.body ?? "{}")) as {
+            name?: string;
+          };
+          const id =
+            body.name === "agent-destroy" ? "sess_a_destroy" : "sess_a_signout";
+          return new Response(
+            JSON.stringify({
+              session: { session_id: id, status: "SESSION_STATUS_READY" },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (init?.method === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
+        if (
+          url.includes("/sessions/sess_restored") &&
+          auth === `Bearer ${tokenB}`
+        ) {
+          return new Response(
+            JSON.stringify({
+              session: {
+                session_id: "sess_restored",
+                status: "SESSION_STATUS_READY",
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (
+          (url.includes("/sessions/sess_a_signout") ||
+            url.includes("/sessions/sess_a_destroy")) &&
+          auth === `Bearer ${tokenA}`
+        ) {
+          return new Response(
+            JSON.stringify({
+              session: {
+                session_id: url.includes("sess_a_destroy")
+                  ? "sess_a_destroy"
+                  : "sess_a_signout",
+                status: "SESSION_STATUS_READY",
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ message: "Not Found" }), {
+          status: 404,
+          headers: { "content-type": "application/json" },
+        });
+      });
+
+    const bridge = createMarsTunnelBridge({
+      startTunnel: startTunnel as never,
+      credentials,
+      ensureAwake: async ({ api: pinnedApi, sessionId }) =>
+        pinnedApi.getSession(sessionId),
+      env: { MARS_API_BASE_URL: API_URL },
+    });
+
+    try {
+      // Act & Assert: create two Team A sessions, destroy one, then sign out Team A
+      await bridge.createSession("cfg_a1", "agent-signout");
+      await bridge.createSession("cfg_a2", "agent-destroy");
+      await bridge.destroySession("sess_a_destroy");
+      bridge.setActiveConnection(teamB.id);
+
+      // Destroyed session's pinned mapping is gone: opening it under Team B rejects
+      await expect(
+        bridge.openTunnel({ sessionId: "sess_a_destroy" }),
+      ).rejects.toMatchObject({ status: 404 });
+
+      // Signing out Team A clears sess_a_signout's pinned mapping and fails cleanly
+      await bridge.signOut(teamA.id);
+      await expect(
+        bridge.openTunnel({ sessionId: "sess_a_signout" }),
+      ).rejects.toMatchObject({ status: 404 });
+      expect(startTunnel).not.toHaveBeenCalled();
+
+      // Unpinned session (e.g. post-restart restore) still uses the active team (Team B)
+      const restored = await bridge.openTunnel({ sessionId: "sess_restored" });
+      expect(restored).toMatchObject({
+        sessionId: "sess_restored",
+        status: "connected",
+      });
+      expect(startTunnel).toHaveBeenCalledTimes(1);
+      expect(await startTunnel.mock.calls[0][0]?.getAccessToken?.()).toBe(
+        tokenB,
+      );
+    } finally {
+      fetchSpy.mockRestore();
+      await bridge.dispose();
+    }
+  });
+
   it("openTunnel right after createSession does not poll the session again, but does once it was paused", async () => {
     const { ensureAwake, ipcMain, bridge } = setup({ realRegistry: true });
     await ipcMain.invoke(MARS_TUNNEL_IPC.savePat, { token: VALID_PAT });
