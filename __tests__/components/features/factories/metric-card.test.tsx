@@ -105,6 +105,50 @@ describe("MetricCard", () => {
     expect(screen.getByTestId("metric-sparkline-open")).toBeInTheDocument();
   });
 
+  it("labels the buckets of an hourly series with the time of day", () => {
+    // Arrange
+    const card = declaration("sample:merged-prs-per-day");
+    const view = resolveView(card, "large", { chart: "bars" });
+    const hour = (h: number, value: number) => ({
+      time: `2026-12-18T${h}:00:00Z`,
+      value,
+      state: "complete" as const,
+    });
+
+    // Act
+    render(
+      <MetricCard
+        declaration={card}
+        view={view}
+        title={card.display.title}
+        testId="value"
+        state={{
+          status: "read",
+          read: {
+            cardId: card.id,
+            placementId: card.id,
+            asOf: "2026-12-18T16:30:00Z",
+            result: {
+              value: 12,
+              count: 12,
+              headline: "window_total",
+              window: { label: "24h", until: "2026-12-18T16:30:00Z" },
+              total: 12,
+              bucket: { type: "time", unit: "hour" },
+              points: [hour(14, 5), hour(15, 3), hour(16, 4)],
+            },
+          },
+        }}
+      />,
+    );
+
+    // Assert
+    const bars = screen.getAllByTestId("metric-bar");
+    expect(bars[0]).toHaveAccessibleName(/14:00/);
+    expect(bars[2]).toHaveAccessibleName(/16:00/);
+    expect(screen.getByText(/Dec 18, 14:00/)).toBeInTheDocument();
+  });
+
   it("formats a median duration and puts its footnote before n", async () => {
     // Act
     await renderCard(declaration("sample:tick-cadence-median"));

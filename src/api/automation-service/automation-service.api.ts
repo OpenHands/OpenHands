@@ -309,6 +309,7 @@ function combineBuckets(
   }
   if (operation === "min") return Math.min(...values);
   if (operation === "max") return Math.max(...values);
+  if (operation === "last") return values.at(-1) ?? null;
   return null;
 }
 

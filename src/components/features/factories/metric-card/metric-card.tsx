@@ -248,6 +248,7 @@ export function MetricCard({
           display={display}
           asOf={read.asOf}
           title={title}
+          bucketUnit={result.bucket?.unit}
         />
       ) : (
         <div className="flex-1" />
