@@ -525,6 +525,30 @@ describe("conversation transcript export", () => {
     expect(html).toContain("&lt;script&gt;");
   });
 
+  it("keeps code spans and fences in the Markdown export verbatim (#20805)", () => {
+    const codeMessage: MessageEvent = {
+      ...userMessage,
+      llm_message: {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: 'Check `if (x > 0 && y < 5)` now:\n\n```html\n<b>ok</b> && "quoted"\n```\n\nBut <b>raw html</b> outside code stays inert.',
+          },
+        ],
+      },
+    };
+    const markdown = eventsToMarkdown([codeMessage], defaultOptions);
+
+    // Markdown shows entities inside code verbatim, so escaping there
+    // corrupts the exported code (#20805).
+    expect(markdown).toContain("`if (x > 0 && y < 5)`");
+    expect(markdown).toContain('<b>ok</b> && "quoted"');
+    // Raw HTML outside code stays inert.
+    expect(markdown).toContain("&lt;b&gt;raw html&lt;/b&gt;");
+    expect(markdown).not.toContain("<b>raw html</b>");
+  });
+
   it("renders a self-contained HTML document", () => {
     const html = eventsToHtml(
       [

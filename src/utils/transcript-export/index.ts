@@ -139,13 +139,40 @@ const escapeHtml = (value: string): string =>
 
 /**
  * GitHub Markdown permits raw HTML, so dynamic conversation text needs the
- * same inert representation as the chat's sanitized Markdown renderer.
+ * same inert representation as the chat's sanitized Markdown renderer —
+ * outside code. Markdown shows entities inside code spans and fences
+ * verbatim, so escaping there would corrupt every `<`, `>` and `&` in the
+ * exported code (#20805). Fenced regions toggle on a ``` line; inline spans
+ * are single-backtick runs on a non-fence line. Everything else (raw HTML,
+ * dangerous links) is neutralized exactly as before.
  */
+const escapeMarkdownOutsideCode = (value: string): string => {
+  let inFence = false;
+  return value
+    .split("\n")
+    .map((line) => {
+      if (/^\s{0,3}(```|~~~)/.test(line)) {
+        inFence = !inFence;
+        return line;
+      }
+      if (inFence) return line;
+      return line
+        .split(/(`[^`]*`)/g)
+        .map((segment) =>
+          segment.startsWith("`")
+            ? segment
+            : segment
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;"),
+        )
+        .join("");
+    })
+    .join("\n");
+};
+
 const sanitizeMarkdownText = (value: string): string =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
+  escapeMarkdownOutsideCode(value)
     .replace(
       /(!?)\[([^\]]*)\]\(\s*((?:javascript|data|vbscript):[^)]*)\)/gi,
       "$1\\[$2\\]($3)",
