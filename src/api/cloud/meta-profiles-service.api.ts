@@ -22,7 +22,22 @@ function cloudMetaProfilesTarget(): { backend: Backend; base: string } {
   };
 }
 
-export async function fetchCloudMetaProfiles(): Promise<MetaProfileListResponse> {
+export interface CloudMetaProfilesTarget {
+  backend: Backend;
+  orgId: string;
+}
+
+export async function fetchCloudMetaProfiles(
+  target?: CloudMetaProfilesTarget,
+): Promise<MetaProfileListResponse> {
+  if (target) {
+    return callCloudProxy<MetaProfileListResponse>({
+      backend: target.backend,
+      orgId: target.orgId,
+      method: "GET",
+      path: `/api/organizations/${encodeURIComponent(target.orgId)}/meta-profiles`,
+    });
+  }
   const { backend, base } = cloudMetaProfilesTarget();
   return callCloudProxy<MetaProfileListResponse>({
     backend,

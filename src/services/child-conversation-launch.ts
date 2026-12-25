@@ -20,8 +20,10 @@ import { buildRouterAtStartSystemSuffix } from "#/api/agent-server-adapter";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { launchConversation } from "#/hooks/mutation/resolve-conversation-launch";
 import { getQueryClient } from "#/query-client-config";
-import SettingsService from "#/api/settings-service/settings-service.api";
-import MetaProfilesService from "#/api/meta-profiles-service/meta-profiles-service.api";
+import { activeOrgForBackend } from "#/api/cloud/client";
+import { fetchCloudMetaProfiles } from "#/api/cloud/meta-profiles-service.api";
+import { getCloudOrganizations } from "#/api/cloud/organization-service.api";
+import { fetchCloudSettingsForBackend } from "#/api/cloud/settings-service.api";
 import {
   CHILD_CONVERSATION_ISOLATIONS,
   CHILD_CONVERSATION_RESULT_PREFIX,
@@ -390,19 +392,31 @@ async function launchCloudChild(
   }
 
   const parentMetadata = getStoredConversationMetadata(parentConversationId);
-  // The cloud child path bypasses `createConversation`, so read the
-  // "Run on first message" toggle here to stamp the router instruction
-  // onto the launch additions (the local child path reads it inside its own
-  // settings fetch via the encrypted-settings builder). The meta-profiles
-  // fetch is gated on the toggle so the default-off path issues no extra
-  // request; when on, the suffix is only emitted if a router is actually
-  // attached — failing closed if the endpoint is unreachable.
-  const cloudSettings = await SettingsService.getSettings();
-  const cloudMetaProfiles = cloudSettings.run_router_at_conversation_start
-    ? await MetaProfilesService.listMetaProfiles().catch(() => null)
-    : null;
+  // The cloud child path runs from a local parent conversation and bypasses
+  // `createConversation`, so query the target Cloud backend directly instead
+  // of reading settings or meta-profiles from the active local backend.
+  // The meta-profiles fetch is gated on the toggle so the default-off path
+  // issues no extra request; when on, the suffix is only emitted if a router
+  // is actually attached on the Cloud org — failing closed if unavailable.
+  const cloudSettings = await fetchCloudSettingsForBackend(backend).catch(
+    () => null,
+  );
+  let cloudMetaProfiles = null;
+  if (cloudSettings?.run_router_at_conversation_start) {
+    const cloudOrgId =
+      activeOrgForBackend(backend) ??
+      (await getCloudOrganizations(backend)
+        .then((orgs) => orgs.currentOrgId)
+        .catch(() => null));
+    if (cloudOrgId) {
+      cloudMetaProfiles = await fetchCloudMetaProfiles({
+        backend,
+        orgId: cloudOrgId,
+      }).catch(() => null);
+    }
+  }
   const routerAtStartSuffix = buildRouterAtStartSystemSuffix(
-    cloudSettings.run_router_at_conversation_start,
+    !!cloudSettings?.run_router_at_conversation_start,
     !!cloudMetaProfiles?.active_meta_profile,
   );
   const startTask = await createCloudAppConversation(
