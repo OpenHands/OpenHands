@@ -181,10 +181,10 @@ describe("Features settings", () => {
     };
 
     it("turns on the related features the server lists when Projects is turned on", async () => {
-      // conversation_mentions is not listed, as on a server where it graduated.
-      // conversation_reactions graduated too: an older server still lists it,
-      // and Projects leaves it alone.
+      // Mentions and reactions graduated: an older server still lists their
+      // switches, and Projects leaves them alone.
       const update = fakeServer([
+        feature("conversation_mentions", false),
         feature("conversation_reactions", false),
         feature("ask_user", true),
         feature("message_edits", false),
@@ -206,6 +206,9 @@ describe("Features settings", () => {
         }
       });
       expect(screen.getByTestId("experimental-switch-ask_user")).toBeChecked();
+      expect(
+        screen.getByTestId("experimental-switch-conversation_mentions"),
+      ).not.toBeChecked();
       expect(
         screen.getByTestId("experimental-switch-conversation_reactions"),
       ).not.toBeChecked();
