@@ -47,7 +47,7 @@
     "isbot": "5.2.5",
     "lucide-react": "1.91.0",
     "mdast-util-from-markdown": "2.1.0",
-    "mermaid": "12.4.1",
+    "mermaid": "13.0.0",
     "monaco-editor": "0.58.0",
     "posthog-js": "1.462.0",
     "qrcode-generator": "2.0.4",
