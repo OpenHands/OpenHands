@@ -610,7 +610,7 @@ class SettingsService {
         return syncDerivedSettings(cloud);
       } catch (error) {
         console.warn("Failed to fetch cloud settings, using defaults:", error);
-        return syncDerivedSettings({});
+        return syncDerivedSettings({ settings_unavailable: true });
       }
     }
 
@@ -636,7 +636,7 @@ class SettingsService {
     } catch (error) {
       // If API fails, return defaults
       console.warn("Failed to fetch settings from API, using defaults:", error);
-      return syncDerivedSettings({});
+      return syncDerivedSettings({ settings_unavailable: true });
     }
   }
 
