@@ -25,6 +25,42 @@ import { useSwitchLlmProfileAndLog } from "#/hooks/mutation/use-switch-llm-profi
 import { SWITCH_LLM_PROFILE_MUTATION_KEY } from "#/hooks/mutation/use-switch-llm-profile";
 import { useModelStore } from "#/stores/model-store";
 
+/**
+ * Parse a model string like "openai/gpt-6.2-sol" or "gpt-6.2-sol" into
+ * `{ provider, modelName }`. Provider is the segment before the first "/"
+ * when present; otherwise it is null. Model name is everything after the
+ * first "/" (or the whole string when no slash).
+ */
+function parseModelId(id: string): {
+  provider: string | null;
+  modelName: string;
+} {
+  const slashIndex = id.indexOf("/");
+  if (slashIndex === -1) {
+    return { provider: null, modelName: id };
+  }
+  return {
+    provider: id.substring(0, slashIndex),
+    modelName: id.substring(slashIndex + 1),
+  };
+}
+
+/**
+ * Compare two model id strings for equivalence, tolerating a provider-prefix
+ * mismatch. Treats `gpt-6.2-sol` and `openai/gpt-6.2-sol` as equivalent, but
+ * distinguishes `openai/gpt-4` from `anthropic/gpt-4`.
+ */
+function modelsEquivalent(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return a === b;
+  if (a === b) return true;
+  const pa = parseModelId(a);
+  const pb = parseModelId(b);
+  if (pa.modelName !== pb.modelName) return false;
+  return (
+    pa.provider === null || pb.provider === null || pa.provider === pb.provider
+  );
+}
+
 // Tracks the `(backendId, orgId)` for which a home-page LLM profile pick is
 // pending before the first message. Read and cleared only by `HomeChatLauncher`
 // (so non-home `useCreateConversation` callers neither consume nor are affected
@@ -418,7 +454,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       (conversationModelConfirmed &&
         !routerActiveProfile &&
         optimisticProfileObj &&
-        optimisticProfileObj.model !== conversationModel),
+        !modelsEquivalent(optimisticProfileObj.model, conversationModel)),
     );
   const optimisticActiveProfile = isOptimisticConflicting
     ? undefined
@@ -443,7 +479,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   const isStampConflicting = Boolean(
     stampedProfileObj &&
     conversationModelConfirmed &&
-    stampedProfileObj.model !== conversationModel,
+    !modelsEquivalent(stampedProfileObj.model, conversationModel),
   );
   const conversationProfile =
     stampedProfileObj && !isStampConflicting ? stampedProfile : null;
@@ -460,12 +496,15 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       const stamped =
         profiles.find((p) => p.name === stampedProfile) ??
         allProfiles.find((p) => p.name === stampedProfile);
-      if (stamped && stamped.model !== conversationModel) {
+      if (stamped && !modelsEquivalent(stamped.model, conversationModel)) {
         const repaired =
           profiles.find(
-            (p) => p.model === conversationModel && !isJudgeLlmProfile(p),
+            (p) =>
+              modelsEquivalent(p.model, conversationModel) &&
+              !isJudgeLlmProfile(p),
           )?.name ??
-          namedByModel.find((p) => p.model === conversationModel)?.name ??
+          namedByModel.find((p) => modelsEquivalent(p.model, conversationModel))
+            ?.name ??
           null;
         mergeStoredConversationMetadata(conversationId, {
           active_profile: repaired,
@@ -480,7 +519,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
         const optProfile =
           profiles.find((p) => p.name === opt) ??
           allProfiles.find((p) => p.name === opt);
-        if (optProfile && optProfile.model !== conversationModel) {
+        if (
+          optProfile &&
+          !modelsEquivalent(optProfile.model, conversationModel)
+        ) {
           useModelStore.getState().clearActiveProfile(conversationId);
         }
       }
@@ -517,10 +559,12 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversationProfile ??
     (conversationModel
       ? (profiles.find(
-          (p) => p.model === conversationModel && !isJudgeLlmProfile(p),
+          (p) =>
+            modelsEquivalent(p.model, conversationModel) &&
+            !isJudgeLlmProfile(p),
         )?.name ??
         // If the judge is the only match, the model is all we know.
-        (profiles.some((p) => p.model === conversationModel)
+        (profiles.some((p) => modelsEquivalent(p.model, conversationModel))
           ? conversationModel
           : null))
       : (homePick ?? agentLlmProfile ?? data?.active_profile ?? null));
@@ -540,7 +584,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       const isAlreadyRunningInConversation =
         conversationId &&
         conversationModel &&
-        selectedProfile?.model === conversationModel &&
+        modelsEquivalent(selectedProfile?.model ?? null, conversationModel) &&
         profileName === currentProfileName;
       if (
         profileName === currentProfileName &&
