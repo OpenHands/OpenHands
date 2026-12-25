@@ -104,6 +104,7 @@ function launch(
     agentProfileId?: string;
     llmProfile?: string;
     isCloud?: boolean;
+    agentProfilesAvailable?: boolean;
   } = {},
 ) {
   return resolveConversationLaunch({
@@ -342,6 +343,30 @@ describe("resolveConversationLaunch", () => {
       agentProfileId: "profile-1",
       agentProfileKind: "openhands",
       llmProfile: "slow",
+    });
+    expect(getAgentProfile).not.toHaveBeenCalled();
+  });
+
+  it("launches an organization profile on Cloud as itself", async () => {
+    arrange();
+    // Its LLM profile isn't in the member's list, and the personal `reviewer`
+    // must not be read in its place.
+    listAgentProfiles.mockResolvedValue({
+      profiles: [REVIEWER, CLAUDE],
+      launchable_profiles: [
+        REVIEWER,
+        CLAUDE,
+        { ...REVIEWER, id: "org-1", scope: "org", llm_profile_ref: "gone" },
+      ],
+      active_agent_profile_id: "org-1",
+    });
+
+    await expect(
+      launch({ isCloud: true, agentProfilesAvailable: true }),
+    ).resolves.toEqual({
+      agentProfileId: "org-1",
+      agentProfileKind: "openhands",
+      llmProfile: "gone",
     });
     expect(getAgentProfile).not.toHaveBeenCalled();
   });

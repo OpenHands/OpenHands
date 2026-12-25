@@ -1,10 +1,14 @@
 import type {
   AgentProfileSaveInput,
-  AgentProfileListResponse,
   AgentProfileDetailResponse,
   AgentProfileMutationResponse,
   ActivateAgentProfileResponse,
 } from "@openhands/typescript-client";
+import {
+  isOrgAgentProfile,
+  type AgentProfileListResponse,
+  type ScopedAgentProfileSummary,
+} from "../agent-profiles-service/agent-profile-scope";
 import { getActiveBackend } from "../backend-registry/active-store";
 import type { Backend } from "../backend-registry/types";
 import { callCloudProxy } from "./proxy";
@@ -17,10 +21,6 @@ import { callCloudProxy } from "./proxy";
 
 const BASE = "/api/agent-profiles";
 const PERSONAL_SCOPE = "scope=personal";
-
-type ScopedSummary = AgentProfileListResponse["profiles"][number] & {
-  scope?: "personal" | "org";
-};
 
 export interface LaunchOptionBase {
   id: string;
@@ -77,11 +77,18 @@ export async function listCloudAgentProfiles(): Promise<AgentProfileListResponse
     method: "GET",
     path: BASE,
   });
-  const personalProfiles = (response.profiles as ScopedSummary[]).filter(
-    (profile) => profile.scope !== "org",
-  );
-  // An org profile can be active without belonging to the editable list.
-  return { ...response, profiles: personalProfiles };
+  const all: ScopedAgentProfileSummary[] = response.profiles;
+  const personalProfiles = all.filter((profile) => !isOrgAgentProfile(profile));
+  // An org profile can be active or launched without belonging to the editable
+  // list.
+  return {
+    ...response,
+    profiles: personalProfiles,
+    launchable_profiles: [
+      ...personalProfiles,
+      ...all.filter(isOrgAgentProfile),
+    ],
+  };
 }
 
 export async function getCloudAgentProfile(

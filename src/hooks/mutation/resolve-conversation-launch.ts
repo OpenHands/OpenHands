@@ -5,8 +5,12 @@ import type { AgentKind } from "@openhands/typescript-client";
 import AgentProfilesService, {
   WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME,
   type AgentProfileListResponse,
-  type AgentProfileSummary,
 } from "#/api/agent-profiles-service/agent-profiles-service.api";
+import {
+  isOrgAgentProfile,
+  launchableAgentProfiles,
+  type ScopedAgentProfileSummary,
+} from "#/api/agent-profiles-service/agent-profile-scope";
 import { profileHasRouter } from "#/api/agent-profiles-service/profile-behavior";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import { assertSubscriptionAuthReady } from "#/api/agent-server-adapter";
@@ -49,6 +53,11 @@ export interface ResolveConversationLaunchOptions {
   backendId: string;
   orgId: string | null | undefined;
   isCloud: boolean;
+  /**
+   * Cloud only: whether launches honor the agent profile, so an organization
+   * profile's LLM describes the launch.
+   */
+  agentProfilesAvailable?: boolean;
   /** An explicit profile pick; omitted launches the active profile. */
   agentProfileId?: string;
   /** The LLM profile to run, such as a parent conversation's current model. */
@@ -83,9 +92,11 @@ export async function resolveConversationLaunch(
     if (isCloud) return {};
     throw new Error(i18n.t(I18nKey.CONVERSATION$NO_ACTIVE_AGENT_PROFILE));
   }
-  const profile = agentProfiles.profiles?.find(
-    (p) => p.id === requestedAgentProfileId,
-  );
+  const candidates: ScopedAgentProfileSummary[] | undefined =
+    options.agentProfilesAvailable
+      ? launchableAgentProfiles(agentProfiles)
+      : agentProfiles.profiles;
+  const profile = candidates?.find((p) => p.id === requestedAgentProfileId);
   // Projects starts its coordinator and workers itself; a chat started here
   // from one of their profiles would run without the role or project tools.
   if (
@@ -180,13 +191,18 @@ export async function resolveConversationLaunch(
 /**
  * Cloud launches its own default instead of an OpenHands profile whose LLM
  * profile is gone, unless the profile restricts secrets, which only a profile
- * launch enforces.
+ * launch enforces. An organization profile's restrictions aren't readable here,
+ * so it always launches as itself.
  */
 async function cloudFallsBackToDefault(
   { queryClient, backendId, orgId }: ResolveConversationLaunchOptions,
-  profile: AgentProfileSummary | undefined,
+  profile: ScopedAgentProfileSummary | undefined,
 ): Promise<boolean> {
-  if (profile?.agent_kind !== "openhands" || !profile.llm_profile_ref) {
+  if (
+    profile?.agent_kind !== "openhands" ||
+    !profile.llm_profile_ref ||
+    isOrgAgentProfile(profile)
+  ) {
     return false;
   }
   const llm = await queryClient

@@ -52217,6 +52217,24 @@
     "ca": "Perfil d’agent",
     "id": "Profil Agen"
   },
+  "CHAT$AGENT_PROFILE_ORGANIZATION": {
+    "en": "Organization",
+    "ja": "組織",
+    "zh-CN": "组织",
+    "zh-TW": "組織",
+    "ko-KR": "조직",
+    "no": "Organisasjon",
+    "it": "Organizzazione",
+    "pt": "Organização",
+    "es": "Organización",
+    "ar": "المؤسسة",
+    "fr": "Organisation",
+    "tr": "Kuruluş",
+    "de": "Organisation",
+    "uk": "Організація",
+    "ca": "Organització",
+    "id": "Organisasi"
+  },
   "CHAT$AGENT_PROFILE_LOCKED": {
     "en": "Locked",
     "ja": "ロック済み",
