@@ -313,8 +313,16 @@ function CommandMenuDialog() {
                 }
 
                 return (
-                  <section key={groupId} className="py-1">
-                    <div className="px-3 pb-1 pt-2 command-menu-label font-semibold uppercase text-text-dim">
+                  <section
+                    key={groupId}
+                    className="py-1"
+                    role="group"
+                    aria-labelledby={`command-menu-group-${groupId}`}
+                  >
+                    <div
+                      id={`command-menu-group-${groupId}`}
+                      className="px-3 pb-1 pt-2 command-menu-label font-semibold uppercase text-text-dim"
+                    >
                       {t(COMMAND_MENU_GROUP_LABELS[groupId])}
                     </div>
                     <div className="space-y-1">
