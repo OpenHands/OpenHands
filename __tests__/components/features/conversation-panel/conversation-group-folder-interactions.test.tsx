@@ -394,6 +394,7 @@ describe("conversation group folder interactions", () => {
     expect(offsetY).toBe(60);
     expect(document.body).toContainElement(dragImage);
     expect(dragImage).toHaveClass("thread-folder-drag-image");
+    expect(dragImage).not.toHaveClass("relative", "rounded-md");
     expect(dragImage.style.getPropertyValue("--thread-folder-drag-width")).toBe(
       "320px",
     );
@@ -407,7 +408,7 @@ describe("conversation group folder interactions", () => {
     expect(dragImage.style.padding).toBe("");
     expect(dragImage.style.backgroundColor).toBe("");
     expect(dragImage.style.boxShadow).toBe("");
-    const compiled = await compiledClassStyle("thread-folder-drag-image");
+    const compiled = await compiledClassStyle(dragImage.className);
     expect(compiled).toEqual({
       position: "fixed",
       top: "0",
