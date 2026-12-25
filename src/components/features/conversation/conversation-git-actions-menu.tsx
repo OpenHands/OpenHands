@@ -1,4 +1,10 @@
-import React, { useLayoutEffect, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { GitCommitHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import ArrowDownIcon from "#/icons/u-arrow-down.svg?react";
@@ -46,10 +52,66 @@ export function ConversationGitActionsMenu({
   const setMessageToSend = useConversationStore(
     (state) => state.setMessageToSend,
   );
+
   const [portalStyle, setPortalStyle] = useState<{
     top: number;
     right: number;
   }>();
+
+  // A natively disabled button ignores focus(), so keyboard navigation has to
+  // skip it rather than stop on it.
+  const getEnabledItems = (items: (HTMLButtonElement | null)[]) =>
+    items.filter((item): item is HTMLButtonElement =>
+      Boolean(item && !item.disabled),
+    );
+  const menuItemsRef = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // The portaled menu renders nothing until its position is measured, so wait
+  // for the items to exist before focusing the first one (#20817).
+  useEffect(() => {
+    if (portalStyle) getEnabledItems(menuItemsRef.current)[0]?.focus();
+  }, [portalStyle]);
+
+  useEffect(() => {
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (menuRef.current?.contains(document.activeElement)) {
+          anchorRef.current?.focus();
+        }
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [anchorRef, menuRef, onClose]);
+
+  const handleMenuKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLUListElement>) => {
+      if (e.key === "Tab") {
+        // The menu is portaled to the end of <body>; move focus back to its
+        // trigger so Tab continues from the button, not the page end.
+        anchorRef.current?.focus();
+        onClose();
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const items = getEnabledItems(menuItemsRef.current);
+      if (items.length === 0) return;
+      const position = items.indexOf(
+        document.activeElement as HTMLButtonElement,
+      );
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      const target =
+        position < 0
+          ? step === 1
+            ? 0
+            : items.length - 1
+          : (position + step + items.length) % items.length;
+      items[target]?.focus();
+    },
+    [anchorRef, onClose],
+  );
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
@@ -108,6 +170,8 @@ export function ConversationGitActionsMenu({
       <ContextMenu
         ref={menuRef}
         testId={`${testIdPrefix}-menu`}
+        role="menu"
+        onKeyDown={handleMenuKeyDown}
         theme="popover"
         style={
           {
@@ -119,6 +183,10 @@ export function ConversationGitActionsMenu({
       >
         <ContextMenuListItem
           testId={`${testIdPrefix}-commit`}
+          role="menuitem"
+          ref={(el) => {
+            menuItemsRef.current[0] = el;
+          }}
           onClick={handleCommit}
           className={GIT_MENU_ITEM_CLASSNAME}
         >
@@ -129,6 +197,10 @@ export function ConversationGitActionsMenu({
         </ContextMenuListItem>
         <ContextMenuListItem
           testId={`${testIdPrefix}-pull`}
+          role="menuitem"
+          ref={(el) => {
+            menuItemsRef.current[1] = el;
+          }}
           onClick={handlePull}
           className={GIT_MENU_ITEM_CLASSNAME}
         >
@@ -139,6 +211,10 @@ export function ConversationGitActionsMenu({
         </ContextMenuListItem>
         <ContextMenuListItem
           testId={`${testIdPrefix}-push`}
+          role="menuitem"
+          ref={(el) => {
+            menuItemsRef.current[2] = el;
+          }}
           onClick={handlePush}
           className={GIT_MENU_ITEM_CLASSNAME}
         >
@@ -149,6 +225,10 @@ export function ConversationGitActionsMenu({
         </ContextMenuListItem>
         <ContextMenuListItem
           testId={`${testIdPrefix}-create-pr`}
+          role="menuitem"
+          ref={(el) => {
+            menuItemsRef.current[3] = el;
+          }}
           onClick={handleCreatePr}
           className={GIT_MENU_ITEM_CLASSNAME}
         >
@@ -159,6 +239,10 @@ export function ConversationGitActionsMenu({
         </ContextMenuListItem>
         <ContextMenuListItem
           testId={`${testIdPrefix}-create-new-branch`}
+          role="menuitem"
+          ref={(el) => {
+            menuItemsRef.current[4] = el;
+          }}
           onClick={handleCreateNewBranch}
           className={GIT_MENU_ITEM_CLASSNAME}
         >
