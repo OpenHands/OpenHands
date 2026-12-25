@@ -608,6 +608,38 @@ describe("ConversationPanel conversation actions", () => {
     expect(write).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps a legacy pin that lives past the loaded page while more pages remain", async () => {
+    // The pinned conversation is on page two. Pruning against the first page
+    // only would erase the user's pin on every reload before its migration
+    // could run, so the panel must wait for pagination to finish.
+    usePinnedConversationsStore
+      .getState()
+      .pinConversation("default-local", "page-two-conversation");
+    const search = vi.mocked(
+      AgentServerConversationService.searchConversations,
+    );
+    search.mockResolvedValue({ items: mockConversations, next_page_id: "p2" });
+
+    const { unmount } = renderConversationPanel();
+
+    await waitFor(() => expect(search).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getAllByTestId("conversation-card")).toHaveLength(3),
+    );
+    expect(
+      usePinnedConversationsStore.getState().pinsByBackendId["default-local"],
+    ).toEqual(["page-two-conversation"]);
+
+    unmount();
+    renderConversationPanel();
+    await waitFor(() =>
+      expect(screen.getAllByTestId("conversation-card")).toHaveLength(3),
+    );
+    expect(
+      usePinnedConversationsStore.getState().pinsByBackendId["default-local"],
+    ).toEqual(["page-two-conversation"]);
+  });
+
   it("shows archived conversations when the preference is on and restores them", async () => {
     // Archiving must stay reversible — that is the whole distinction from
     // deleting, which removes the conversation from the agent server.
