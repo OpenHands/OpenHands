@@ -100,8 +100,8 @@ export function ProviderConnectionsManager({
   return (
     <>
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h2 className="text-base font-medium text-contrast">
               {t(I18nKey.SETTINGS$PROVIDER_CONNECTIONS_TITLE)}
             </h2>
@@ -113,7 +113,7 @@ export function ProviderConnectionsManager({
             testId="add-provider-connection"
             type="button"
             variant="secondary"
-            className="ml-auto"
+            className="shrink-0"
             onClick={() => setIsCreating(true)}
           >
             {t(I18nKey.SETTINGS$PROVIDER_CONNECTION_ADD)}

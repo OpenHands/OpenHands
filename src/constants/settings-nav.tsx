@@ -81,3 +81,5 @@ export const OSS_NAV_ITEMS: SettingsNavItem[] = [
  * layout redirects them here (OHE-3457).
  */
 export const LOCKED_CLOUD_SETTINGS_NAV_PATH = "/settings/app";
+
+export const PROVIDER_CONNECTIONS_HASH = "#provider-connections";
