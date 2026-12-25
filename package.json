@@ -226,9 +226,11 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist",
+    "auth",
     "bin",
     "build",
     "config",
+    "front",
     "scripts",
     "tools"
   ],

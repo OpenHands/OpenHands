@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   health: {} as Record<string, { isConnected: boolean }>,
   settings: null as { user_consents_to_analytics: boolean | null } | null,
   hasLoadedSettings: true,
+  isReadMember: false,
   isSavingSettings: false,
   saveSettings: vi.fn<(args: unknown) => Promise<void>>(),
   setTelemetryConsent: vi.fn<(value: string) => Promise<void>>(),
@@ -72,6 +73,10 @@ vi.mock("#/hooks/mutation/use-save-settings", () => ({
   }),
 }));
 
+vi.mock("#/hooks/query/use-member-sign-in", () => ({
+  useIsReadMember: () => mocks.isReadMember,
+}));
+
 vi.mock("#/services/telemetry", () => ({
   setTelemetryConsent: (value: string) => mocks.setTelemetryConsent(value),
 }));
@@ -90,6 +95,7 @@ function prime() {
   mocks.settings = { user_consents_to_analytics: null };
   mocks.hasLoadedSettings = true;
   mocks.isSavingSettings = false;
+  mocks.isReadMember = false;
   mocks.saveSettings.mockResolvedValue(undefined);
   mocks.setTelemetryConsent.mockResolvedValue(undefined);
   mocks.translate.mockImplementation(
@@ -126,6 +132,16 @@ afterEach(() => {
 });
 
 describe("telemetry consent banner", () => {
+  it("renders nothing for a read member, who cannot save the choice", () => {
+    prime();
+    mocks.isReadMember = true;
+    render(<TelemetryConsentBanner />);
+    advanceBy(50);
+    expect(
+      screen.queryByTestId("telemetry-consent-form"),
+    ).not.toBeInTheDocument();
+  });
+
   it("renders nothing when a cloud host is locked", () => {
     prime();
     mocks.lockedCloudHost = "https://locked.example.com";

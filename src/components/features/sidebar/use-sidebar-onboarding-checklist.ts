@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useOnboardingCompletion } from "#/components/features/onboarding/use-onboarding-completion";
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
 import { useSuperAdminSetupGuide } from "#/components/features/setup-guide/use-super-admin-setup-guide";
 import { useNavigation } from "#/context/navigation-context";
 import { useAutomations } from "#/hooks/query/use-automations";
@@ -39,6 +40,7 @@ function hasConfiguredMcpServers(mcpConfig: unknown): boolean {
 
 export function useSidebarOnboardingChecklist() {
   const { isCompleted: onboardingCompleted } = useOnboardingCompletion();
+  const isReadMember = useIsReadMember();
   const setupGuide = useSuperAdminSetupGuide();
   const { currentPath } = useNavigation();
   const {
@@ -137,8 +139,10 @@ export function useSidebarOnboardingChecklist() {
   const isLockedToCloud = getLockedCloudHost() !== null;
 
   // The Super Admin setup guide replaces this checklist while it is shown.
+  // A read member cannot do its steps.
   const isVisible =
     !isLockedToCloud &&
+    !isReadMember &&
     onboardingCompleted &&
     !isDismissedLoading &&
     !isDismissed &&

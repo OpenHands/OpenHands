@@ -51,6 +51,8 @@ import { getBackendStatusLabel } from "./backend-status-label";
 import { BackendStatusDot } from "./backend-status-dot";
 import { DeviceFlowAuth } from "./device-flow-auth";
 import { useBackendSwitchRedirect } from "./use-backend-switch-redirect";
+import { useCurrentMember } from "#/hooks/query/use-members";
+import { isMemberHostBackend } from "#/api/member-sign-in";
 
 export type BackendFormMode = "add" | "edit";
 
@@ -512,6 +514,16 @@ export function BackendForm({
 }: BackendFormProps) {
   const { t } = useTranslation("openhands");
   const { addBackend, updateBackend } = useActiveBackendContext();
+  const { data: currentMember, isPending: memberPending } = useCurrentMember();
+  // A signed-in member reaches this host's own agent-server with their
+  // sign-in, never a key; a key typed here would replace it. Kept out of
+  // view until the lookup answers, and left out of what Save stores.
+  const hideApiKey = Boolean(
+    mode === "edit" &&
+    backend &&
+    isMemberHostBackend(backend) &&
+    (memberPending || currentMember),
+  );
 
   // In edit mode preserve the existing backend's kind so that renaming or
   // rotating the API key on a cloud backend (e.g. an OHE/enterprise instance
@@ -546,7 +558,8 @@ export function BackendForm({
         kind: fixedKind ?? inferredKind,
       };
       if (mode === "edit" && backend) {
-        updateBackend(backend.id, payload);
+        const { apiKey: _apiKey, ...withoutKey } = payload;
+        updateBackend(backend.id, hideApiKey ? withoutKey : payload);
       } else {
         addBackend(payload);
       }
@@ -645,19 +658,21 @@ export function BackendForm({
           isDisabled={hostReadOnly}
         />
 
-        <SettingsInput
-          testId={`${testIdRoot}-api-key`}
-          name={`${testIdRoot}-api-key`}
-          type="password"
-          label={t(I18nKey.BACKEND$KEY_LABEL)}
-          value={apiKey}
-          onChange={(value) => {
-            setApiKey(value);
-            setConnectionError(null);
-          }}
-          placeholder=""
-          className="w-full"
-        />
+        {hideApiKey ? null : (
+          <SettingsInput
+            testId={`${testIdRoot}-api-key`}
+            name={`${testIdRoot}-api-key`}
+            type="password"
+            label={t(I18nKey.BACKEND$KEY_LABEL)}
+            value={apiKey}
+            onChange={(value) => {
+              setApiKey(value);
+              setConnectionError(null);
+            }}
+            placeholder=""
+            className="w-full"
+          />
+        )}
 
         {connectionError ? (
           <div

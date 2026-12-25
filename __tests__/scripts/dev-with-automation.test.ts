@@ -589,6 +589,27 @@ describe("buildConfig", () => {
     expect(env.OH_AUTOMATION_LOCAL_PATH).toBe("/checkouts/automation");
   });
 
+  it("keeps the session key and drops automation with member sign-in", async () => {
+    const config = await buildConfig(
+      { members: true },
+      envWithIsolatedKeyPath(),
+    );
+
+    expect(config.members).toBe(true);
+    expect(config.sessionApiKey).toEqual(expect.any(String));
+    expect(config.launchAutomation).toBe(false);
+    expect(config.launchAgentServer).toBe(true);
+    for (const other of [
+      { frontendOnly: true },
+      { backendOnly: true },
+      { public: true },
+    ]) {
+      await expect(
+        buildConfig({ members: true, ...other }, envWithIsolatedKeyPath()),
+      ).rejects.toThrow(/--members/);
+    }
+  });
+
   it("respects preferred port from args when available", async () => {
     // Use a high port unlikely to be busy
     const preferredPort = 19500;

@@ -7,6 +7,7 @@ This directory contains the project documentation.
 - [Development guide](./DEVELOPMENT.md)
 - [Canvas Extensions manual testing](./CANVAS_EXTENSIONS_TESTING.md)
 - [Self-hosting guide](./SELF_HOSTING.md)
+- [Member sign-in](./MEMBER_SIGN_IN.md): read and write members, Guest, agent keys (`--members`)
 - [Let an agent use your DigitalOcean backend](./DIGITALOCEAN_AGENTS.md): the session key, the five bridge calls, and the SDK.
 - [Integrating DefenseClaw](./DefenseClaw.md): run the DefenseClaw security governance layer alongside the Agent Server.
 - [Testing matrix](./TESTING_MATRIX.md): release smoke-test coverage across installers, operating systems, and agents.

@@ -88,6 +88,8 @@ import { I18nKey } from "#/i18n/declaration";
 import { hasConversationStarted } from "./components/resolve-picker-kind";
 import { ComposerDockedProvider } from "#/context/composer-docked-context";
 import { isContentEmpty } from "./utils/chat-input.utils";
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
+import { ReadOnlyMemberNote } from "./read-only-member-note";
 
 // Ctrl/Cmd+Enter in a text field that holds text belongs to that field (the
 // composer sends it); an empty field or any other target builds the plan.
@@ -213,6 +215,9 @@ export function ChatInterface({
   const { isConfigured: isLlmConfigured, isLoading: isLlmConfigLoading } =
     useLlmConfigured();
   const llmBlocked = !isLlmConfigLoading && !isLlmConfigured;
+  // A read member (or Guest) can follow a conversation but not send to it:
+  // the agent server refuses every send, so say so in place of the input.
+  const isReadMember = useIsReadMember();
 
   // Disable Build button while agent is running (streaming)
   const isAgentRunning =
@@ -1030,7 +1035,7 @@ export function ChatInterface({
               />
             )}
 
-            {llmBlocked && !isArchivedConversation && (
+            {llmBlocked && !isArchivedConversation && !isReadMember && (
               <LlmNotConfiguredBanner />
             )}
 
@@ -1054,6 +1059,12 @@ export function ChatInterface({
                     : t(I18nKey.CHAT_INTERFACE$ARCHIVED_SANDBOX_DESCRIPTION)}
                 </p>
               </div>
+            ) : isReadMember ? (
+              <ReadOnlyMemberNote
+                description={
+                  I18nKey.CHAT_INTERFACE$READ_ONLY_MEMBER_DESCRIPTION
+                }
+              />
             ) : (
               <div className="relative">
                 <div className="pointer-events-none absolute inset-x-0 bottom-full mb-1 z-20">

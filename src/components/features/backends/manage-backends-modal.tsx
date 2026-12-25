@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
 
 import { getLockedCloudHost } from "#/api/agent-server-config";
+import { isMemberHostBackend } from "#/api/member-sign-in";
 import { type Backend } from "#/api/backend-registry/types";
 import { getMarsBridge } from "#/api/mars/mars-tunnel-backend";
 import { BrandButton } from "#/components/features/settings/brand-button";
@@ -18,6 +19,7 @@ import { useFeaturePolicy } from "#/feature-policy/feature-policy-context";
 import { useBackendsHealth } from "#/hooks/query/use-backends-health";
 import { useAllCloudOrganizations } from "#/hooks/query/use-cloud-organizations";
 import { useCloudCurrentUserId } from "#/hooks/query/use-cloud-current-user-id";
+import { useMemberSignIn } from "#/hooks/query/use-member-sign-in";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 import { modalTitleLgClassName } from "#/utils/modal-classes";
@@ -105,6 +107,11 @@ export function ManageBackendsModal({
     null,
   );
   const [showAddForm, setShowAddForm] = React.useState(false);
+  // Readers (Guest included) can't change this host, so its own backend
+  // gets no Edit or Remove. Both only ever changed their browser's storage.
+  const { data: memberSignIn } = useMemberSignIn();
+  const canChangeBackend = (backend: Backend) =>
+    memberSignIn !== "reader" || !isMemberHostBackend(backend);
   // The operator's `backends.add` policy hides this window's add button too,
   // including on the recovery screen: the list panel keeps its heading and
   // empty-state text, and existing backends can still be edited or picked.
@@ -227,9 +234,13 @@ export function ManageBackendsModal({
                             personalWorkspaceLabel,
                           )}
                           onSelect={() => handleSelectBackend(backend)}
-                          onEdit={() => setEditingBackend(backend)}
+                          onEdit={
+                            canChangeBackend(backend)
+                              ? () => setEditingBackend(backend)
+                              : undefined
+                          }
                           onRemove={
-                            canRemoveBackend
+                            canRemoveBackend && canChangeBackend(backend)
                               ? () =>
                                   setPendingRemoval({
                                     id: backend.id,
