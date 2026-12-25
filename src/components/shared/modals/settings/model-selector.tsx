@@ -9,6 +9,7 @@ import { cn } from "#/utils/utils";
 import { statusToneBadgeClassName } from "#/utils/status-tone-classes";
 import { formControlSettingsFieldClassName } from "#/utils/form-control-classes";
 import { heroUiAutocompleteSelectorButtonClassName } from "#/ui/combobox-caret";
+import { ComboBoxListBox } from "#/ui/combobox-list-box";
 import { HelpLink } from "#/ui/help-link";
 import { PRODUCT_URL } from "#/utils/constants";
 import { useSearchProviders } from "#/hooks/query/use-search-providers";
@@ -228,7 +229,7 @@ export function ModelSelector({
             className={comboBoxPopoverClassName}
             onWheel={stopWheelPropagation}
           >
-            <ListBox className={comboBoxListBoxClassName}>
+            <ComboBoxListBox className={comboBoxListBoxClassName}>
               <ListBox.Section>
                 <Header className="text-muted">
                   {t(I18nKey.MODEL_SELECTOR$VERIFIED)}
@@ -260,7 +261,7 @@ export function ModelSelector({
                   ))}
                 </ListBox.Section>
               ) : null}
-            </ListBox>
+            </ComboBoxListBox>
           </ComboBox.Popover>
         </ComboBox>
       </fieldset>
@@ -319,7 +320,7 @@ export function ModelSelector({
               className={comboBoxPopoverClassName}
               onWheel={stopWheelPropagation}
             >
-              <ListBox className={comboBoxListBoxClassName}>
+              <ComboBoxListBox className={comboBoxListBoxClassName}>
                 <ListBox.Section>
                   <Header className="text-muted">
                     {t(I18nKey.MODEL_SELECTOR$VERIFIED)}
@@ -358,7 +359,7 @@ export function ModelSelector({
                     ))}
                   </ListBox.Section>
                 ) : null}
-              </ListBox>
+              </ComboBoxListBox>
             </ComboBox.Popover>
           </ComboBox>
           {isSelectedModelFree && selectedModel ? (
