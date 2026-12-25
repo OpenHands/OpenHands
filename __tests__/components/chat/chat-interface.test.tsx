@@ -1445,7 +1445,7 @@ describe("ChatInterface - Tracking", () => {
     // two URL methods (a full global swap would also undo the shared
     // ResizeObserver stub) the way the uploaded-image tests do.
     vi.spyOn(URL, "createObjectURL").mockImplementation(
-      (file: File | MediaSource) => `blob:preview/${(file as File).name}`,
+      (obj: Blob | MediaSource) => `blob:preview/${(obj as File).name}`,
     );
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     mockSend.mockResolvedValue({ queued: false });
