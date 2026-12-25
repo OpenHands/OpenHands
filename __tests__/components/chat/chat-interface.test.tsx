@@ -38,6 +38,7 @@ import { useConversationStore } from "#/stores/conversation-store";
 import {
   __resetActiveStoreForTests,
   getActiveBackend,
+  NO_BACKEND,
   setActiveSelection,
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
@@ -57,7 +58,6 @@ import {
 
 import { makeDefaultLocalBackend } from "#/api/backend-registry/default-backend";
 import { experimentalFeaturesQueryKey } from "#/hooks/query/use-experimental-features";
-import { NO_BACKEND } from "#/api/backend-registry/active-store";
 import { SERVER_CONNECTION_ERROR_MESSAGE } from "#/constants/server-connection-error";
 import { I18nKey } from "#/i18n/declaration";
 import EventService from "#/api/event-service/event-service.api";
@@ -65,6 +65,19 @@ import EventService from "#/api/event-service/event-service.api";
 const mockSend = vi.fn();
 vi.mock("#/hooks/use-send-message", () => ({
   useSendMessage: () => ({ send: mockSend }),
+}));
+
+const toastMocks = vi.hoisted(() => ({ displayErrorToast: vi.fn() }));
+vi.mock("#/utils/custom-toast-handlers", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#/utils/custom-toast-handlers")>();
+  return { ...actual, displayErrorToast: toastMocks.displayErrorToast };
+});
+
+// jsdom has no FileReader, so conversion would hang before any assertion could
+// see whether the message was sent.
+vi.mock("#/utils/convert-image-to-base-64", () => ({
+  convertImageToBase64: vi.fn().mockResolvedValue("data:image/png;base64,eA=="),
 }));
 
 vi.mock("#/hooks/query/use-config");
@@ -1427,6 +1440,14 @@ describe("ChatInterface - Tracking", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // These cases seed composer images, so UploadedImage creates a preview
+    // object URL. jsdom's Blob cannot be read by Vitest, so replace just the
+    // two URL methods (a full global swap would also undo the shared
+    // ResizeObserver stub) the way the uploaded-image tests do.
+    vi.spyOn(URL, "createObjectURL").mockImplementation(
+      (obj: Blob | MediaSource) => `blob:preview/${(obj as File).name}`,
+    );
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     mockSend.mockResolvedValue({ queued: false });
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -1445,6 +1466,10 @@ describe("ChatInterface - Tracking", () => {
       isLoading: false,
     });
     useEventStore.setState({ events: [], eventIds: new Set(), uiEvents: [] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   function renderInterface() {
@@ -1505,6 +1530,66 @@ describe("ChatInterface - Tracking", () => {
       );
     });
     expect(trackInitialQuerySubmittedMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses to send composer images that would overflow the WebSocket frame", async () => {
+    // Two images that are each under the 5MB provider limit but whose combined
+    // base64 payload cannot fit in the 4 MiB frame the agent server emits.
+    // Before this check the message was sent, the server dropped the frame and
+    // the persisted event broke every later replay of the conversation.
+    const imageWithSize = (name: string, size: number) => {
+      const file = new File(["x"], name, { type: "image/png" });
+      Object.defineProperty(file, "size", { value: size });
+      return file;
+    };
+    const MEBIBYTE = 1024 * 1024;
+
+    act(() => {
+      useConversationStore.setState({
+        images: [
+          imageWithSize("first.png", 2 * MEBIBYTE),
+          imageWithSize("second.png", 2 * MEBIBYTE),
+        ],
+      });
+    });
+    renderInterface();
+
+    act(() => {
+      useConversationStore.setState({ submittedMessage: "look at these" });
+    });
+
+    await waitFor(() => {
+      expect(toastMocks.displayErrorToast).toHaveBeenCalledWith(
+        expect.stringContaining("Embedded images total"),
+      );
+    });
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it("sends a single image that does fit the frame", async () => {
+    const imageWithSize = (name: string, size: number) => {
+      const file = new File(["x"], name, { type: "image/png" });
+      Object.defineProperty(file, "size", { value: size });
+      return file;
+    };
+
+    act(() => {
+      useConversationStore.setState({
+        images: [imageWithSize("only.png", 1024 * 1024)],
+      });
+    });
+    renderInterface();
+
+    act(() => {
+      useConversationStore.setState({ submittedMessage: "look at this" });
+    });
+
+    await waitFor(() => {
+      expect(mockSend).toHaveBeenCalled();
+    });
+    expect(toastMocks.displayErrorToast).not.toHaveBeenCalledWith(
+      expect.stringContaining("Embedded images total"),
+    );
   });
 });
 
