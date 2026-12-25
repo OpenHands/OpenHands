@@ -1178,7 +1178,24 @@ class AgentServerConversationService {
       getStoredConversationMetadata(
         parentConversationId,
       )?.local_planning_conversation_id;
-    if (stored) ids.add(stored);
+    if (stored && !ids.has(stored)) {
+      try {
+        const [storedConv] = await this.batchGetAppConversations(
+          [stored],
+          client,
+        );
+        // Guard against stale or inherited hints (for example, forks created
+        // before forkConversation stripped this field): if the server reports
+        // a different plannerparent owner, do not claim ownership.
+        const owner = storedConv?.tags?.plannerparent;
+        if (!owner || owner === parentConversationId) {
+          ids.add(stored);
+        }
+      } catch {
+        // Unreachable lookup: preserve legacy hint fallback for older servers.
+        ids.add(stored);
+      }
+    }
 
     return [...ids];
   }
@@ -1715,9 +1732,15 @@ class AgentServerConversationService {
 
     // Carry over the source's client-side metadata (repo/branch/workspace/
     // profile/plugins) so the fork hydrates its chat-page badges the same way.
+    // Never copy `local_planning_conversation_id`: it is a 1:1 ownership hint
+    // for the source conversation's planner and drives cascade deletion.
     const sourceMetadata = getStoredConversationMetadata(sourceConversationId);
     if (sourceMetadata) {
-      setStoredConversationMetadata(data.id, sourceMetadata);
+      const forkMetadata = { ...sourceMetadata };
+      delete forkMetadata.local_planning_conversation_id;
+      if (Object.keys(forkMetadata).length > 0) {
+        setStoredConversationMetadata(data.id, forkMetadata);
+      }
     }
 
     return data;
