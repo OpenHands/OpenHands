@@ -46,11 +46,20 @@ vi.mock("#/hooks/use-resizable-panels", () => ({
 }));
 
 vi.mock("#/stores/conversation-store", () => ({
-  useConversationStore: () => ({
-    isRightPanelShown: mockIsRightPanelShown,
-    setHasRightPanelToggled: mockSetHasRightPanelToggled,
-    setIsRightPanelShown: mockSetIsRightPanelShown,
-  }),
+  useConversationStore: (
+    selector?: (state: {
+      isRightPanelShown: boolean;
+      setHasRightPanelToggled: typeof mockSetHasRightPanelToggled;
+      setIsRightPanelShown: typeof mockSetIsRightPanelShown;
+    }) => unknown,
+  ) => {
+    const state = {
+      isRightPanelShown: mockIsRightPanelShown,
+      setHasRightPanelToggled: mockSetHasRightPanelToggled,
+      setIsRightPanelShown: mockSetIsRightPanelShown,
+    };
+    return selector ? selector(state) : state;
+  },
 }));
 
 vi.mock("#/hooks/query/use-active-conversation", () => ({

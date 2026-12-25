@@ -261,12 +261,21 @@ export function ConversationWebSocketProvider({
   const clearEventsForConversation = useEventStore(
     (state) => state.clearEventsForConversation,
   );
-  const { setErrorMessage, removeErrorMessage, clearConnectionError } =
-    useErrorMessageStore();
+  const setErrorMessage = useErrorMessageStore(
+    (state) => state.setErrorMessage,
+  );
+  const removeErrorMessage = useErrorMessageStore(
+    (state) => state.removeErrorMessage,
+  );
+  const clearConnectionError = useErrorMessageStore(
+    (state) => state.clearConnectionError,
+  );
   const consumeMatchingPendingMessage = useOptimisticUserMessageStore(
     (state) => state.consumeMatchingPendingMessage,
   );
-  const { setExecutionStatus } = useConversationStateStore();
+  const setExecutionStatus = useConversationStateStore(
+    (state) => state.setExecutionStatus,
+  );
   const resetBrowserStore = useBrowserStore((state) => state.reset);
 
   // Coalesce streaming deltas to ≤1 store commit/render per frame.
@@ -318,7 +327,7 @@ export function ConversationWebSocketProvider({
     number | null
   >(null);
 
-  const { setPlanContent } = useConversationStore();
+  const setPlanContent = useConversationStore((state) => state.setPlanContent);
 
   useEffect(() => {
     setPlanContent(null);

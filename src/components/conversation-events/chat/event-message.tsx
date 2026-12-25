@@ -114,23 +114,26 @@ const renderUserMessageWithSkillReady = (
 };
 
 /**
- * Renders the plan preview. Its own component so `usePlanningAgentState()`
- * only subscribes on this rare row, not every message in the conversation.
+ * Renders the plan preview. Its own component so `usePlanningAgentState()`,
+ * `useAgentState()`, and `planContent` only subscribe on this rare row, not
+ * every message in the conversation.
  */
 function PlanningObservationPreview({
-  planContent,
   isLastMessage,
-  isMainAgentRunning,
 }: {
-  planContent: string | null;
   isLastMessage: boolean;
-  isMainAgentRunning: boolean;
 }) {
+  const planContent = useConversationStore((state) => state.planContent);
+  const { curAgentState } = useAgentState();
   const {
     localPlanningConversationId,
     curPlanningAgentState,
     isPlanningAgentRunning,
   } = usePlanningAgentState();
+
+  const isMainAgentRunning =
+    curAgentState === AgentState.RUNNING ||
+    curAgentState === AgentState.LOADING;
 
   // Guard on the id explicitly — useAgentState(undefined) falls back to the
   // route conversation, which could be mistaken for the planner's activity.
@@ -159,14 +162,6 @@ function EventMessageComponent({
   suppressReasoning = false,
 }: EventMessageProps) {
   const { data: config } = useConfig();
-  const planContent = useConversationStore((state) => state.planContent);
-  const { curAgentState } = useAgentState();
-
-  // Planner-running state is folded in by PlanningObservationPreview below,
-  // not read here, to avoid a second useAgentState() subscription per row.
-  const isAgentRunning =
-    curAgentState === AgentState.RUNNING ||
-    curAgentState === AgentState.LOADING;
 
   // Read isFromPlanningAgent directly from the event object
   const isFromPlanningAgent = event.isFromPlanningAgent || false;
@@ -307,13 +302,7 @@ function EventMessageComponent({
           ? shouldShowPlanPreview(event.id, planPreviewEventIds)
           : false)
       ) {
-        return (
-          <PlanningObservationPreview
-            planContent={planContent}
-            isLastMessage={isLastMessage}
-            isMainAgentRunning={isAgentRunning}
-          />
-        );
+        return <PlanningObservationPreview isLastMessage={isLastMessage} />;
       }
       // Not the designated preview event for this phase - render nothing
       // This prevents duplicate previews within the same phase

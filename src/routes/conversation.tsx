@@ -79,7 +79,9 @@ function AppContent() {
 
   const { data: conversation, isFetched, isSuccess } = useActiveConversation();
   const { data: isAuthed } = useIsAuthed();
-  const { resetConversationState } = useConversationStore();
+  const resetConversationState = useConversationStore(
+    (state) => state.resetConversationState,
+  );
   const resetConversationRuntimeState = useConversationStateStore(
     (state) => state.reset,
   );
