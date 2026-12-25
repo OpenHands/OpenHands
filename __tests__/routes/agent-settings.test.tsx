@@ -2119,7 +2119,173 @@ describe("AgentSettingsScreen — skills", () => {
     );
   });
 
-  it("hides skills and leaves them out of the save on a cloud backend", async () => {
+  const cloudSkills = {
+    canSelect: true,
+    isLoading: false,
+    isError: false,
+    onRetry: () => {},
+    options: [
+      { id: "opaque-8", name: "review", scope: "instance", source: "Built-in" },
+      { id: "opaque-72", name: "review", scope: "org", source: "Team tools" },
+    ] satisfies NonNullable<
+      React.ComponentProps<typeof AgentSettingsScreen>["cloudSkillCatalog"]
+    >["options"],
+  };
+
+  async function openCloudSkills(user: ReturnType<typeof userEvent.setup>) {
+    const section = await screen.findByTestId(
+      "agent-settings-cloud-skills-section",
+    );
+    await user.click(section.querySelector("summary")!);
+    return within(section);
+  }
+
+  it("defaults to inherit and saves only the selected source's opaque ID or an empty exact list", async () => {
+    profileSupportsSkillsMock.mockReturnValue(false);
+    const user = userEvent.setup();
+    const { control } = renderAgentSettingsScreen({
+      cloudSkillCatalog: cloudSkills,
+    });
+    const skills = await openCloudSkills(user);
+    const exact = skills.getByRole("checkbox", {
+      name: I18nKey.SETTINGS$AGENT_PROFILE_CLOUD_SKILLS_EXACT,
+    });
+    expect(exact).not.toBeChecked();
+    expect(control().buildAgentProfileFields()).not.toHaveProperty(
+      "skill_refs",
+    );
+
+    await user.click(exact);
+    expect(control().isDirty).toBe(true);
+    expect(control().buildAgentProfileFields()).toHaveProperty(
+      "skill_refs",
+      [],
+    );
+    const instance = skills.getByRole("checkbox", { name: /review.*Built-in/ });
+    const org = skills.getByRole("checkbox", { name: /review.*Team tools/ });
+    await user.click(org);
+    expect(instance).not.toBeChecked();
+    expect(control().buildAgentProfileFields()).toHaveProperty("skill_refs", [
+      "opaque-72",
+    ]);
+
+    await user.click(screen.getByTestId("agent-type-selector-option-acp"));
+    expect(
+      screen.queryByTestId("agent-settings-cloud-skills-section"),
+    ).not.toBeInTheDocument();
+    expect(control().buildAgentProfileFields()).not.toHaveProperty(
+      "skill_refs",
+    );
+  });
+
+  it("labels Cloud skill sources and filters by name without changing the saved selection", async () => {
+    profileSupportsSkillsMock.mockReturnValue(false);
+    const user = userEvent.setup();
+    const { control } = renderAgentSettingsScreen({
+      cloudSkillCatalog: {
+        ...cloudSkills,
+        options: [
+          ...cloudSkills.options,
+          { id: "triage", name: "triage", scope: "org", source: "Team tools" },
+        ],
+      },
+      initialCloudSkillRefs: ["opaque-72"],
+    });
+    const skills = await openCloudSkills(user);
+    const instance = skills.getByRole("checkbox", { name: /review.*Built-in/ });
+    const org = skills.getByRole("checkbox", { name: /review.*Team tools/ });
+    expect(instance).toHaveAccessibleName(/MARKETPLACES\$SCOPE_INSTANCE/);
+    expect(org).toHaveAccessibleName(
+      /AUTOMATION_SETUP\$VISIBILITY_ORGANIZATION/,
+    );
+    expect(org).toBeChecked();
+
+    const search = skills.getByRole("searchbox", {
+      name: I18nKey.SETTINGS$SKILLS_FILTERS_MODAL_TITLE,
+    });
+    await user.type(search, " TRI ");
+    expect(
+      skills.getByRole("checkbox", { name: /triage/ }),
+    ).toBeInTheDocument();
+    expect(instance).not.toBeInTheDocument();
+    expect(org).not.toBeInTheDocument();
+    expect(control().buildAgentProfileFields()).not.toHaveProperty(
+      "skill_refs",
+    );
+
+    await user.clear(search);
+    await user.type(search, "missing-skill");
+    expect(skills.getByRole("status")).toHaveTextContent(
+      I18nKey.SETTINGS$SKILLS_NO_MATCH,
+    );
+    await user.clear(search);
+    expect(
+      skills.getByRole("checkbox", { name: /review.*Team tools/ }),
+    ).toBeChecked();
+  });
+
+  it("keeps unavailable references when editing, unless the user explicitly removes them or switches to inherit", async () => {
+    profileSupportsSkillsMock.mockReturnValue(false);
+    const user = userEvent.setup();
+    const { control } = renderAgentSettingsScreen({
+      cloudSkillCatalog: cloudSkills,
+      initialCloudSkillRefs: ["no-longer-listed"],
+    });
+    const skills = await openCloudSkills(user);
+    const missing = skills.getByRole("checkbox", { name: "no-longer-listed" });
+    expect(missing).toBeChecked();
+
+    await user.click(
+      skills.getByRole("checkbox", { name: /review.*Built-in/ }),
+    );
+    expect(control().buildAgentProfileFields()).toHaveProperty("skill_refs", [
+      "no-longer-listed",
+      "opaque-8",
+    ]);
+    await user.click(missing);
+    expect(control().buildAgentProfileFields()).toHaveProperty("skill_refs", [
+      "opaque-8",
+    ]);
+    await user.click(
+      skills.getByRole("checkbox", {
+        name: I18nKey.SETTINGS$AGENT_PROFILE_CLOUD_SKILLS_EXACT,
+      }),
+    );
+    expect(control().buildAgentProfileFields()).toHaveProperty(
+      "skill_refs",
+      null,
+    );
+  });
+
+  it("shows stored references read-only and offers retry when the Cloud catalog fails", async () => {
+    profileSupportsSkillsMock.mockReturnValue(false);
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    const { control } = renderAgentSettingsScreen({
+      cloudSkillCatalog: {
+        canSelect: false,
+        isLoading: false,
+        isError: true,
+        onRetry,
+      },
+      initialCloudSkillRefs: ["saved:skill"],
+    });
+    const skills = await openCloudSkills(user);
+    const stored = skills.getByRole("checkbox", { name: "saved:skill" });
+    expect(stored).toBeChecked();
+    expect(stored).toBeDisabled();
+    expect(control().buildAgentProfileFields()).not.toHaveProperty(
+      "skill_refs",
+    );
+    await user.click(
+      skills.getByRole("button", {
+        name: I18nKey.SETTINGS$AGENT_PROFILE_TOOLS_RETRY,
+      }),
+    );
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("hides skills and leaves them out of the save when Cloud does not advertise the capability", async () => {
     profileSupportsSkillsMock.mockReturnValue(false);
     let control: AgentSettingsSaveControl | null = null;
     renderAgentSettingsScreen({

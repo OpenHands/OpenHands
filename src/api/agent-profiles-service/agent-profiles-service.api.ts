@@ -34,6 +34,7 @@ import {
   deleteCloudAgentProfile,
   renameCloudAgentProfile,
   activateCloudAgentProfile,
+  type CloudAgentProfileDetailResponse,
 } from "../cloud/agent-profiles-service.api";
 
 function isCloud(): boolean {
@@ -69,7 +70,7 @@ class AgentProfilesService {
   static async getProfile(
     name: string,
     exposeSecrets?: ExposeSecretsMode,
-  ): Promise<AgentProfileDetailResponse> {
+  ): Promise<CloudAgentProfileDetailResponse> {
     // Agent profiles are secret-free at rest now (embedded skills and their
     // `mcp_tools` were removed in #4017 — a profile carries only refs + the
     // `disabled_skills` deny-list of names), so `exposeSecrets` is vestigial and
