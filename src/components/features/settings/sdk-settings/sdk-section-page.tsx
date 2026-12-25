@@ -26,6 +26,7 @@ import {
   buildInitialSettingsFormValues,
   buildSdkSettingsPayload,
   buildSdkSettingsPayloadForView,
+  coerceFieldValue,
   getVisibleSettingsSections,
   hasAdvancedSettings,
   hasCriticalSettings,
@@ -38,6 +39,7 @@ import {
   type SettingsValueSource,
   type SettingsView,
 } from "#/utils/sdk-settings-schema";
+import { isSettingsFieldRequired } from "#/utils/sdk-settings-field-metadata";
 import { FIELD_FULL_WIDTH_KEYS, SchemaField } from "./schema-field";
 import { ViewToggle } from "./view-toggle";
 
@@ -398,6 +400,9 @@ export function SdkSectionPage({
   const [dirtyBySource, setDirtyBySource] = React.useState<
     Partial<Record<SettingsValueSource, SettingsDirtyState>>
   >({});
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>(
+    {},
+  );
   const hasHydratedViewRef = React.useRef(false);
 
   const initialValuesBySource = React.useMemo<Partial<
@@ -454,6 +459,7 @@ export function SdkSectionPage({
     setView("basic");
     setValuesBySource({});
     setDirtyBySource({});
+    setFieldErrors({});
   }, [scope, sourcesSignature]);
 
   React.useEffect(() => {
@@ -562,6 +568,12 @@ export function SdkSectionPage({
           [fieldKey]: nextValue,
         },
       }));
+      setFieldErrors((prev) => {
+        if (!(fieldKey in prev)) return prev;
+        const next = { ...prev };
+        delete next[fieldKey];
+        return next;
+      });
       setDirtyBySource((prev) => {
         const initialVal =
           initialValuesBySourceRef.current?.[sourceKey]?.[fieldKey];
@@ -657,6 +669,50 @@ export function SdkSectionPage({
     if (isReadOnly) return;
     if (resolvedSources.some((src) => !src.filteredSchema)) return;
 
+    const nextFieldErrors: Record<string, string> = {};
+    for (const src of resolvedSources) {
+      if (!src.filteredSchema) continue;
+      const sourceValues = valuesBySource[src.settingsSource] ?? {};
+      const sourceDirty = dirtyBySource[src.settingsSource] ?? {};
+      const visibleSections = getVisibleSettingsSections(
+        src.filteredSchema,
+        { ...flatValues, ...sourceValues },
+        view,
+        src.excludeKeys ?? EMPTY_EXCLUDE_KEYS,
+      );
+      for (const section of visibleSections) {
+        for (const field of section.fields) {
+          if (field.value_type === "boolean" && field.choices.length === 0) {
+            continue;
+          }
+          const rawValue = sourceValues[field.key];
+          if (
+            String(rawValue ?? "").trim() === "" &&
+            isSettingsFieldRequired(field)
+          ) {
+            nextFieldErrors[field.key] = t(I18nKey.ERROR$REQUIRED_FIELD);
+            continue;
+          }
+          if (sourceDirty[field.key]) {
+            try {
+              coerceFieldValue(field, rawValue);
+            } catch (error) {
+              nextFieldErrors[field.key] =
+                error instanceof Error
+                  ? error.message
+                  : t(I18nKey.ERROR$GENERIC);
+            }
+          }
+        }
+      }
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      return;
+    }
+    setFieldErrors({});
+
     let payload: Record<string, unknown>;
     try {
       payload = stableGetSavePayload();
@@ -676,6 +732,7 @@ export function SdkSectionPage({
           displaySuccessToast(t(I18nKey.SETTINGS$SAVED_WARNING));
         }
         setDirtyBySource({});
+        setFieldErrors({});
         onSaveSuccess?.();
       },
     });
@@ -801,6 +858,7 @@ export function SdkSectionPage({
                       field={field}
                       value={sourceValues[field.key]}
                       isDisabled={isReadOnly}
+                      error={fieldErrors[field.key]}
                       onChange={(nextValue) =>
                         handleFieldChange(field.key, nextValue)
                       }
