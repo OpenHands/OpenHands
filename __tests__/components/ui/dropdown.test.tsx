@@ -60,41 +60,165 @@ describe("Dropdown", () => {
     });
   });
 
-  describe("Hidden trigger", () => {
-    it("keeps Downshift controls connected while selecting from the popover", async () => {
-      // Arrange: collapsed navigation supplies its own visible trigger.
+  describe("Trigger variants", () => {
+    it("keeps sidebar search, selection, focus and upward menu placement", async () => {
       const user = userEvent.setup();
       const onChange = vi.fn();
-      const { container } = render(
+      render(
         <Dropdown
           options={mockOptions}
-          placeholder={mockBackendPlaceholder}
-          hideTrigger
-          defaultOpen
+          variant="sidebar"
+          openUpward
           onChange={onChange}
         />,
       );
-      const input = screen.getByRole("combobox", {
-        name: "Choose a backend",
-      });
-      const toggle = container.querySelector("button[aria-hidden]");
-      expect(input).toHaveAttribute("tabindex", "-1");
-      expect(input).toHaveAttribute(
-        "aria-controls",
-        screen.getByRole("listbox").id,
+      await user.click(screen.getByTestId("dropdown-trigger"));
+      const input = screen.getByRole("combobox");
+      expect(input).toHaveFocus();
+      expect(screen.getByRole("listbox").parentElement).toHaveClass(
+        "bottom-full",
       );
-      expect(toggle).toHaveAttribute("tabindex", "-1");
-      expect(toggle).toHaveAttribute("aria-hidden", "true");
-      expect(screen.queryByTestId("dropdown-trigger")).not.toBeInTheDocument();
-
-      // Act: choose through the visible option, not the hidden input or toggle.
+      await user.type(input, "Option 2");
+      expect(screen.getAllByRole("option")).toHaveLength(1);
       await user.click(screen.getByRole("option", { name: "Option 2" }));
-
-      // Assert: the same real combobox owns the selected value and closes.
       expect(onChange).toHaveBeenCalledExactlyOnceWith(mockOptions[1]);
       expect(input).toHaveValue("Option 2");
       expect(input).toHaveAttribute("aria-expanded", "false");
     });
+
+    it("preserves default chrome and moves the sidebar chrome into its variant", async () => {
+      const compiler = await compile(
+        await readFile(resolve("src/tailwind.css"), "utf8"),
+        { base: resolve("src"), onDependency: () => {} },
+      );
+      const { rerender } = render(<Dropdown options={mockOptions} />);
+      // Compile the actual rendered shell/input, including state declarations.
+      const declarations = (element: HTMLElement, state = "") => {
+        const selectors = new Set(
+          [...element.classList].map(
+            (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+          ),
+        );
+        const props: Record<string, string> = {};
+        parse(compiler.build([...element.classList])).walkRules((rule) => {
+          if (
+            ![...selectors].some(
+              (selector) => rule.selector === `${selector}${state}`,
+            )
+          )
+            return;
+          for (const child of rule.nodes) {
+            if (child.type === "decl") props[child.prop] = child.value;
+            if (child.type === "atrule" && child.name === "supports")
+              child.walkDecls((decl) => {
+                props[decl.prop] = decl.value;
+              });
+          }
+        });
+        return props;
+      };
+      const shell = () => screen.getByRole("combobox").parentElement!;
+      expect(declarations(shell())).toMatchObject({
+        height: "calc(var(--spacing) * 9)",
+        "min-height": "calc(var(--spacing) * 9)",
+        "background-color": "var(--oh-color-base-secondary)",
+        "border-color": "var(--oh-border-input)",
+        "border-radius": "var(--radius-lg)",
+        "padding-inline": "calc(var(--spacing) * 3)",
+        padding: "calc(var(--spacing) * 2)",
+      });
+      expect(declarations(shell(), ":focus-within")).toHaveProperty(
+        "--tw-ring-shadow",
+      );
+
+      const darkFocus = declarations(shell(), ":is(.dark *):focus-within");
+      expect(darkFocus["border-color"]).toBe(
+        "color-mix(in oklab, var(--oh-contrast) 40%, transparent)",
+      );
+      rerender(
+        <Dropdown options={mockOptions} variant="sidebar" className="h-10" />,
+      );
+      expect(declarations(shell())).toMatchObject({
+        height: "calc(var(--spacing) * 10)",
+        "min-height": "calc(var(--spacing) * 9)",
+        "background-color": "transparent",
+        "border-color": "transparent",
+        "border-radius": "var(--radius-lg)",
+        "padding-inline": "calc(var(--spacing) * 2)",
+        "padding-block": "0px",
+      });
+      expect(declarations(shell(), ":is(.dark *):focus-within")).toEqual(
+        darkFocus,
+      );
+      expect(declarations(shell(), ":hover")).toMatchObject({
+        "background-color": "var(--oh-surface-raised)",
+      });
+      expect(declarations(shell(), ":focus-within")).toMatchObject({
+        "background-color": "var(--oh-surface-raised)",
+        "border-color": "transparent",
+      });
+      expect(
+        declarations(shell(), ":focus-within")["--tw-ring-shadow"],
+      ).toContain("0px");
+      expect(declarations(screen.getByRole("combobox"))).toMatchObject({
+        color: "inherit",
+      });
+
+      rerender(
+        <Dropdown
+          options={mockOptions}
+          variant="sidebar"
+          className="h-12 w-48"
+        />,
+      );
+      expect(declarations(shell())).toMatchObject({
+        height: "calc(var(--spacing) * 12)",
+        width: "calc(var(--spacing) * 48)",
+      });
+    });
+  });
+
+  describe("Hidden trigger", () => {
+    it.each(["default", "sidebar"] as const)(
+      "keeps %s Downshift controls connected while selecting from the popover",
+      async (variant) => {
+        // Arrange: collapsed navigation supplies its own visible trigger.
+        const user = userEvent.setup();
+        const onChange = vi.fn();
+        const { container } = render(
+          <Dropdown
+            options={mockOptions}
+            placeholder={mockBackendPlaceholder}
+            variant={variant}
+            hideTrigger
+            defaultOpen
+            onChange={onChange}
+          />,
+        );
+        const input = screen.getByRole("combobox", {
+          name: "Choose a backend",
+        });
+        const toggle = container.querySelector("button[aria-hidden]");
+        expect(input).toHaveAttribute("tabindex", "-1");
+        expect(input).toHaveAttribute(
+          "aria-controls",
+          screen.getByRole("listbox").id,
+        );
+        expect(toggle).toHaveAttribute("tabindex", "-1");
+        expect(toggle).toHaveAttribute("aria-hidden", "true");
+        expect(
+          screen.queryByTestId("dropdown-trigger"),
+        ).not.toBeInTheDocument();
+
+        // Act: choose through the visible option, not the hidden input or toggle.
+        await user.click(screen.getByRole("option", { name: "Option 2" }));
+
+        // Assert: the same real combobox owns the selected value and closes.
+        expect(onChange).toHaveBeenCalledExactlyOnceWith(mockOptions[1]);
+        expect(input).toHaveValue("Option 2");
+        expect(input).toHaveAttribute("aria-expanded", "false");
+      },
+    );
   });
 
   describe("Type-ahead / Search", () => {

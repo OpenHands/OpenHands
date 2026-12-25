@@ -12,7 +12,12 @@ import type {
   AutomationKvKeysResponse,
   AutomationTrigger,
   Factory,
+  FactoryCardOptions,
+  FactoryCardOptionsEntry,
+  FactoryCardOptionsList,
   FactoryListResponse,
+  FactoryPage,
+  FactoryPagePlacement,
   AutomationsResponse,
   AutomationRunsResponse,
   ChangeRunAsRequest,
@@ -55,13 +60,25 @@ import type {
 import { withPresetSources } from "#/utils/automation-preset-sources";
 import { base64ToBytes } from "#/utils/base64";
 import { downloadBlob } from "#/utils/utils";
+import type {
+  BucketState,
+  MetricBucket,
+  MetricCardRead,
+  MetricCardReadRequest,
+  MetricOperation,
+  MetricResult,
+  MetricWindow,
+  ScalarMetricCardReadRequest,
+  TableCell,
+  TableColumn,
+} from "#/types/factory-cards";
 import type { Backend, ResolvedActiveBackend } from "../backend-registry/types";
 import {
   getActiveBackend,
   getEffectiveLocalBackend,
 } from "../backend-registry/active-store";
 import { NoBackendAvailableError } from "../agent-server-client-options";
-import { callCloudProxy } from "../cloud/proxy";
+import { callCloudProxy, callCloudProxyStream } from "../cloud/proxy";
 import {
   AGENT_CANVAS_CLIENT_HEADERS,
   OPENHANDS_TELEMETRY_DISTINCT_ID_HEADER,
@@ -69,7 +86,13 @@ import {
 import {
   AUTOMATION_DRAFTS_FEATURE,
   FACTORIES_FEATURE,
+  FACTORY_METRIC_CARD_READS_FEATURE,
+  FACTORY_PAGE_CARD_DISPLAY_FEATURE,
+  FACTORY_PAGE_CARD_OPTIONS_FEATURE,
+  FACTORY_PAGE_SAMPLE_CARDS_FEATURE,
+  MAX_BUDGET_PER_RUN_FEATURE,
 } from "#/constants/automation-form";
+import { AutomationImportRunBudgetError } from "#/utils/automation-export";
 import { randomUUID } from "#/utils/random-uuid";
 
 const AUTOMATION_BASE_PATH = "/api/automation";
@@ -213,6 +236,309 @@ export interface AutomationVersionInfo {
   packageVersion: string | null;
   sdkVersion: string | null;
 }
+
+interface FactoryPageCardReadWirePoint {
+  time: string;
+  /** The reads event stream leaves it out of an empty bucket; JSON reads send null. */
+  value?: number | null;
+  count: number;
+  state: BucketState;
+  reported?: number | null;
+  expected?: number | null;
+}
+
+interface FactoryPageCardReadWireEntry {
+  card_id: string;
+  /** Absent from a service that predates placement ids: the card id stands in. */
+  placement_id?: string;
+  as_of: string;
+  result?:
+    | {
+        type?: "scalar";
+        value: number | null;
+        count?: number | null;
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | {
+        type: "time_series";
+        group_by?: string;
+        points?: FactoryPageCardReadWirePoint[];
+        /** A ratio's operand totals divided over the window; absent on older services. */
+        window_value?: number | null;
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | {
+        type: "table";
+        columns?: TableColumn[] | null;
+        rows?: TableCell[][] | null;
+        total_rows?: number | null;
+        snapshot_at?: string | null;
+        headline?: number | null;
+        window?: { label?: string; since?: string; until?: string };
+      }
+    | null;
+  error?: { code: string; message: string } | null;
+}
+
+interface FactoryPageCardReadWireResponse {
+  cards: FactoryPageCardReadWireEntry[];
+}
+
+const isMetricBucket = (value: unknown): value is MetricBucket =>
+  value === "hour" || value === "day" || value === "week";
+
+/** Combines bucket values the way the card's operation combines facts. */
+function combineBuckets(
+  operation: MetricOperation,
+  points: readonly FactoryPageCardReadWirePoint[],
+): number | null {
+  const values = points.map((point) => point.value as number);
+  if (values.length === 0) return null;
+  if (operation === "sum" || operation === "count") {
+    return values.reduce((a, b) => a + b, 0);
+  }
+  if (operation === "avg") {
+    // A bucket's average stands for `count` facts.
+    const facts = points.reduce((a, point) => a + point.count, 0);
+    if (facts === 0) return null;
+    return (
+      points.reduce(
+        (a, point) => a + (point.value as number) * point.count,
+        0,
+      ) / facts
+    );
+  }
+  if (operation === "min") return Math.min(...values);
+  if (operation === "max") return Math.max(...values);
+  return null;
+}
+
+/** A time series has no headline of its own, so the card's headline is read from its buckets. */
+function seriesResult(
+  points: readonly FactoryPageCardReadWirePoint[],
+  request: ScalarMetricCardReadRequest | undefined,
+  windowValue: number | null | undefined,
+): Pick<
+  MetricResult,
+  "value" | "count" | "headline" | "headlineBucket" | "total"
+> {
+  const headline = request?.headline ?? "window_total";
+  const operation = request?.operation ?? "sum";
+  const reported = points.filter(
+    (point) => point.value !== null && point.count > 0,
+  );
+  const total =
+    operation === "sum" || operation === "count"
+      ? combineBuckets("sum", reported)
+      : null;
+  if (headline === "last_full_bucket") {
+    const full = points.filter((point) => point.state === "complete").at(-1);
+    return {
+      value: full?.value ?? null,
+      count: full?.count ?? 0,
+      headline,
+      ...(full && { headlineBucket: full.time }),
+      total,
+    };
+  }
+  if (headline === "latest") {
+    const latest = reported.at(-1);
+    return {
+      value: latest?.value ?? null,
+      count: latest?.count ?? 0,
+      headline,
+      total,
+    };
+  }
+  return {
+    // Buckets of a ratio cannot be combined; only the service can divide the window's totals.
+    value:
+      operation === "ratio"
+        ? (windowValue ?? null)
+        : combineBuckets(operation, reported),
+    count: reported.reduce((a, point) => a + point.count, 0),
+    headline,
+    total,
+  };
+}
+
+function toMetricCardRead(
+  entry: FactoryPageCardReadWireEntry,
+  request?: MetricCardReadRequest,
+): MetricCardRead {
+  const placementId = placementIdOf(entry);
+  if (entry.error) {
+    return {
+      cardId: entry.card_id,
+      placementId,
+      asOf: entry.as_of,
+      error: entry.error,
+    };
+  }
+  const result = entry.result;
+  const window = {
+    label: (result?.window?.label ?? "7d") as MetricWindow,
+    ...(result?.window?.since && { since: result.window.since }),
+    until: result?.window?.until ?? entry.as_of,
+  };
+  if (result?.type === "time_series") {
+    // An empty bucket is a gap, whether it says `value: null` or leaves it out.
+    const points = (result.points ?? []).map((point) => ({
+      ...point,
+      value: point.value ?? null,
+    }));
+    return {
+      cardId: entry.card_id,
+      placementId,
+      asOf: entry.as_of,
+      result: {
+        ...seriesResult(
+          points,
+          request && "headline" in request ? request : undefined,
+          result.window_value,
+        ),
+        window,
+        ...(isMetricBucket(result.group_by) && {
+          bucket: { type: "time" as const, unit: result.group_by },
+        }),
+        points: points.map(({ time, value, state, reported, expected }) => ({
+          time,
+          value,
+          state,
+          ...(typeof reported === "number" && { reported }),
+          ...(typeof expected === "number" && { expected }),
+        })),
+      },
+    };
+  }
+  if (result?.type === "table") {
+    return {
+      cardId: entry.card_id,
+      placementId,
+      asOf: entry.as_of,
+      result: {
+        type: "table",
+        columns: result.columns ?? [],
+        rows: result.rows ?? [],
+        totalRows: result.total_rows ?? result.rows?.length ?? 0,
+        ...(result.snapshot_at && { snapshotAt: result.snapshot_at }),
+        headline: result.headline ?? null,
+        window,
+      },
+    };
+  }
+  return {
+    cardId: entry.card_id,
+    placementId,
+    asOf: entry.as_of,
+    result: {
+      value: result?.value ?? null,
+      count: result?.count ?? 0,
+      headline: "window_total",
+      window,
+      total: result?.value ?? null,
+    },
+  };
+}
+
+/** A service that predates placement ids answers with the card id alone. */
+const placementIdOf = (entry: FactoryPageCardReadWireEntry) =>
+  entry.placement_id ?? entry.card_id;
+
+/** The request an entry answers. Two placements of one card can ask for different headlines. */
+const requestFor = (
+  entry: FactoryPageCardReadWireEntry,
+  requests: readonly MetricCardReadRequest[],
+) => {
+  const placementId = placementIdOf(entry);
+  return requests.find((request) => request.placementId === placementId);
+};
+
+function toMetricCardReads(
+  entries: readonly FactoryPageCardReadWireEntry[],
+  requests: readonly MetricCardReadRequest[],
+): MetricCardRead[] {
+  return entries.map((entry) =>
+    toMetricCardRead(entry, requestFor(entry, requests)),
+  );
+}
+
+function metricReadRequestBody(requests: readonly MetricCardReadRequest[]) {
+  return {
+    // The page window, for a card with no window of its own. A placement that
+    // chose its own window sends it as a preview, so it is not the page's.
+    window:
+      requests.find(
+        (request) => !("previewWindow" in request && request.previewWindow),
+      )?.window ?? "7d",
+    cards: requests.map((request) => {
+      const view = previewView(request);
+      return {
+        card_id: request.cardId,
+        // A service that predates placement ids refuses the field, and a card
+        // placed once needs none.
+        ...(request.placementId !== request.cardId && {
+          placement_id: request.placementId,
+        }),
+        // Only a service that saves card options lets a placement choose a
+        // window or buckets, and it reads this preview over the saved view.
+        ...(view && { view }),
+      };
+    }),
+  };
+}
+
+function previewView(request: MetricCardReadRequest) {
+  if (!("headline" in request)) return null;
+  const view = {
+    ...(request.previewWindow && { window: request.previewWindow }),
+    ...(request.previewGroupBy && { group_by: request.previewGroupBy }),
+  };
+  return Object.keys(view).length > 0 ? view : null;
+}
+
+async function readFactoryCardStream(
+  response: Response,
+  requests: readonly MetricCardReadRequest[],
+  options: {
+    signal?: AbortSignal;
+    onCard: (card: MetricCardRead) => void;
+  },
+) {
+  if (!response.body) return;
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    while (!options.signal?.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const events = buffer.split("\n\n");
+      buffer = events.pop() ?? "";
+      for (const event of events) {
+        const lines = event.split("\n");
+        if (!lines.some((line) => line.trim() === "event: card")) continue;
+        const data = lines
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (!data) continue;
+        const entry = JSON.parse(data) as FactoryPageCardReadWireEntry;
+        options.onCard(toMetricCardRead(entry, requestFor(entry, requests)));
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+const factoryCardOptionsPath = (factoryId: string, placementId?: string) =>
+  `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(
+    factoryId,
+  )}/pages/default/card-options${
+    placementId === undefined ? "" : `/${encodeURIComponent(placementId)}`
+  }`;
 
 // Local automation calls go to the automation sidecar that
 // `scripts/dev-with-automation.mjs` mounts behind the local agent-server.
@@ -470,6 +796,11 @@ function buildCreateAutomationRequest(
       }),
       ...(spec.timeout != null && { timeout: spec.timeout }),
       ...(factoryId && { factory_id: factoryId }),
+      // The placeholder trigger starts fresh conversations, so the service
+      // takes the cap with the record and it is never uncapped.
+      ...(spec.max_budget_per_run != null && {
+        max_budget_per_run: spec.max_budget_per_run,
+      }),
     },
   };
 }
@@ -763,6 +1094,22 @@ class AutomationService {
     factoryId?: string,
   ): Promise<Automation> {
     const active = getActiveBackend();
+    const maxBudgetPerRun = spec.max_budget_per_run ?? null;
+    if (maxBudgetPerRun !== null) {
+      // Only a built-in prompt automation on a service that advertises the
+      // budget keeps it. Refuse before writing anything rather than import an
+      // uncapped copy that could later be enabled.
+      const eligible = !spec.script && !spec.plugins?.length;
+      const features = eligible
+        ? await AutomationService.getCapabilities().then(
+            (capabilities) => capabilities.features ?? [],
+            () => [],
+          )
+        : [];
+      if (!features.includes(MAX_BUDGET_PER_RUN_FEATURE)) {
+        throw new AutomationImportRunBudgetError();
+      }
+    }
     if (spec.script) {
       return AutomationService.createScriptAutomation(
         active,
@@ -798,22 +1145,31 @@ class AutomationService {
     };
 
     try {
+      let updated: Automation;
       if (active.backend.kind === "cloud") {
-        return await callCloudProxy<Automation>({
+        updated = await callCloudProxy<Automation>({
           backend: active.backend,
           method: "PATCH",
           path: updatePath,
           body: updateBody,
           headers: await buildPinnedCloudHeaders(active),
         });
+      } else {
+        const { data } = await localAutomationAxios.patch<Automation>(
+          updatePath,
+          updateBody,
+          await buildPinnedLocalConfig(active.backend),
+        );
+        updated = data;
       }
-
-      const { data } = await localAutomationAxios.patch<Automation>(
-        updatePath,
-        updateBody,
-        await buildPinnedLocalConfig(active.backend),
-      );
-      return data;
+      // A service that dropped the cap must not leave an uncapped copy.
+      if (
+        maxBudgetPerRun !== null &&
+        updated.max_budget_per_run !== maxBudgetPerRun
+      ) {
+        throw new AutomationImportRunBudgetError();
+      }
+      return updated;
     } catch (updateError) {
       try {
         if (active.backend.kind === "cloud") {
@@ -1412,6 +1768,42 @@ class AutomationService {
     return Boolean(capabilities?.features?.includes(FACTORIES_FEATURE));
   }
 
+  /** Whether the active deployment can answer factory metric card reads. */
+  static supportsFactoryMetricCardReads(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(
+      capabilities?.features?.includes(FACTORY_METRIC_CARD_READS_FEATURE),
+    );
+  }
+
+  /** Whether the active deployment saves card titles and footers with a factory page. */
+  static supportsFactoryPageCardDisplay(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(
+      capabilities?.features?.includes(FACTORY_PAGE_CARD_DISPLAY_FEATURE),
+    );
+  }
+
+  /** Whether the active deployment saves each placement's card options apart from the layout. */
+  static supportsFactoryPageCardOptions(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(
+      capabilities?.features?.includes(FACTORY_PAGE_CARD_OPTIONS_FEATURE),
+    );
+  }
+
+  /** Whether the active deployment saves sample cards in a factory page. */
+  static supportsFactoryPageSampleCards(
+    capabilities: DeploymentCapabilities | null | undefined,
+  ): boolean {
+    return Boolean(
+      capabilities?.features?.includes(FACTORY_PAGE_SAMPLE_CARDS_FEATURE),
+    );
+  }
+
   /**
    * Validate a draft without creating it. An invalid draft is a 200 carrying
    * field-addressed errors; only a malformed envelope is a 4xx.
@@ -1787,6 +2179,198 @@ class AutomationService {
     const { data } =
       await localAutomationAxios.post<GitSyncTriggerResponse>(path);
     return data;
+  }
+
+  static async getFactoryPage(factoryId: string): Promise<FactoryPage> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(factoryId)}/pages/default`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<FactoryPage>({
+        backend: active,
+        method: "GET",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.get<FactoryPage>(path);
+    return data;
+  }
+
+  /**
+   * Save a factory page's cards. Needs `manage_automations`. Null cards go
+   * back to the default layout. The service answers 409 when `version` is not
+   * the page's current one.
+   */
+  static async saveFactoryPage(
+    factoryId: string,
+    body: { cards: FactoryPagePlacement[] | null; version: number },
+  ): Promise<FactoryPage> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}${getAutomationEndpoint("list")}/factories/${encodeURIComponent(factoryId)}/pages/default`;
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<FactoryPage>({
+        backend: active,
+        method: "PUT",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.put<FactoryPage>(path, body);
+    return data;
+  }
+
+  /** The saved options of the placements on a factory's page. */
+  static async getFactoryCardOptions(
+    factoryId: string,
+  ): Promise<FactoryCardOptionsList> {
+    const active = getActiveBackend().backend;
+    const path = factoryCardOptionsPath(factoryId);
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<FactoryCardOptionsList>({
+        backend: active,
+        method: "GET",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } =
+      await localAutomationAxios.get<FactoryCardOptionsList>(path);
+    return data;
+  }
+
+  /**
+   * Change one placement's saved options. Needs `manage_automations`. A
+   * field set to `null` goes back to the card's declaration. The service
+   * answers 404 for a placement that is not on the saved layout, and 422
+   * `view_not_supported` for an option the card's key cannot take.
+   */
+  static async patchFactoryCardOptions(
+    factoryId: string,
+    placementId: string,
+    options: FactoryCardOptions,
+  ): Promise<FactoryCardOptionsEntry> {
+    const active = getActiveBackend().backend;
+    const path = factoryCardOptionsPath(factoryId, placementId);
+
+    if (active.kind === "cloud") {
+      return callCloudProxy<FactoryCardOptionsEntry>({
+        backend: active,
+        method: "PATCH",
+        path,
+        body: { options },
+        headers: await buildAutomationRequestHeaders(),
+      });
+    }
+
+    const { data } = await localAutomationAxios.patch<FactoryCardOptionsEntry>(
+      path,
+      { options },
+    );
+    return data;
+  }
+
+  /** Reset one placement to its card's declaration. Needs `manage_automations`. */
+  static async deleteFactoryCardOptions(
+    factoryId: string,
+    placementId: string,
+  ): Promise<void> {
+    const active = getActiveBackend().backend;
+    const path = factoryCardOptionsPath(factoryId, placementId);
+
+    if (active.kind === "cloud") {
+      await callCloudProxy<unknown>({
+        backend: active,
+        method: "DELETE",
+        path,
+        headers: await buildAutomationRequestHeaders(),
+      });
+      return;
+    }
+
+    await localAutomationAxios.delete(path);
+  }
+
+  static async readFactoryPageCards(
+    factoryId: string,
+    requests: readonly MetricCardReadRequest[],
+  ): Promise<MetricCardRead[]> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/pages/default/reads`;
+    const body = metricReadRequestBody(requests);
+
+    if (active.kind === "cloud") {
+      const response = await callCloudProxy<FactoryPageCardReadWireResponse>({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers: await buildAutomationRequestHeaders(),
+      });
+      return toMetricCardReads(response.cards, requests);
+    }
+
+    const { data } =
+      await localAutomationAxios.post<FactoryPageCardReadWireResponse>(
+        path,
+        body,
+      );
+    return toMetricCardReads(data.cards, requests);
+  }
+
+  static async streamFactoryPageCardReads(
+    factoryId: string,
+    requests: readonly MetricCardReadRequest[],
+    options: {
+      signal?: AbortSignal;
+      onCard: (card: MetricCardRead) => void;
+    },
+  ): Promise<void> {
+    const active = getActiveBackend().backend;
+    const path = `${AUTOMATION_BASE_PATH}/v1/factories/${encodeURIComponent(
+      factoryId,
+    )}/pages/default/reads`;
+    const headers = await buildAutomationRequestHeaders({
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
+    });
+    const body = metricReadRequestBody(requests);
+
+    if (active.kind === "cloud") {
+      const response = await callCloudProxyStream({
+        backend: active,
+        method: "POST",
+        path,
+        body,
+        headers,
+        signal: options.signal,
+      });
+      await readFactoryCardStream(response, requests, options);
+      return;
+    }
+
+    const backend = getEffectiveLocalBackend();
+    if (!backend) throw new NoBackendAvailableError();
+    const apiKey = backend.apiKey?.trim();
+    if (apiKey) headers["X-Session-API-Key"] = apiKey;
+
+    const response = await fetch(`${backend.host}${path}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: options.signal,
+    });
+    if (!response.ok)
+      throw new Error(`Factory card stream failed: ${response.status}`);
+    await readFactoryCardStream(response, requests, options);
   }
 
   static async checkHealth(): Promise<AutomationHealthResponse> {

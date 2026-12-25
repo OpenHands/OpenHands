@@ -1,8 +1,8 @@
-// Flat ESLint config (ESLint 9+).
+// Flat ESLint config (ESLint 10).
 //
 // Migration notes (see commit history for full context):
 // - Replaces the legacy `.eslintrc` file, which ESLint 9 deprecated and
-//   ESLint 10 will remove entirely.
+//   ESLint 10 removed entirely.
 // - Drops `eslint-config-airbnb` / `eslint-config-airbnb-typescript`: they
 //   pin ESLint to v7/v8 and `@typescript-eslint/*` to v7, so they block any
 //   future ESLint major bumps. The opinionated airbnb rules the codebase
@@ -92,19 +92,6 @@ function createNoDirectAgentServerFetchRule() {
     },
   };
 }
-
-// Retain these exact JS-config/plugin colors pending their token audit.
-// Do not exempt raw palettes or whole namespaces.
-const legacyColorClasses = [
-  // hero.ts / @heroui/theme.
-  "bg-background",
-  "bg-content1",
-  "text-primary-foreground",
-  // tailwind.config.js.
-  "bg-status-fail-bg",
-  "text-status-fail-text",
-  "text-content-muted",
-];
 
 export default [
   // Files / dirs we never want to lint.
@@ -431,7 +418,7 @@ export default [
 
   // @shadcn/lint — design-system linter for Tailwind v4.
   // Rules: https://github.com/shadcn-ui/lint/blob/main/docs/rules.md
-  // Arbitrary values fail by default; only the six exact remaining owners
+  // Arbitrary values fail by default; only the exact audited owners
   // below stay warning-only until their color/layout audit is complete.
   // Class existence does not need component contracts. With no remaining
   // unknown utilities, new findings fail lint; appearance contracts remain opt-in.
@@ -439,12 +426,12 @@ export default [
   // require-static-classes is enabled for those consumers; imported class
   // constants remain opaque, so its documented narrow exceptions remain.
   // The raw Tailwind palette and undeclared named color utilities now fail globally.
-  // Keep the verified plugin/config tokens exempt below (#18004).
+  // The former owner-local legacy color aliases have been retired.
   // no-restyle first protects divider/toggle appearances; layout remains public,
   // and ToggleSwitch callers can dim the control for disabled/pending states.
   // Carets expose layout and text color; their padding/shape stay internal.
   // Stateful carets own rotation through isOpen; generic icons retain orientation.
-  // Three audited owners additionally scan literal class maps. Define contracts
+  // Audited owners additionally scan literal class maps. Define contracts
   // for the remaining UI primitives and audit dynamic styles for no-inline-styles.
   // 0.2.0 also improves render-prop, destructuring, barrel-export, and custom
   // animation recognition. Vue/Svelte support adds no new rule names or parsers
@@ -460,14 +447,87 @@ export default [
         "error",
         {
           // Adopt only primitives whose appearance contract is already settled.
-          // Typography, menus, and Pre need a separate design audit.
           componentImports: [
-            "^#/ui/(divider|toggle-switch|combobox-caret)$",
+            "^#/ui/(divider|toggle-switch|combobox-caret|context-menu|help-link|pre|typography)$",
+            "^#/ui/dropdown/dropdown$",
             // Match the existing re-export path explicitly too.
             "^#/components/features/automations/toggle-switch$",
           ],
           allow: ["layout"],
           contracts: [
+            // Body/generic typography own metrics. Callers keep text flow and
+            // interaction motion (settings navigation's hover/reduced-motion).
+            // Deny fixed menu-size utilities explicitly rather than depending
+            // on the locked plugin's custom utility/font-size classification.
+            // Attached exports are flattened by the locked plugin (TypographyText).
+            {
+              pattern:
+                "^(Typography(Text|Paragraph|CodeBlock)?|Text|Paragraph|CodeBlock)$",
+              allow: [
+                "layout",
+                "text-color",
+                "text-alignment",
+                "text-wrap",
+                "text-overflow",
+                "line-clamp",
+                "motion",
+                "p",
+                "px",
+                "py",
+                "ps",
+                "pe",
+                "pt",
+                "pr",
+                "pb",
+                "pl",
+              ],
+              deny: ["menu-caption-text", "menu-detail-text"],
+              message:
+                "Use Typography variants for size, weight, family, leading, tracking and case; caller classes control layout, text flow, colors and motion.",
+            },
+            {
+              pattern: "^(Typography)?H[123]$",
+              allow: [
+                "layout",
+                "text-color",
+                "text-alignment",
+                "p",
+                "px",
+                "py",
+                "ps",
+                "pe",
+                "pt",
+                "pr",
+                "pb",
+                "pl",
+              ],
+              message:
+                "Use heading variants for font size and leading; caller classes control layout, title padding and text color.",
+            },
+            {
+              pattern: "^Dropdown$",
+              allow: ["layout", "text-color"],
+              message:
+                "Use Dropdown variants for trigger appearance; caller classes control dimensions, placement and text color.",
+            },
+            {
+              pattern: "^Pre$",
+              allow: ["layout", "border-w", "border-color"],
+              message:
+                "Use Pre variants for typography, surface, padding, radius and shadow; caller classes control layout and border framing.",
+            },
+            {
+              pattern: "^ContextMenu$",
+              allow: ["layout", "gap-*"],
+              message:
+                "Use ContextMenu variants for its surface, shape, padding and text; caller classes control placement, scrolling and row gaps.",
+            },
+            {
+              pattern: "^HelpLink$",
+              allow: ["layout", "text-color"],
+              message:
+                "Use HelpLink size for typography; keep caller classes to layout and text color, including suffix text.",
+            },
             // The button wrapper can express caller-owned disabled/pending state.
             // ToggleSwitchVisual still owns the track/thumb color, shape, and effects.
             { pattern: "^ToggleSwitch$", allow: ["layout", "opacity"] },
@@ -487,30 +547,42 @@ export default [
           ],
         },
       ],
-      "shadcn/no-raw-colors": [
-        "error",
-        {
-          allow: legacyColorClasses,
-        },
-      ],
-      // Warning-only while measured layout, portal placement, accessibility
-      // helpers and renderer interfaces are reviewed by their owners. The rule
-      // permits CSS variables itself; no broad property/color exception is needed.
-      "shadcn/no-inline-styles": "warn",
+      "shadcn/no-raw-colors": "error",
+      // Inline appearance fails by default. Exact measured-owner debt stays
+      // warning-only below; CSS variables need no broad property/color exemption.
+      "shadcn/no-inline-styles": "error",
       "shadcn/require-static-classes": [
         "error",
         { componentImports: ["^#/ui(/|$)"] },
       ],
+      "shadcn/no-unknown-classes": "error",
+    },
+  },
+  {
+    // Canvas App views create real DOM nodes rather than JSX class attributes.
+    files: ["src/extensions/canvas-extension-app-view.ts"],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
+    // Exported recipes can be opaque at their consumers; check their colors here.
+    // This naming convention is reserved for shared class recipes, not program tags.
+    files: ["src/utils/*-classes.ts"],
+    rules: {
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
+    // A selector target for this row's :has() relationship, not a CSS utility.
+    files: [
+      "src/components/features/conversation/conversation-overview-diffs-row.tsx",
+    ],
+    rules: {
       "shadcn/no-unknown-classes": [
         "error",
-        {
-          allow: [
-            // src/index.css owns the overlay animation outside the theme graph.
-            "environment-switch-overlay",
-            // Selector target for has-[.conversation-overview-diffs-git-action:hover].
-            "conversation-overview-diffs-git-action",
-          ],
-        },
+        { allow: ["conversation-overview-diffs-git-action"] },
       ],
     },
   },
@@ -518,14 +590,16 @@ export default [
     // Exact audited backlog; new owners (including siblings) use the error default.
     // Remove an owner after migrating its remaining color/geometry values.
     files: [
-      "src/components/conversation-events/chat/event-message-components/corrective-nudge-message.tsx",
-      "src/components/features/automations/detail/run-logs-modal.tsx",
       "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
-      "src/components/features/conversation-panel/exit-conversation-modal.tsx",
-      "src/components/features/sidebar/mars-session-panel.tsx",
-      "src/components/shared/risk-alert.tsx",
     ],
     rules: { "shadcn/no-arbitrary-values": "warn" },
+  },
+  {
+    // Check reusable recipes before consumers hide them behind imported constants.
+    files: ["src/utils/*-classes.ts"],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+    },
   },
   {
     // Additionally audit literal class recipes that dynamic map/helper lookups hide.
@@ -534,12 +608,24 @@ export default [
       "src/components/features/backends/backend-status-dot.tsx",
       "src/components/features/markdown/blockquote.tsx",
       "src/components/features/mcp-page/mcp-server-health.tsx",
+      "src/components/features/chat/tool-visualizers/primitives/diff-view.tsx",
     ],
     rules: {
-      "shadcn/no-raw-colors": [
-        "error",
-        { allow: legacyColorClasses, scanAllStrings: true },
-      ],
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
+    },
+  },
+  {
+    // These exact owners hide class recipes behind maps or helper returns.
+    // Siblings and program-data modules retain ordinary class-context scanning.
+    files: [
+      "src/components/features/automations/setup/setup-field.tsx",
+      "src/components/features/backends/managed-agents/managed-agents-labels.ts",
+      "src/components/features/home/featured-automations/automation-run-activity-metrics.ts",
+      "src/components/features/chat/chat-messages-skeleton.tsx",
+    ],
+    rules: {
+      "shadcn/no-arbitrary-values": ["error", { scanAllStrings: true }],
+      "shadcn/no-raw-colors": ["error", { scanAllStrings: true }],
     },
   },
   {
@@ -552,45 +638,13 @@ export default [
     },
   },
   {
-    // Appearance owners already use class recipes and semantic variables.
-    // Keep the rest warning-only until each owner's dynamic styles are audited.
+    // Exact audited backlog; runtime geometry still needs its owning migration.
+    // The embedding API and syntax palette retain their separate boundaries below.
     files: [
-      "src/ui/divider.tsx",
-      "src/components/features/mcp-logo-badge.tsx",
-      "src/ui/toggle-switch.tsx",
-      "src/ui/combobox-caret.tsx",
-      "src/components/features/backends/backend-status-dot.tsx",
-      "src/components/features/automations/add-automation-menu.tsx",
-      "src/components/features/automations/automation-view-toggle.tsx",
-      "src/components/features/automations/kebab-menu.tsx",
-      "src/components/features/sidebar/sidebar-projects.tsx",
-      "src/components/features/conversation-panel/local-new-conversation-menu.tsx",
-      "src/components/features/conversation/conversation-git-actions-menu.tsx",
-      "src/components/features/conversation-panel/conversation-card/conversation-card-context-menu.tsx",
-      "src/components/features/conversation/conversation-name-context-menu.tsx",
-      "src/components/features/conversation/conversation-overview-context-menu.tsx",
-      "src/components/features/conversation/conversation-tabs/conversation-tabs-context-menu.tsx",
-      "src/components/features/conversation/conversation-overview-toggle.tsx",
-      "src/components/features/home/featured-automations/home-automation-menu.tsx",
-      "src/components/features/chat/components/context-window-meter.tsx",
-      "src/components/features/chat/components/context-window-ring.tsx",
-      "src/components/features/conversation/usage-panel/context-meter.tsx",
-      "src/components/features/conversation/conversation-main/conversation-main.tsx",
-      "src/components/features/settings/settings-dropdown-input.tsx",
-      "src/components/features/settings/agent-profiles/agent-profile-actions-menu.tsx",
-      "src/components/features/settings/llm-profiles/profile-actions-menu.tsx",
-      "src/components/features/settings/llm-profiles/provider-connection-actions-menu.tsx",
-      "src/components/features/settings/meta-llm-profiles/meta-profile-actions-menu.tsx",
-      "src/components/shared/modals/settings/model-selector.tsx",
-      "src/components/features/markdown/code.tsx",
-      "src/components/features/files-tab/highlighted-source-view.tsx",
-      "src/components/features/chat/tool-visualizers/primitives/code-block.tsx",
-      "src/components/features/chat/components/chat-input-llm-profile-picker.tsx",
-      "src/components/features/chat/components/chat-input-actions.tsx",
-      "src/components/features/chat/components/chat-input-model.tsx",
-      "src/components/shared/text-shimmer.tsx",
+      "src/components/features/conversation-panel/cloud-new-conversation-menu.tsx",
+      "src/components/features/setup-guide/super-admin-setup-guide.tsx",
     ],
-    rules: { "shadcn/no-inline-styles": "error" },
+    rules: { "shadcn/no-inline-styles": "warn" },
   },
   {
     // Prism's style prop is a selector palette, not CSSProperties. Keep the

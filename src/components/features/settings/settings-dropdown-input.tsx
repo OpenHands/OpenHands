@@ -15,6 +15,7 @@ interface SettingsDropdownInputProps {
   label?: ReactNode;
   ariaLabel?: string;
   wrapperClassName?: string;
+  compact?: boolean;
   placeholder?: string;
   showOptionalTag?: boolean;
   isDisabled?: boolean;
@@ -28,6 +29,7 @@ interface SettingsDropdownInputProps {
    * input to "".
    */
   inputValue?: string;
+  defaultInputValue?: string;
   isClearable?: boolean;
   allowsCustomValue?: boolean;
   required?: boolean;
@@ -115,6 +117,7 @@ export function SettingsDropdownInput({
   label,
   ariaLabel,
   wrapperClassName,
+  compact = false,
   name,
   items,
   placeholder,
@@ -124,6 +127,7 @@ export function SettingsDropdownInput({
   defaultSelectedKey,
   selectedKey,
   inputValue,
+  defaultInputValue,
   // HeroUI v2's Autocomplete was clearable by default; the v3 ComboBox port
   // restored that default so callers keep the clear affordance unless they
   // explicitly opt out (#19648).
@@ -141,7 +145,11 @@ export function SettingsDropdownInput({
 
   return (
     <label
-      className={cn("flex flex-col gap-2.5 w-full min-w-0", wrapperClassName)}
+      className={cn(
+        "flex flex-col gap-2.5 w-full min-w-0",
+        compact && "w-fit max-w-full",
+        wrapperClassName,
+      )}
     >
       {label && (
         <div className="flex items-center gap-1">
@@ -157,6 +165,7 @@ export function SettingsDropdownInput({
         defaultSelectedKey={defaultSelectedKey}
         selectedKey={selectedKey}
         inputValue={inputValue}
+        defaultInputValue={defaultInputValue}
         onSelectionChange={onSelectionChange}
         onInputChange={onInputChange}
         isDisabled={isDisabled || isLoading}

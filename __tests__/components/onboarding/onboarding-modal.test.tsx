@@ -319,7 +319,7 @@ beforeEach(() => {
     if (options?.host?.startsWith("https://127.0.0.1:8000")) {
       return Promise.reject(new Error("Failed to fetch"));
     }
-    return Promise.resolve({ version: "1.64.0" });
+    return Promise.resolve({ version: "1.71.1" });
   });
   // ChooseAgentStep's Next button now persists the selection via
   // saveSettings before advancing. Stub it so the rest of the flow
@@ -421,6 +421,21 @@ describe("OnboardingModal", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("onboarding-backend-cloud-title")).toBeVisible();
     expect(screen.getByTestId("onboarding-backend-login-button")).toBeVisible();
+  });
+
+  it("says why it asks for a key when a pairing link did not work", () => {
+    window.localStorage.clear();
+    window.sessionStorage.setItem("openhands-pairing-failed", "1");
+    vi.stubEnv("VITE_BACKEND_BASE_URL", "");
+    vi.stubEnv("VITE_SESSION_API_KEY", "");
+    __resetActiveStoreForTests();
+
+    renderModal();
+
+    expect(
+      screen.getByTestId("onboarding-backend-pairing-failed"),
+    ).toHaveTextContent("AUTH$PAIRING_LINK_FAILED");
+    window.sessionStorage.clear();
   });
 
   it("locks no-backend onboarding to Cloud login when VITE_LOCK_TO_CLOUD is set", () => {

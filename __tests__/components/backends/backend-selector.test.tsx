@@ -162,7 +162,7 @@ beforeEach(() => {
   vi.mocked(ServerClient).mockReset();
   vi.mocked(ServerClient).mockImplementation(function ServerClientMock() {
     return {
-      getServerInfo: vi.fn().mockResolvedValue({ version: "1.64.0" }),
+      getServerInfo: vi.fn().mockResolvedValue({ version: "1.71.1" }),
     } as unknown as ServerClient;
   });
   vi.mocked(SettingsClient).mockReset();
@@ -884,6 +884,28 @@ describe("BackendSelector", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("add-backend-modal")).not.toBeInTheDocument();
     });
+  });
+
+  it("offers Add another device only when this Canvas server can pair one", async () => {
+    renderWithProviders(<BackendSelector />);
+    await openDropdown();
+    expect(screen.queryByTestId("add-device-menu-item")).toBeNull();
+  });
+
+  it("opens the Add another device dialog from the footer", async () => {
+    window.marsBridge = {
+      createPairingLink: vi.fn(async () => ({
+        links: ["http://192.168.1.20:8000/pair#s1"],
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      })),
+    } as never;
+    renderWithProviders(<BackendSelector />);
+
+    const user = await openDropdown();
+    await user.click(screen.getByTestId("add-device-menu-item"));
+
+    expect(await screen.findByTestId("add-device-qr")).toBeInTheDocument();
+    delete window.marsBridge;
   });
 
   it.each([false, true])(

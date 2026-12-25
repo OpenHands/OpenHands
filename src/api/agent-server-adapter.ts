@@ -7,7 +7,7 @@ import {
   HttpError,
 } from "@openhands/typescript-client";
 import type {
-  ACPEffortOption,
+  ConversationInfo,
   ACPModelInfo,
   ConversationRuntimeInfo,
   HookConfig,
@@ -37,6 +37,7 @@ import { getEffectiveLocalBackend } from "./backend-registry/active-store";
 import { buildAuthHeaders } from "./backend-registry/auth";
 import {
   GetHooksResponse,
+  LlmReasoningEffort,
   PluginSpec,
   AppConversation,
   AppConversationPage,
@@ -146,8 +147,8 @@ export interface DirectConversationInfo {
   current_model_id?: string | null;
   current_model_name?: string | null;
   available_models?: ACPModelInfo[] | null;
-  current_effort?: string | null;
-  available_efforts?: ACPEffortOption[] | null;
+  current_effort?: ConversationInfo["current_effort"];
+  available_efforts?: ConversationInfo["available_efforts"] | null;
   workspace?: {
     working_dir?: string | null;
   } | null;
@@ -483,6 +484,10 @@ export function toAppConversation(
     acp_available_efforts: isAcp
       ? toAcpEffortChoices(info.available_efforts)
       : null,
+    llm_current_effort: isAcp ? null : (info.current_effort ?? null),
+    llm_available_efforts: isAcp
+      ? null
+      : toAcpEffortChoices(info.available_efforts),
     tags: info.tags ?? null,
     launched_agent_profile: info.launched_agent_profile ?? null,
     // Chip path: omit ``providerDefault`` so that when no concrete model
@@ -738,6 +743,45 @@ export function getEditableConversationTags(
 ): Array<[string, string]> {
   return getDisplayConversationTags(tags).filter(
     ([key]) => !PROJECT_BOARD_TAG_KEYS.has(key.trim().toLowerCase()),
+  );
+}
+
+/**
+ * The Cloud merge patch for a tag-editor save: `nextTags` is the complete map
+ * the editor confirmed and `currentTags` the map it was opened with. Only keys
+ * the editor controls are sent: a changed or added key with its value, and an
+ * editable key the user removed as `null`. Reserved, provenance and
+ * server-owned keys are never sent, and keys missing from `currentTags`
+ * (written by someone else since it was read) are left as the server has them.
+ */
+export function buildConversationTagEditPatch(
+  currentTags: Record<string, string> | null | undefined,
+  nextTags: Record<string, string>,
+): Record<string, string | null> {
+  const patch: Record<string, string | null> = {};
+  // Own keys only: a valid tag key such as `constructor` is also inherited.
+  for (const [key, value] of Object.entries(nextTags)) {
+    if (!Object.hasOwn(currentTags ?? {}, key) || currentTags?.[key] !== value)
+      patch[key] = value;
+  }
+  for (const [key] of getEditableConversationTags(currentTags)) {
+    if (!Object.hasOwn(nextTags, key)) patch[key] = null;
+  }
+  return patch;
+}
+
+/**
+ * Whether `tags` holds every value `patch` sets and none of the keys it
+ * deletes. A `null` map holds no tags.
+ */
+export function isConversationTagPatchApplied(
+  tags: Record<string, string> | null,
+  patch: Record<string, string | null>,
+): boolean {
+  return Object.entries(patch).every(([key, value]) =>
+    value === null
+      ? !Object.prototype.hasOwnProperty.call(tags ?? {}, key)
+      : tags?.[key] === value,
   );
 }
 
@@ -1149,6 +1193,8 @@ type ProfileStartConversationPayload = StartConversationPayloadBase & {
     system_message_suffix_append?: string;
     // Runs the profile with this LLM profile instead of its own.
     selected_llm_profile_ref?: string;
+    // Applied to the resolved LLM for this launch only (OpenHands profiles only).
+    selected_reasoning_effort?: LlmReasoningEffort;
     // Merged into the profile-resolved agent's skills by name.
     skills?: BundledSkill[];
   };
@@ -1194,6 +1240,8 @@ export interface StartConversationOptions {
   agentProfileKind?: AgentKind;
   /** LLM profile the agent profile runs with instead of its own. */
   llmProfileOverride?: string;
+  /** Launch-only reasoning effort override for OpenHands agent profiles. */
+  selectedReasoningEffort?: LlmReasoningEffort;
   /** The profile carries a Model Router, so router-at-start can apply. */
   profileHasRouter?: boolean;
   /**
@@ -1280,6 +1328,9 @@ export function buildStartConversationRequest(
     ...(launchSuffix ? { system_message_suffix_append: launchSuffix } : {}),
     ...(options.llmProfileOverride
       ? { selected_llm_profile_ref: options.llmProfileOverride }
+      : {}),
+    ...(options.selectedReasoningEffort && options.agentProfileKind !== "acp"
+      ? { selected_reasoning_effort: options.selectedReasoningEffort }
       : {}),
     ...(launchSkills.length > 0 ? { skills: launchSkills } : {}),
   };
@@ -1743,6 +1794,7 @@ export async function buildStartConversationRequestWithEncryptedSettings(options
   agentProfileId: string;
   agentProfileKind?: AgentKind;
   llmProfileOverride?: string;
+  selectedReasoningEffort?: LlmReasoningEffort;
   profileHasRouter?: boolean;
   suppressRouterAtStart?: boolean;
   acpServer?: string;

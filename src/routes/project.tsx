@@ -218,10 +218,11 @@ export default function ProjectPage() {
     <div data-testid="project-page" className="flex h-full">
       <main className={asideFreeMainScrollClassName}>
         <div className="mx-auto flex w-full min-w-0 max-w-260 flex-col gap-6">
+          {/* The sidebar has its own Back row from md up, expanded or collapsed. */}
           <NavigationLink
             to={pathOutsideProject}
             end
-            className="inline-flex w-fit items-center gap-1 text-sm text-muted hover:text-foreground"
+            className="inline-flex w-fit items-center gap-1 text-sm text-muted hover:text-foreground md:hidden"
           >
             <ArrowLeft width={14} height={14} aria-hidden />
             {t(I18nKey.PROJECTS$BACK)}
