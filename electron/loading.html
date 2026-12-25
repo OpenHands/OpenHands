@@ -265,6 +265,7 @@
     // (see electron/main.mjs::setLoadingStatus). Replaces the entire status
     // line, so the animated dots only appear when no concrete status is set.
     window.__setLoadingStatus = function (line) {
+      if (document.body && document.body.classList.contains("failed")) return;
       var el = document.getElementById("status");
       if (!el) return;
       var text = String(line == null ? "" : line);

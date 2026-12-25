@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   INVALID_SHARED_DEFAULTS_CODE,
@@ -35,5 +37,45 @@ describe("formatStartupFailureSummary", () => {
     expect(formatStartupFailureSummary(genericErr)).toBe(
       genericErr.message + STARTUP_PORTS_HINT,
     );
+  });
+});
+
+describe("loading.html fatal status guard", () => {
+  it("does not overwrite the fatal startup summary when trailing status updates arrive", () => {
+    // Arrange
+    const html = readFileSync(
+      resolve(process.cwd(), "electron/loading.html"),
+      "utf8",
+    );
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    document.documentElement.innerHTML = html;
+    let onFatalCallback = null;
+    window.desktopBoot = {
+      onLogBatch: () => {},
+      onFatal: (cb) => {
+        onFatalCallback = cb;
+      },
+      setDetailsExpanded: () => {},
+      copyLogs: async () => 0,
+      quit: () => {},
+    };
+    // Execute the inline loading screen script in the jsdom window
+    new Function(scriptMatch[1])();
+
+    // Act
+    window.__setLoadingStatus("Starting backend services...");
+    expect(document.getElementById("status")?.textContent).toBe(
+      "Starting backend services...",
+    );
+    onFatalCallback("agent-server exited with code 1");
+    window.__setLoadingStatus("automation: shutting down...");
+
+    // Assert
+    expect(document.body.classList.contains("failed")).toBe(true);
+    expect(document.getElementById("status")?.textContent).toBe(
+      "agent-server exited with code 1",
+    );
+    delete window.desktopBoot;
   });
 });

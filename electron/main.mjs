@@ -604,7 +604,8 @@ ipcMain.on("window:full-screen:get", (event) => {
  * swallowed — this is purely a UX nicety and must never crash the launcher.
  */
 function setLoadingStatus(line) {
-  if (!loadingWin || loadingWin.isDestroyed()) return;
+  // Never overwrite the fatal startup error summary with trailing sibling logs.
+  if (startupFailed || !loadingWin || loadingWin.isDestroyed()) return;
   // Limit to a single line, max ~120 chars, to keep the splash readable.
   const oneLine = String(line ?? "")
     .replace(/\s+/g, " ")
