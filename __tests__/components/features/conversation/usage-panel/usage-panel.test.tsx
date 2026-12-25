@@ -148,6 +148,49 @@ describe("UsagePanel cost transparency", () => {
     expect(screen.getByTestId("cost-estimate-note")).toBeInTheDocument();
   });
 
+  it("keeps the missing-price note when priced and unpriced usage ids share a model name", async () => {
+    renderPanel({
+      agent: llmMetrics("shared-model", 0.02, 100, 10),
+      condenser: llmMetrics("shared-model", 0, 100, 10),
+    });
+
+    expect(await screen.findByTestId("total-cost-value")).toHaveTextContent(
+      "$0.0200",
+    );
+    expect(screen.getByTestId("cost-unpriced-note")).toBeInTheDocument();
+    expect(screen.getByTestId("cost-estimate-note")).toBeInTheDocument();
+    const breakdown = screen.getByTestId("usage-model-breakdown");
+    expect(within(breakdown).getAllByText("shared-model")).toHaveLength(1);
+  });
+
+  it("does not show the missing-price note when a shared zero-cost id spent zero tokens", async () => {
+    renderPanel({
+      agent: llmMetrics("shared-model", 0.02, 100, 10),
+      condenser: llmMetrics("shared-model", 0, 0, 0),
+    });
+
+    expect(await screen.findByTestId("total-cost-value")).toHaveTextContent(
+      "$0.0200",
+    );
+    expect(screen.queryByTestId("cost-unpriced-note")).not.toBeInTheDocument();
+  });
+
+  it("shows missing-price note while hiding estimate note in ACP when shared model has unpriced id", async () => {
+    renderPanel(
+      {
+        agent: llmMetrics("claude-code", 0.4, 1_000, 50),
+        condenser: llmMetrics("claude-code", 0, 100, 10),
+      },
+      "acp",
+    );
+
+    expect(await screen.findByTestId("total-cost-value")).toHaveTextContent(
+      "$0.4000",
+    );
+    expect(screen.getByTestId("cost-unpriced-note")).toBeInTheDocument();
+    expect(screen.queryByTestId("cost-estimate-note")).not.toBeInTheDocument();
+  });
+
   it("keeps the ACP plan-usage note instead of the generic estimate note", async () => {
     renderPanel({ agent: llmMetrics("claude-code", 0.4, 1_000, 50) }, "acp");
 
