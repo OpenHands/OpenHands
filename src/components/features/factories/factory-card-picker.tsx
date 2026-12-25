@@ -7,7 +7,10 @@ import {
   CARD_SIZE_LABEL,
   FactoryCardSizeGlyph,
 } from "#/components/features/factories/factory-card-size-glyph";
-import type { FactoryCard } from "#/components/features/factories/factory-cards";
+import {
+  defaultCardSize,
+  type FactoryCard,
+} from "#/components/features/factories/factory-cards";
 import type { FactoryLayout } from "#/hooks/use-factory-layout";
 import { useFactoryPageCardDisplaySupported } from "#/hooks/query/use-factories";
 import { I18nKey } from "#/i18n/declaration";
@@ -125,6 +128,7 @@ export function FactoryCardPicker({
                 {cards.map((card) => {
                   const name =
                     "key" in card.title ? t(card.title.key) : card.title.text;
+                  const size = defaultCardSize(card);
                   return (
                     <li
                       key={card.id}
@@ -143,14 +147,14 @@ export function FactoryCardPicker({
                       )}
                     >
                       <span className="flex w-6 shrink-0 justify-center text-muted">
-                        <FactoryCardSizeGlyph size={card.sizes[0]} />
+                        <FactoryCardSizeGlyph size={size} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-content">
                           {name}
                         </span>
                         <span className="block truncate text-xs text-muted">
-                          {t(CARD_SIZE_LABEL[card.sizes[0]])}
+                          {t(CARD_SIZE_LABEL[size])}
                         </span>
                       </span>
                       <button

@@ -3895,6 +3895,80 @@ describe("installed metric card on a factory overview", () => {
     ).toBeInTheDocument();
   });
 
+  it("labels each card in Add cards with the size it is added at", async () => {
+    // Arrange: a metric card that defaults to large and names no sizes, and a
+    // table card that names no size, which starts full width.
+    const [mergedPrs] = metricFactory.metric_cards!;
+    const [activeConversations] = tableFactory.metric_cards!;
+    const { sizes: _sizes, ...unsizedMergedPrs } = mergedPrs;
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.getFactory).mockResolvedValue({
+      ...metricFactory,
+      metric_cards: [
+        {
+          ...unsizedMergedPrs,
+          default_view: { ...mergedPrs.default_view, size: "large" },
+        },
+        {
+          ...activeConversations,
+          sizes: undefined,
+          default_view: { max_rows: 2 },
+        },
+      ],
+      outcome_keys: {
+        ...metricFactory.outcome_keys,
+        ...tableFactory.outcome_keys,
+      },
+    });
+    vi.mocked(AutomationService.getFactoryPage).mockResolvedValue({
+      ...unsavedPage,
+      cards: [{ card_id: "platform:runs" }],
+      version: 1,
+    });
+    vi.mocked(AutomationService.readFactoryPageCards).mockResolvedValue([]);
+    vi.mocked(AutomationService.streamFactoryPageCardReads).mockImplementation(
+      async () => new Promise(() => {}),
+    );
+    renderAt("/factories/f-core/overview");
+    await user.click(
+      await screen.findByRole("button", {
+        name: I18nKey.FACTORIES$EDIT_LAYOUT,
+      }),
+    );
+    const [picker] = await screen.findAllByTestId("factory-card-picker");
+    const mergedOption = within(picker).getByTestId(
+      "factory-card-option-merged-prs",
+    );
+    const tableOption = within(picker).getByTestId(
+      "factory-card-option-active-conversations",
+    );
+
+    // Assert
+    expect(mergedOption).toHaveTextContent(I18nKey.FACTORIES$CARD_SIZE_LARGE);
+    expect(tableOption).toHaveTextContent(I18nKey.FACTORIES$CARD_SIZE_FULL);
+
+    // Act
+    await user.click(
+      within(mergedOption).getByRole("button", {
+        name: I18nKey.FACTORIES$ADD_CARD,
+      }),
+    );
+    await user.click(
+      within(tableOption).getByRole("button", {
+        name: I18nKey.FACTORIES$ADD_CARD,
+      }),
+    );
+
+    // Assert: + places each card at the size its entry names.
+    expect(screen.getByTestId("factory-card-merged-prs")).toHaveAttribute(
+      "data-size",
+      "large",
+    );
+    expect(
+      screen.getByTestId("factory-card-active-conversations"),
+    ).toHaveAttribute("data-size", "full");
+  });
+
   describe("with more than one installed declaration", () => {
     const [mergedPrs] = metricFactory.metric_cards!;
     const twoCardFactory: Factory = {

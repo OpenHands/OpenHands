@@ -40,7 +40,10 @@ interface CardBase {
   id: string;
   source: "builtin" | "automation";
   title: { key: I18nKey } | { text: string };
-  /** The sizes this card works in, its default first. */
+  /**
+   * The sizes this card works in. An installed card may not list its default
+   * first: `defaultCardSize` gives the size it is placed at.
+   */
   sizes: [CardSize, ...CardSize[]];
 }
 
@@ -409,7 +412,8 @@ export function factoryCardsFor(
 
 export const FACTORY_CARDS: FactoryCard[] = factoryCardsFor(undefined);
 
-const defaultSize = (card: FactoryCard) =>
+/** The size a card is placed at: its declared size, else its first size. */
+export const defaultCardSize = (card: FactoryCard): CardSize =>
   card.kind === "metric" || card.kind === "table"
     ? card.declaration.view.size
     : card.sizes[0];
@@ -426,7 +430,7 @@ export function defaultLayoutFor(cards: readonly FactoryCard[]): PlacedCard[] {
     (card) => ({
       id: card.id,
       placementId: card.id,
-      size: defaultSize(card),
+      size: defaultCardSize(card),
     }),
   );
 }
@@ -459,7 +463,7 @@ export function layoutFromPlacements(
       layout.push({
         id: card.id,
         placementId,
-        size: size ?? defaultSize(card),
+        size: size ?? defaultCardSize(card),
         ...(Object.keys(view).length > 0 && { view }),
       });
     }
@@ -708,7 +712,7 @@ export function addCard(
     {
       id: card.id,
       placementId: nextPlacementId(layout, card.id),
-      size: defaultSize(card),
+      size: defaultCardSize(card),
     },
     place,
   );
