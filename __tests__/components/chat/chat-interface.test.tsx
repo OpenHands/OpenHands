@@ -2588,3 +2588,137 @@ describe("ChatInterface - ACP authentication error recovery", () => {
     },
   );
 });
+
+describe("ChatInterface - planner error banner", () => {
+  beforeEach(() => {
+    (useConfig as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: {},
+    });
+    (
+      useUnifiedUploadFiles as unknown as ReturnType<typeof vi.fn>
+    ).mockReturnValue({ mutateAsync: vi.fn(), isLoading: false });
+    vi.spyOn(ProfilesService, "listProfiles").mockResolvedValue({
+      profiles: [],
+      active_profile: null,
+    } as Awaited<ReturnType<typeof ProfilesService.listProfiles>>);
+    window.localStorage.clear();
+    __resetActiveStoreForTests();
+    setRegisteredBackends([
+      {
+        id: "local",
+        name: "Local",
+        host: "http://localhost:3001",
+        apiKey: "local-key",
+        kind: "local",
+      },
+    ]);
+    setActiveSelection({ backendId: "local" });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    useErrorMessageStore.getState().removeAllErrorMessages();
+    window.localStorage.clear();
+    __resetActiveStoreForTests();
+  });
+
+  const renderWithErrors = (
+    main: { message: string; code: string | null },
+    planner: { message: string; code: string | null },
+  ) => {
+    useErrorMessageStore.setState({
+      errorMessage: main.message,
+      errorType: "conversation",
+      errorCode: main.code,
+      errorClassification: null,
+      plannerErrorMessage: planner.message,
+      plannerErrorType: "conversation",
+      plannerErrorCode: planner.code,
+      plannerErrorClassification: null,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ActiveBackendProvider>
+          <MemoryRouter initialEntries={["/test-conversation-id"]}>
+            <Routes>
+              <Route path=":conversationId" element={<ChatInterface />} />
+              <Route
+                path="/settings/agents"
+                element={<div data-testid="canvas-agent-settings" />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </ActiveBackendProvider>
+      </QueryClientProvider>,
+    );
+  };
+
+  it("renders the planner error in its own labelled banner", () => {
+    renderWithErrors(
+      { message: "Code agent failed", code: null },
+      { message: "Planner failed", code: null },
+    );
+
+    const banners = screen.getAllByTestId("error-message-banner");
+    expect(banners).toHaveLength(2);
+    expect(screen.getByTestId("error-message-banner-label")).toHaveTextContent(
+      I18nKey.COMMON$PLANNER,
+    );
+    expect(
+      screen.getByTestId("error-message-banner-label"),
+    ).not.toHaveTextContent("");
+    expect(
+      screen
+        .getAllByTestId("error-message-banner-content")
+        .map((node) => node.textContent?.trim()),
+    ).toEqual(["Code agent failed", "Planner failed"]);
+  });
+
+  it("dismissing the main error keeps the planner error on screen", () => {
+    renderWithErrors(
+      { message: "Code agent failed", code: null },
+      { message: "Planner failed", code: null },
+    );
+
+    // The first banner in DOM order is the code agent's.
+    fireEvent.click(screen.getAllByTestId("error-message-banner-dismiss")[0]);
+
+    const remaining = screen.getAllByTestId("error-message-banner");
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]).toHaveTextContent("Planner failed");
+    expect(useErrorMessageStore.getState().errorMessage).toBeNull();
+    expect(useErrorMessageStore.getState().plannerErrorMessage).toBe(
+      "Planner failed",
+    );
+  });
+
+  it("dismissing the planner error keeps the main error on screen", () => {
+    renderWithErrors(
+      { message: "Code agent failed", code: null },
+      { message: "Planner failed", code: null },
+    );
+
+    fireEvent.click(screen.getAllByTestId("error-message-banner-dismiss")[1]);
+
+    const remaining = screen.getAllByTestId("error-message-banner");
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]).toHaveTextContent("Code agent failed");
+    expect(useErrorMessageStore.getState().plannerErrorMessage).toBeNull();
+    expect(useErrorMessageStore.getState().errorMessage).toBe(
+      "Code agent failed",
+    );
+  });
+
+  it("gives each role its own recovery action for the same error code", () => {
+    renderWithErrors(
+      { message: "Code agent credentials rejected", code: "ACPAuthRequired" },
+      { message: "Planner credentials rejected", code: "ACPAuthRequired" },
+    );
+
+    expect(screen.getAllByTestId("error-message-banner-reauth")).toHaveLength(
+      2,
+    );
+  });
+});

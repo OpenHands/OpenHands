@@ -2323,9 +2323,14 @@ describe("Conversation websocket behavior", () => {
         },
       );
       renderProvider({ subConversations: [makeSubConversation()] });
+      // Both roles hold a connection error: recovering on one socket must not
+      // clear the other role's banner.
       useErrorMessageStore
         .getState()
         .setErrorMessage("disconnected", "connection");
+      useErrorMessageStore
+        .getState()
+        .setPlannerErrorMessage("planner disconnected", "connection");
       const dispatch =
         source === "main" ? dispatchMainFrame : dispatchPlanningFrame;
       dispatch({ type: "item_started", item_id: "delta", attempt: 1 });
@@ -2349,7 +2354,45 @@ describe("Conversation websocket behavior", () => {
           ...(source === "planning" ? { isFromPlanningAgent: true } : {}),
         }),
       ]);
-      expect(useErrorMessageStore.getState().errorMessage).toBeNull();
+      const state = useErrorMessageStore.getState();
+      if (source === "main") {
+        expect(state.errorMessage).toBeNull();
+        expect(state.plannerErrorMessage).toBe("planner disconnected");
+      } else {
+        expect(state.plannerErrorMessage).toBeNull();
+        expect(state.errorMessage).toBe("disconnected");
+      }
+    },
+  );
+
+  it.each(["main", "planning"])(
+    "stores a rejected-message ErrorFrame on the %s socket's own role",
+    (source) => {
+      renderProvider({ subConversations: [makeSubConversation()] });
+
+      const frame = {
+        type: "error",
+        code: "BadMessage",
+        detail: "Rejected: unknown message kind",
+      };
+      if (source === "main") {
+        dispatchMainFrame(frame);
+      } else {
+        dispatchPlanningFrame(frame);
+      }
+
+      const state = useErrorMessageStore.getState();
+      if (source === "main") {
+        expect(state.errorMessage).toBe("Rejected: unknown message kind");
+        expect(state.errorCode).toBe("BadMessage");
+        expect(state.plannerErrorMessage).toBeNull();
+      } else {
+        expect(state.plannerErrorMessage).toBe(
+          "Rejected: unknown message kind",
+        );
+        expect(state.plannerErrorCode).toBe("BadMessage");
+        expect(state.errorMessage).toBeNull();
+      }
     },
   );
 
@@ -2405,9 +2448,14 @@ describe("Conversation websocket behavior", () => {
       content: "Planning",
       isFromPlanningAgent: true,
     });
-    expect(useErrorMessageStore.getState().errorClassification).toEqual(
+    expect(useErrorMessageStore.getState().plannerErrorClassification).toEqual(
       classification,
     );
+    expect(useErrorMessageStore.getState().plannerErrorMessage).toBe(
+      "Credentials rejected",
+    );
+    // The planner's failure stays out of the code agent's slot.
+    expect(useErrorMessageStore.getState().errorMessage).toBeNull();
     expect(socketCapture.trackError).toHaveBeenCalledWith(
       expect.objectContaining({
         classification,
@@ -2573,9 +2621,16 @@ describe("Conversation websocket behavior", () => {
     });
     const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
 
-    useErrorMessageStore.getState().setErrorMessage("temporary", "connection");
+    useErrorMessageStore
+      .getState()
+      .setErrorMessage("main error", "conversation");
+    useErrorMessageStore
+      .getState()
+      .setPlannerErrorMessage("temporary", "connection");
     dispatchPlanning(makeMessageEvent("37-normal", "assistant", ["ready"]));
-    expect(useErrorMessageStore.getState().errorMessage).toBeNull();
+    expect(useErrorMessageStore.getState().plannerErrorMessage).toBeNull();
+    // The code agent's sticky error is untouched by planner traffic.
+    expect(useErrorMessageStore.getState().errorMessage).toBe("main error");
     expect(consumeMatchingPendingMessage).not.toHaveBeenCalled();
     expect(socketCapture.trackError).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
@@ -2587,9 +2642,10 @@ describe("Conversation websocket behavior", () => {
       detail: "Planner failed",
     });
     expect(useErrorMessageStore.getState()).toMatchObject({
-      errorMessage: "Planner failed",
-      errorType: "conversation",
-      errorCode: "PlannerUnavailable",
+      plannerErrorMessage: "Planner failed",
+      plannerErrorType: "conversation",
+      plannerErrorCode: "PlannerUnavailable",
+      errorMessage: "main error",
     });
     expect(socketCapture.trackError).toHaveBeenCalledWith(
       expect.objectContaining({
