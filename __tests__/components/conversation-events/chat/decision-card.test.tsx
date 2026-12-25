@@ -3,7 +3,11 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "test-utils";
 import { ConversationClient } from "@openhands/typescript-client/clients";
-import { HttpError } from "@openhands/typescript-client";
+import {
+  HttpError,
+  type UserInputAnswer,
+  type UserInputAnswerEvent,
+} from "@openhands/typescript-client";
 import { Messages } from "#/components/conversation-events/chat/messages";
 import { shouldRenderEvent } from "#/components/conversation-events/chat/event-content-helpers/should-render-event";
 import { useEventStore } from "#/stores/use-event-store";
@@ -81,6 +85,22 @@ const delivery = (id: string, label: string): MessageEvent => ({
     ],
   },
 });
+const answered = (
+  id: string,
+  timestamp: string,
+  answer: UserInputAnswer,
+): UserInputAnswerEvent => ({
+  id,
+  timestamp,
+  kind: "UserInputAnswerEvent",
+  source: "user",
+  request_id: question.id,
+  answer,
+});
+const picked = (choice: string, words?: string): UserInputAnswer => ({
+  action: "accept",
+  content: words ? { choice, words } : { choice },
+});
 function Transcript({ readOnly = false }: { readOnly?: boolean }) {
   const events = useEventStore((s) => s.events);
   const messages = useEventStore((s) => s.uiEvents);
@@ -109,7 +129,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-it("hydrates the answered card without repeating the machine answer as a chat bubble", async () => {
+it("hydrates a card answered on an older server (AskUserAnswerEvent) without repeating the machine answer", async () => {
   const machineText =
     '[Answer to your question: "Choose where to store the data?"]\nPostgreSQL\nUse the EU region';
   useEventStore.getState().addEvents([
@@ -157,16 +177,15 @@ it("hydrates the answered card without repeating the machine answer as a chat bu
 });
 
 it("keeps an undelivered answer retryable after hydration and settles on the delivered retry", async () => {
-  useEventStore.getState().addEvent({
-    id: "orphan-answer",
-    kind: "AskUserAnswerEvent",
-    timestamp: "2026-11-15T12:00:02Z",
-    source: "user",
-    ask_id: question.id,
-    option_index: 0,
-    option_label: "SQLite",
-    text: "Lost before delivery",
-  });
+  useEventStore
+    .getState()
+    .addEvent(
+      answered(
+        "orphan-answer",
+        "2026-11-15T12:00:02Z",
+        picked("SQLite", "Lost before delivery"),
+      ),
+    );
   renderWithProviders(<Transcript />);
   const card = await screen.findByRole("region", {
     name: question.action.question,
@@ -178,16 +197,11 @@ it("keeps an undelivered answer retryable after hydration and settles on the del
   );
   act(() => {
     useEventStore.getState().addEvents([
-      {
-        id: "delivered-answer",
-        kind: "AskUserAnswerEvent",
-        timestamp: "2026-11-15T12:00:03Z",
-        source: "user",
-        ask_id: question.id,
-        option_index: 1,
-        option_label: "PostgreSQL",
-        text: "Now delivered",
-      },
+      answered(
+        "delivered-answer",
+        "2026-11-15T12:00:03Z",
+        picked("PostgreSQL", "Now delivered"),
+      ),
       {
         ...delivery("delivery-1", "PostgreSQL"),
         timestamp: "2026-11-15T12:00:04Z",
@@ -204,7 +218,7 @@ it("keeps an undelivered answer retryable after hydration and settles on the del
 });
 
 it("does not offer to resend an answer already saved when run capacity is full", async () => {
-  vi.spyOn(ConversationClient.prototype, "answerAskUser").mockRejectedValue(
+  vi.spyOn(ConversationClient.prototype, "answerUserInput").mockRejectedValue(
     new HttpError(429, "Too Many Requests"),
   );
   renderWithProviders(<Transcript />);
@@ -245,10 +259,10 @@ it.each<AskUserAction["kind"]>([
       result,
     ]);
     let finish!: (
-      value: Awaited<ReturnType<ConversationClient["answerAskUser"]>>,
+      value: Awaited<ReturnType<ConversationClient["answerUserInput"]>>,
     ) => void;
     const answer = vi
-      .spyOn(ConversationClient.prototype, "answerAskUser")
+      .spyOn(ConversationClient.prototype, "answerUserInput")
       .mockImplementation(
         () =>
           new Promise((resolve) => {
@@ -266,22 +280,20 @@ it.each<AskUserAction["kind"]>([
     await user.type(within(card).getByRole("textbox"), "Use the EU region");
     await user.dblClick(option);
     expect(answer).toHaveBeenCalledOnce();
-    expect(answer).toHaveBeenCalledWith("test-conversation-id", question.id, {
-      optionIndex: 1,
-      text: "Use the EU region",
-    });
+    expect(answer).toHaveBeenCalledWith(
+      "test-conversation-id",
+      question.id,
+      picked("PostgreSQL", "Use the EU region"),
+    );
     expect(option).toBeDisabled();
     await act(async () =>
-      finish({
-        id: "answer-1",
-        timestamp: "2026-11-15T12:00:02Z",
-        kind: "AskUserAnswerEvent",
-        source: "user",
-        ask_id: question.id,
-        option_index: 1,
-        option_label: "PostgreSQL",
-        text: "Use the EU region",
-      }),
+      finish(
+        answered(
+          "answer-1",
+          "2026-11-15T12:00:02Z",
+          picked("PostgreSQL", "Use the EU region"),
+        ),
+      ),
     );
     expect(await within(card).findByText("ASK_USER$ANSWERED")).toBeVisible();
     expect(within(card).queryByRole("button")).not.toBeInTheDocument();
@@ -290,7 +302,7 @@ it.each<AskUserAction["kind"]>([
 
 it("allows words alone, preserves them after a failed request, and permits retry", async () => {
   const answer = vi
-    .spyOn(ConversationClient.prototype, "answerAskUser")
+    .spyOn(ConversationClient.prototype, "answerUserInput")
     .mockRejectedValue(new Error("offline"));
   renderWithProviders(<Transcript />);
   const card = await screen.findByRole("region", {
@@ -308,7 +320,8 @@ it("allows words alone, preserves them after a failed request, and permits retry
   );
   expect(within(card).getByRole("textbox")).toHaveValue("Neither, use JSON");
   expect(answer).toHaveBeenCalledWith("test-conversation-id", question.id, {
-    text: "Neither, use JSON",
+    action: "accept",
+    content: { words: "Neither, use JSON" },
   });
   expect(send).toBeEnabled();
   act(() => useEventStore.getState().addEvent(reply()));
@@ -396,7 +409,7 @@ it("keeps the first closure for each decision and ignores planner replies in the
 });
 
 it("never sends a planner answer to the main conversation with the feature enabled", async () => {
-  const answer = vi.spyOn(ConversationClient.prototype, "answerAskUser");
+  const answer = vi.spyOn(ConversationClient.prototype, "answerUserInput");
   renderWithProviders(<Transcript />);
   const card = await screen.findByRole("region", {
     name: question.action.question,
@@ -443,19 +456,16 @@ it("preserves the agent's narration and reasoning after the question result repl
 });
 
 it("reads an ordinary reply after an undelivered answer as an answer in the chat", async () => {
-  useEventStore.getState().addEvents([
-    {
-      id: "orphan-answer",
-      kind: "AskUserAnswerEvent",
-      timestamp: "2026-11-15T12:00:02Z",
-      source: "user",
-      ask_id: question.id,
-      option_index: 0,
-      option_label: "SQLite",
-      text: "Lost before delivery",
-    },
-    reply(),
-  ]);
+  useEventStore
+    .getState()
+    .addEvents([
+      answered(
+        "orphan-answer",
+        "2026-11-15T12:00:02Z",
+        picked("SQLite", "Lost before delivery"),
+      ),
+      reply(),
+    ]);
   renderWithProviders(<Transcript />);
   const card = await screen.findByRole("region", {
     name: question.action.question,
@@ -473,7 +483,7 @@ it("reads an ordinary reply after an undelivered answer as an answer in the chat
 });
 
 it("takes no answer in a read-only view", async () => {
-  const answer = vi.spyOn(ConversationClient.prototype, "answerAskUser");
+  const answer = vi.spyOn(ConversationClient.prototype, "answerUserInput");
   renderWithProviders(<Transcript readOnly />);
   const card = await screen.findByRole("region", {
     name: question.action.question,
@@ -486,16 +496,7 @@ it("takes no answer in a read-only view", async () => {
 
 it("shows the agent's reaction on the hidden answer message on the card", async () => {
   useEventStore.getState().addEvents([
-    {
-      id: "answer-1",
-      timestamp: "2026-11-15T12:00:02Z",
-      kind: "AskUserAnswerEvent",
-      source: "user",
-      ask_id: question.id,
-      option_index: 1,
-      option_label: "PostgreSQL",
-      text: null,
-    },
+    answered("answer-1", "2026-11-15T12:00:02Z", picked("PostgreSQL")),
     delivery("delivery-1", "PostgreSQL"),
     {
       id: "reaction-1",
@@ -518,8 +519,120 @@ it("shows the agent's reaction on the hidden answer message on the card", async 
 });
 
 it("hides the answer message by the SDK's ANSWER_HEADER_PREFIX", () => {
-  // Must match ANSWER_HEADER_PREFIX in openhands/sdk/event/ask_user.py.
+  // Must match ANSWER_HEADER_PREFIX in openhands/sdk/event/user_input.py.
   expect(ASK_USER_ANSWER_PREFIX).toBe("[Answer to your question");
   expect(shouldRenderEvent(delivery("delivery-1", "SQLite"))).toBe(false);
   expect(shouldRenderEvent(reply())).toBe(true);
+});
+
+it("hydrates a card answered with the input request schema", async () => {
+  useEventStore
+    .getState()
+    .addEvents([
+      answered(
+        "answer-1",
+        "2026-11-15T12:00:02Z",
+        picked("PostgreSQL", "Use the EU region"),
+      ),
+      delivery("delivery-1", "PostgreSQL"),
+    ]);
+  renderWithProviders(<Transcript />);
+  const card = await screen.findByRole("region", {
+    name: question.action.question,
+  });
+  expect(await within(card).findByText("Use the EU region")).toBeVisible();
+  expect(
+    within(card).getByRole("img", { name: "ASK_USER$ANSWERED" }).parentElement,
+  ).toHaveTextContent("PostgreSQL");
+});
+
+it("skips the question: declines, and shows it as skipped", async () => {
+  let finish!: (value: UserInputAnswerEvent) => void;
+  const answer = vi
+    .spyOn(ConversationClient.prototype, "answerUserInput")
+    .mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+  renderWithProviders(<Transcript />);
+  const card = await screen.findByRole("region", {
+    name: question.action.question,
+  });
+  const user = userEvent.setup();
+  await user.type(
+    await within(card).findByRole("textbox"),
+    "not sent with a skip",
+  );
+  await user.click(within(card).getByTestId("decision-card-skip"));
+  expect(answer).toHaveBeenCalledOnce();
+  expect(answer).toHaveBeenCalledWith("test-conversation-id", question.id, {
+    action: "decline",
+  });
+  await act(async () =>
+    finish(answered("answer-1", "2026-11-15T12:00:02Z", { action: "decline" })),
+  );
+  expect(await within(card).findByText("ASK_USER$SKIPPED")).toBeVisible();
+  expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+  act(() =>
+    useEventStore
+      .getState()
+      .addEvent(delivery("delivery-1", "The user skipped this question")),
+  );
+  expect(within(card).getByRole("status")).toHaveTextContent(
+    "ASK_USER$SKIPPED",
+  );
+  expect(
+    within(card).queryByRole("img", { name: "ASK_USER$ANSWERED" }),
+  ).not.toBeInTheDocument();
+});
+
+it("submits a literal skip option and its note as a choice", async () => {
+  useEventStore.getState().clearEventsForConversation("test-conversation-id");
+  useEventStore.getState().addEvents([
+    {
+      ...question,
+      action: {
+        ...question.action,
+        options: [
+          { label: "skip", consequence: "Keep existing records" },
+          { label: "overwrite", consequence: "Replace existing records" },
+        ],
+      },
+    },
+    result,
+  ]);
+  const answer = vi
+    .spyOn(ConversationClient.prototype, "answerUserInput")
+    .mockResolvedValue(
+      answered("answer-1", "2026-11-15T12:00:02Z", picked("skip", "Keep both")),
+    );
+  renderWithProviders(<Transcript />);
+  const user = userEvent.setup();
+  await user.type(await screen.findByRole("textbox"), "Keep both");
+  await user.click(
+    screen.getByRole("button", { name: /Keep existing records/ }),
+  );
+  expect(answer).toHaveBeenCalledWith(
+    "test-conversation-id",
+    question.id,
+    picked("skip", "Keep both"),
+  );
+  expect(await screen.findByText("ASK_USER$ANSWERED")).toBeVisible();
+});
+
+it("shows a delivered cancellation as closed without an answer", async () => {
+  useEventStore
+    .getState()
+    .addEvents([
+      answered("cancel", "2026-11-15T12:00:02Z", { action: "cancel" }),
+      delivery("delivery-1", "The user closed the question without answering."),
+    ]);
+  renderWithProviders(<Transcript />);
+  const card = await screen.findByTestId("decision-card");
+  expect(within(card).getByRole("status")).toHaveTextContent(
+    "ASK_USER$CANCELLED",
+  );
+  expect(within(card).queryByRole("button")).not.toBeInTheDocument();
 });

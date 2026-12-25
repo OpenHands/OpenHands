@@ -1,5 +1,9 @@
-import { isAskUserAnswerEvent } from "@openhands/typescript-client";
-import { deliveredAnswerIds } from "#/utils/decision-closures";
+import {
+  CARD_ANSWER_STATUS,
+  deliveredAnswerIds,
+  isCardAnswerEvent,
+  readCardAnswer,
+} from "#/utils/decision-closures";
 import type {
   ActionEvent,
   OpenHandsEvent,
@@ -288,9 +292,7 @@ const buildTranscriptEntries = (
   const deliveredAnswers = deliveredAnswerIds(events);
   const renderableEvents = uiEvents.filter(
     (event) =>
-      ("kind" in event &&
-        isAskUserAnswerEvent(event) &&
-        deliveredAnswers.has(event.id ?? "")) ||
+      (isCardAnswerEvent(event) && deliveredAnswers.has(event.id ?? "")) ||
       (isSwitchLLMObservationEvent(event) && !event.observation.is_error) ||
       (isClassifyAndSwitchLLMObservationEvent(event) &&
         !event.observation.is_error) ||
@@ -330,13 +332,15 @@ const buildTranscriptEntries = (
 
     const { event } = item;
     try {
-      if ("kind" in event && isAskUserAnswerEvent(event)) {
+      if (isCardAnswerEvent(event)) {
+        const answer = readCardAnswer(event);
         entries.push({
           kind: "message",
           author: "user",
-          content: [event.option_label, event.text]
-            .filter(Boolean)
-            .join("\n\n"),
+          content:
+            answer.action === "accept"
+              ? [answer.label, answer.words].filter(Boolean).join("\n\n")
+              : i18n.t(CARD_ANSWER_STATUS[answer.action]),
           timestamp: event.timestamp ?? "",
         });
         continue;
