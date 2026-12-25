@@ -14,6 +14,8 @@ submission behavior unchanged. Both owners reject new arbitrary values.
 
 The managed-session sidebar header shares `sidebar-section-bleed-width` for its existing `calc(100% + 0.625rem)` width. `managed-agent-menu-height` preserves the chooser list’s `40vh` max-height and overflow scrolling. Keep switching agents, session launch, keyboard dismissal and focus behavior unchanged. This owner rejects arbitrary classes.
 
+`ConversationGroupFolderRow` styles its off-screen drag-image clone with `thread-folder-drag-image` and passes only the section's measured pixel width through `--thread-folder-drag-width`. Keep the cloned DOM, `text/plain` group-id payload, `effectAllowed: "move"`, exact grab offsets, and deferred removal timeout unchanged.
+
 `shadcn/no-arbitrary-values` rejects arbitrary classes throughout `src`, including
 new files, routes, helpers and primitive implementations. Named scale values,
 semantic tokens and the existing legitimate recipes remain valid.

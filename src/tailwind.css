@@ -1613,3 +1613,17 @@ code .token {
 @utility managed-agent-menu-height {
   max-height: 40vh;
 }
+
+/* Off-screen floating preview cloned from a conversation group folder row during drag. */
+@utility thread-folder-drag-image {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  width: var(--thread-folder-drag-width);
+  margin: 0;
+  pointer-events: none;
+  border-radius: 0.5rem;
+  padding: 0.25rem;
+  background-color: var(--oh-surface-raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}

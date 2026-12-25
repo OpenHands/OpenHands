@@ -136,16 +136,11 @@ export function ConversationGroupFolderRow({
                   // can give it a rounded, surfaced background without altering
                   // the in-list row, and anchor it to the exact grab point.
                   const dragImage = node.cloneNode(true) as HTMLElement;
-                  dragImage.style.position = "fixed";
-                  dragImage.style.top = "0";
-                  dragImage.style.left = "-9999px";
-                  dragImage.style.width = `${rect.width}px`;
-                  dragImage.style.margin = "0";
-                  dragImage.style.pointerEvents = "none";
-                  dragImage.style.borderRadius = "0.5rem";
-                  dragImage.style.padding = "0.25rem";
-                  dragImage.style.backgroundColor = "var(--oh-surface-raised)";
-                  dragImage.style.boxShadow = "0 8px 24px rgba(0, 0, 0, 0.35)";
+                  dragImage.classList.add("thread-folder-drag-image");
+                  dragImage.style.setProperty(
+                    "--thread-folder-drag-width",
+                    `${rect.width}px`,
+                  );
                   document.body.appendChild(dragImage);
                   dataTransfer.setDragImage(
                     dragImage,

@@ -6,6 +6,7 @@ export const FORK_TEST_SUITES = [
   "__tests__/components/onboarding/say-hello-step.test.tsx",
   "__tests__/components/features/sidebar/mars-session-panel.test.tsx",
   "__tests__/components/features/conversation-panel/budget-display.test.tsx",
+  "__tests__/components/features/conversation-panel/conversation-group-folder-interactions.test.tsx",
   "__tests__/components/conversation-events/chat/messages-virtualization.test.tsx",
   "__tests__/api/option-service.test.ts",
   "__tests__/themes/heroui-css.test.ts",

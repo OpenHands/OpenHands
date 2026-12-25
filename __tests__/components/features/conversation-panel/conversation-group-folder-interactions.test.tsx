@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
 import { ConversationGroupFolderRow } from "#/components/features/conversation-panel/conversation-group-folder-row";
 import { I18nKey } from "#/i18n/declaration";
+import { compiledClassStyle } from "../../../utils/compiled-class-style";
 
 interface MockMotionSectionProps extends HTMLAttributes<HTMLElement> {
   layout?: boolean | string;
@@ -146,7 +147,7 @@ const renderRow = ({
 
 afterEach(() => {
   document
-    .querySelectorAll<HTMLElement>('body > section[style*="left: -9999px"]')
+    .querySelectorAll<HTMLElement>("body > section.thread-folder-drag-image")
     .forEach((dragImage) => dragImage.remove());
   vi.useRealTimers();
 });
@@ -349,7 +350,7 @@ describe("conversation group folder interactions", () => {
     expect(callbacks.onDragStart).toHaveBeenCalledOnce();
   });
 
-  it("creates an anchored, styled drag image and removes it after rasterization", () => {
+  it("creates an anchored, styled drag image and removes it after rasterization", async () => {
     vi.useFakeTimers();
     const { callbacks, group } = renderRow();
     const section = screen.getByTestId("thread-folder-ws--workspace-alpha");
@@ -392,19 +393,33 @@ describe("conversation group folder interactions", () => {
     expect(offsetX).toBe(40);
     expect(offsetY).toBe(60);
     expect(document.body).toContainElement(dragImage);
-    expect(dragImage.style.position).toBe("fixed");
-    expect(dragImage.style.top).toBe("0px");
-    expect(dragImage.style.left).toBe("-9999px");
-    expect(dragImage.style.width).toBe("320px");
-    expect(dragImage.style.margin).toBe("0px");
-    expect(dragImage.style.pointerEvents).toBe("none");
-    expect(dragImage.style.borderRadius).toBe("0.5rem");
-    expect(dragImage.style.padding).toBe("0.25rem");
-    expect(dragImage.style.backgroundColor).toBe("var(--oh-surface-raised)");
-    // jsdom 31 normalizes the shadow to `rgba(...) 0px 8px 24px`; compare the
-    // individual components rather than the serialized shorthand.
-    expect(dragImage.style.boxShadow).toMatch(/rgba\(0, 0, 0, 0\.35\)/);
-    expect(dragImage.style.boxShadow).toMatch(/0px 8px 24px/);
+    expect(dragImage).toHaveClass("thread-folder-drag-image");
+    expect(dragImage.style.getPropertyValue("--thread-folder-drag-width")).toBe(
+      "320px",
+    );
+    expect(dragImage.style.position).toBe("");
+    expect(dragImage.style.top).toBe("");
+    expect(dragImage.style.left).toBe("");
+    expect(dragImage.style.width).toBe("");
+    expect(dragImage.style.margin).toBe("");
+    expect(dragImage.style.pointerEvents).toBe("");
+    expect(dragImage.style.borderRadius).toBe("");
+    expect(dragImage.style.padding).toBe("");
+    expect(dragImage.style.backgroundColor).toBe("");
+    expect(dragImage.style.boxShadow).toBe("");
+    const compiled = await compiledClassStyle("thread-folder-drag-image");
+    expect(compiled).toEqual({
+      position: "fixed",
+      top: "0",
+      left: "-9999px",
+      width: "var(--thread-folder-drag-width)",
+      margin: "0",
+      "pointer-events": "none",
+      "border-radius": "0.5rem",
+      padding: "0.25rem",
+      "background-color": "var(--oh-surface-raised)",
+      "box-shadow": "0 8px 24px rgba(0, 0, 0, 0.35)",
+    });
     expect(callbacks.onDragStart).toHaveBeenCalledOnce();
 
     act(() => vi.runAllTimers());
