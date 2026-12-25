@@ -726,7 +726,7 @@ describe("useDraftPersistence", () => {
 
       expect(
         conversationLocalStorage.useConversationLocalStorageState,
-      ).toHaveBeenCalledWith("");
+      ).toHaveBeenCalledWith("", ["draftMessage"]);
       expect(chatInputRef.current.textContent).toBe("  saved home prompt  ");
       expect(result.current.isRestored).toBe(true);
 

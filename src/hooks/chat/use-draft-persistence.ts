@@ -30,6 +30,8 @@ const DRAFT_SAVE_DEBOUNCE_MS = 500;
  */
 export const HOME_PROMPT_DRAFT_KEY = "oh:home-prompt-draft";
 
+const DRAFT_PERSISTENCE_KEYS = ["draftMessage"] as const;
+
 /**
  * Hook for persisting draft messages.
  * Handles debounced saving on input, restoration on mount, and clearing on confirmed delivery.
@@ -53,6 +55,7 @@ export const useDraftPersistence = (
   // ensure we never actually touch localStorage with an empty key.
   const { state, setDraftMessage } = useConversationLocalStorageState(
     conversationId ?? "",
+    DRAFT_PERSISTENCE_KEYS,
   );
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Retain the owning input so cleanup can read it after React clears the ref,
