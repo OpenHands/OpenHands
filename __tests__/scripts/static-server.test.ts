@@ -1638,4 +1638,45 @@ describe("static-server.mjs loopback Host and Origin protection", () => {
       lanWarn.mockRestore();
     }
   });
+
+  it("preserves literal dollar replacement patterns inside injected runtime config", async () => {
+    // Arrange
+    const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-dollar-"));
+    tempDirs.push(buildDir);
+    writeFileSync(
+      path.join(buildDir, "index.html"),
+      "<html><head><title>App</title></head><body>ok</body></html>",
+    );
+    const specialKey = "key-$$-$&-tail-$'";
+    const server = await startStaticServer({
+      port: 0,
+      host: "127.0.0.1",
+      dir: buildDir,
+      routes: {},
+      sessionApiKey: specialKey,
+    });
+    servers.push(server);
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("No port");
+
+    // Act
+    const res = await fetch(`http://127.0.0.1:${addr.port}/`);
+    const html = await res.text();
+
+    // Assert
+    expect(res.status).toBe(200);
+    expect(html).toContain(JSON.stringify(specialKey));
+    expect(html).toContain("</head><body>ok</body></html>");
+
+    // Also verify the </body> fallback when </head> is absent
+    writeFileSync(
+      path.join(buildDir, "index.html"),
+      "<html><body>ok</body></html>",
+    );
+    const bodyOnlyRes = await fetch(`http://127.0.0.1:${addr.port}/`);
+    const bodyOnlyHtml = await bodyOnlyRes.text();
+    expect(bodyOnlyRes.status).toBe(200);
+    expect(bodyOnlyHtml).toContain(JSON.stringify(specialKey));
+    expect(bodyOnlyHtml).toContain("</body></html>");
+  });
 });

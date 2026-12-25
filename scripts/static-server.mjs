@@ -515,11 +515,12 @@ async function serveInjectedIndexHtml(
     featurePolicy,
   );
   // Inject right before </head> so the key is available before any app code runs.
-  // replace() targets the first (and only) </head> in well-formed HTML.
+  // Use a callback replacement so `$` sequences (e.g. `$$`, `$&`, `$'`) inside
+  // custom keys or injected config values are not expanded by String.prototype.replace.
   const injected = content.includes("</head>")
-    ? content.replace("</head>", `${script}\n</head>`)
+    ? content.replace("</head>", () => `${script}\n</head>`)
     : content.includes("</body>")
-      ? content.replace("</body>", `${script}\n</body>`)
+      ? content.replace("</body>", () => `${script}\n</body>`)
       : script + content;
 
   const buf = Buffer.from(injected, "utf8");
