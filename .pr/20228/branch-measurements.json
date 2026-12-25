@@ -1,0 +1,36 @@
+[
+  {
+    "viewport": "1440x1000",
+    "summary": {
+      "text": "Blocked: no incident data sources were reachabl…",
+      "className": "min-w-0 grow basis-12 truncate text-text-secondary max-w-3/5 cursor-default",
+      "width": 25.39,
+      "maxWidth": "60%",
+      "flexBasis": "48px",
+      "truncated": true
+    },
+    "conversationLink": {
+      "href": "/conversations/conv-1",
+      "width": 208.59,
+      "label": "Weekly reliability digest for the platform team (prompt automation run)"
+    },
+    "pageErrors": []
+  },
+  {
+    "viewport": "390x844",
+    "summary": {
+      "text": "Blocked: no incident data sources were reachabl…",
+      "className": "min-w-0 grow basis-12 truncate text-text-secondary max-w-3/5 cursor-default",
+      "width": 23.22,
+      "maxWidth": "60%",
+      "flexBasis": "48px",
+      "truncated": true
+    },
+    "conversationLink": {
+      "href": "/conversations/conv-1",
+      "width": 190.77,
+      "label": "Weekly reliability digest for the platform team (prompt automation run)"
+    },
+    "pageErrors": []
+  }
+]
