@@ -11,6 +11,7 @@ import { MarkdownRenderer } from "#/components/features/markdown/markdown-render
 import { isMarkdownFilePath } from "#/utils/is-markdown-file-path";
 import { COLOR_THEMES } from "#/themes/color-themes";
 import { cn } from "#/utils/utils";
+import { classifyWorkspaceFileError } from "#/utils/workspace-file-utils";
 import { HighlightedSourceView } from "./highlighted-source-view";
 import type { ViewMode } from "./view-mode";
 
@@ -90,19 +91,25 @@ export function FileContentViewer({ path, viewMode }: FileContentViewerProps) {
   }
 
   if (query.isError || !query.data) {
+    const errorCode = classifyWorkspaceFileError(query.error);
+    const errorMessage =
+      errorCode === "access_denied"
+        ? t(I18nKey.FILES$ACCESS_DENIED_ERROR)
+        : ((query.error as Error | undefined)?.message ??
+          t(I18nKey.FILES$LOAD_ERROR));
     // Show a load-error message rather than the binary-fallback string —
     // these are completely different failure modes (couldn't even fetch
     // the file vs. fetched fine but the bytes aren't previewable) and
     // mixing them up hides real backend failures behind a misleading
-    // "Binary file" label. Prefer the underlying error's own message when
-    // we have one; fall back to the generic translated string otherwise.
+    // "Binary file" label. Access denials (401/403) surface a distinct
+    // localized message; other failures prefer the underlying error's own
+    // message (e.g. `Failed to read <path>: 404`) or the generic fallback.
     return (
       <div
         className="flex h-full w-full items-center justify-center text-sm text-muted"
         data-testid="file-content-viewer-error"
       >
-        {(query.error as Error | undefined)?.message ??
-          t(I18nKey.FILES$LOAD_ERROR)}
+        {errorMessage}
       </div>
     );
   }

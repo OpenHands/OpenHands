@@ -73,7 +73,7 @@ export const toFilesTabPath = (
 };
 
 const WORKSPACE_FILE_EXTENSION =
-  /\.(md|txt|ts|tsx|js|jsx|mjs|cjs|py|json|html?|css|scss|ya?ml|toml|rs|go|java|kt|swift|c|cc|cpp|h|hpp|sh|bash|zsh|sql|xml|svg|pdf|env|rb|php|vue|svelte|lock|ini|cfg|docx?|xlsx?|pptx?|odt|rtf)$/i;
+  /\.(md|txt|ts|tsx|js|jsx|mjs|cjs|py|json|html?|css|scss|ya?ml|toml|rs|go|java|kt|swift|c|cc|cpp|h|hpp|sh|bash|zsh|sql|xml|svg|pdf|env|rb|php|vue|svelte|lock|ini|cfg|docx?|xlsx?|pptx?|odt|rtf|zip|tar|gz|tgz|bz2|xz|7z|csv|tsv|png|jpe?g|gif|webp|bmp|ico|avif|bin|parquet)$/i;
 
 /**
  * Conservative check for inline chat tokens that should open in Files.

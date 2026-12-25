@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { readCloudConversationFile } from "#/api/cloud/conversation-service.api";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
-import { getGitPath } from "#/utils/get-git-path";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useRuntimeIsReady } from "#/hooks/use-runtime-is-ready";
 import {
@@ -10,21 +9,16 @@ import {
   useWorkspaceSession,
 } from "#/hooks/query/use-workspace-session";
 import { useWorkspaceMutationCounter } from "#/stores/use-workspace-mutation-counter";
-
-// Magic-number sniff for common binary formats we can render via iframe.
-const IMAGE_EXTENSIONS = new Set([
-  "png",
-  "jpg",
-  "jpeg",
-  "gif",
-  "webp",
-  "bmp",
-  "ico",
-  "svg",
-  "avif",
-]);
-
-const PDF_EXTENSIONS = new Set(["pdf"]);
+import {
+  classifyHttpStatus,
+  getWorkspaceFileExtension,
+  guessWorkspaceFileMimeType,
+  isLikelyBinaryBuffer,
+  resolveCloudWorkspaceFilePath,
+  WORKSPACE_IMAGE_EXTENSIONS,
+  WORKSPACE_PDF_EXTENSIONS,
+  WorkspaceFileAccessError,
+} from "#/utils/workspace-file-utils";
 
 export type WorkspaceFileKind = "text" | "image" | "pdf" | "binary";
 
@@ -46,69 +40,13 @@ export interface WorkspaceFileContent {
   mimeType: string;
 }
 
-function getExtension(path: string): string {
-  const idx = path.lastIndexOf(".");
-  if (idx === -1) return "";
-  return path.slice(idx + 1).toLowerCase();
-}
-
-function guessMimeType(path: string): string {
-  const ext = getExtension(path);
-  switch (ext) {
-    case "html":
-    case "htm":
-      return "text/html";
-    case "css":
-      return "text/css";
-    case "js":
-    case "mjs":
-    case "cjs":
-      return "text/javascript";
-    case "json":
-      return "application/json";
-    case "md":
-    case "markdown":
-      return "text/markdown";
-    case "svg":
-      return "image/svg+xml";
-    case "png":
-      return "image/png";
-    case "jpg":
-    case "jpeg":
-      return "image/jpeg";
-    case "gif":
-      return "image/gif";
-    case "webp":
-      return "image/webp";
-    case "bmp":
-      return "image/bmp";
-    case "ico":
-      return "image/x-icon";
-    case "avif":
-      return "image/avif";
-    case "pdf":
-      return "application/pdf";
-    default:
-      return "text/plain";
-  }
-}
-
 function classifyKind(path: string): WorkspaceFileKind {
-  const ext = getExtension(path);
-  if (IMAGE_EXTENSIONS.has(ext)) return "image";
-  if (PDF_EXTENSIONS.has(ext)) return "pdf";
+  const ext = getWorkspaceFileExtension(path);
+  if (WORKSPACE_IMAGE_EXTENSIONS.has(ext)) return "image";
+  if (WORKSPACE_PDF_EXTENSIONS.has(ext)) return "pdf";
   // Everything else is treated as text and decoded; if decoding produces
   // null bytes we fall back to "binary" downstream.
   return "text";
-}
-
-function isLikelyBinary(buffer: ArrayBuffer): boolean {
-  // Same heuristic git uses: presence of a NUL byte in the first ~8KB.
-  const view = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 8000));
-  for (let i = 0; i < view.length; i += 1) {
-    if (view[i] === 0) return true;
-  }
-  return false;
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -142,7 +80,11 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 export function useWorkspaceFileContent(relativePath: string | null) {
   const { data: conversation } = useActiveConversation();
   const runtimeIsReady = useRuntimeIsReady({ allowAgentError: true });
-  const { data: workspaceSession } = useWorkspaceSession();
+  const {
+    data: workspaceSession,
+    isError: isWorkspaceSessionError,
+    error: workspaceSessionError,
+  } = useWorkspaceSession();
   // Bumped on every agent file-editor mutation (not shell commands) and on
   // the Files tab Refresh, so the query refetches the currently-selected
   // file's body even when the *path* hasn't changed.
@@ -163,23 +105,13 @@ export function useWorkspaceFileContent(relativePath: string | null) {
   const baseUrl = workspaceSession?.baseUrl;
   const isCloud = getActiveBackend().backend.kind === "cloud";
 
-  // The cloud `/file` endpoint downloads via the runtime's
-  // `/api/file/download`, which rejects relative paths (400 → the cloud API
-  // swallows it and returns ""). Anchor the file against the working dir the
-  // same way the diff view builds its git-diff path (see use-unified-git-diff),
-  // then force a leading slash since `getGitPath`'s default is relative.
-  const gitPath = getGitPath(selectedRepository, workingDir);
-  const workspaceRoot = gitPath.startsWith("/") ? gitPath : `/${gitPath}`;
-  // A path that is still absolute here lives outside every known workspace
-  // root (`toFilesTabPath` strips the root otherwise), e.g. a report the
-  // agent wrote to `/tmp`. Send it as-is: prefixing the workspace root would
-  // ask for `{root}//tmp/...`, which the runtime 404s into "".
-  let absoluteFilePath: string | null = null;
-  if (relativePath) {
-    absoluteFilePath = relativePath.startsWith("/")
-      ? relativePath
-      : `${workspaceRoot}/${relativePath}`;
-  }
+  const absoluteFilePath = relativePath
+    ? resolveCloudWorkspaceFilePath(
+        relativePath,
+        selectedRepository,
+        workingDir,
+      )
+    : null;
 
   // eslint-disable-next-line query/exhaustive-deps -- Cloud does not use baseUrl; local requests include it in the key.
   return useQuery<WorkspaceFileContent>({
@@ -189,6 +121,7 @@ export function useWorkspaceFileContent(relativePath: string | null) {
       conversationUrl,
       sessionApiKey,
       isCloud ? "cloud" : baseUrl,
+      isCloud ? null : isWorkspaceSessionError,
       relativePath,
       absoluteFilePath,
       workspaceMutationCount,
@@ -197,7 +130,7 @@ export function useWorkspaceFileContent(relativePath: string | null) {
       if (!relativePath) throw new Error("No path");
 
       const kind = classifyKind(relativePath);
-      const mimeType = guessMimeType(relativePath);
+      const mimeType = guessWorkspaceFileMimeType(relativePath);
 
       if (isCloud) {
         // Cloud: fetch through the cloud API's first-class runtime proxy
@@ -214,7 +147,7 @@ export function useWorkspaceFileContent(relativePath: string | null) {
           // NUL-byte sniff on the decoded text to catch binary files that
           // the cloud endpoint decoded as UTF-8 (fallible but sufficient).
           const buf = new TextEncoder().encode(content);
-          if (isLikelyBinary(buf.buffer)) {
+          if (isLikelyBinaryBuffer(buf.buffer)) {
             return {
               path: relativePath,
               kind: "binary",
@@ -248,7 +181,11 @@ export function useWorkspaceFileContent(relativePath: string | null) {
 
       // Local: rely on the workspace-session cookie minted by
       // useWorkspaceSession to authenticate the same-origin static
-      // fileserver fetch.
+      // fileserver fetch. Surface session-auth failures (e.g. 401/403)
+      // directly so the viewer can distinguish access-denied from 404.
+      if (isWorkspaceSessionError) {
+        throw workspaceSessionError ?? new Error("Workspace session denied");
+      }
       if (!baseUrl) throw new Error("No workspace session");
 
       const staticUrl = joinWorkspaceUrl(baseUrl, relativePath);
@@ -284,11 +221,15 @@ export function useWorkspaceFileContent(relativePath: string | null) {
         cache: "no-cache",
       });
       if (!response.ok) {
-        throw new Error(`Failed to read ${relativePath}: ${response.status}`);
+        throw new WorkspaceFileAccessError(
+          classifyHttpStatus(response.status),
+          `Failed to read ${relativePath}: ${response.status}`,
+          response.status,
+        );
       }
 
       const buffer = await response.arrayBuffer();
-      if (isLikelyBinary(buffer)) {
+      if (isLikelyBinaryBuffer(buffer)) {
         return {
           path: relativePath,
           kind: "binary",
@@ -311,7 +252,7 @@ export function useWorkspaceFileContent(relativePath: string | null) {
       runtimeIsReady &&
       !!conversationId &&
       !!relativePath &&
-      (isCloud || !!baseUrl),
+      (isCloud || !!baseUrl || isWorkspaceSessionError),
     retry: false,
     staleTime: 1000 * 5,
     gcTime: 1000 * 60,
