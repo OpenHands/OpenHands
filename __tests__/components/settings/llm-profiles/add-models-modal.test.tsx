@@ -252,19 +252,27 @@ describe("AddModelsModal", () => {
     );
   });
 
-  it("hides models whose name matches an existing profile", async () => {
+  it("auto-suffixes a model whose derived profile name already exists", async () => {
     renderModal(OPENAI_CONNECTION, ["gpt-4o-mini"]);
-    // The non-hidden model renders first; await it so the query has settled.
     await screen.findByTestId("add-models-row-openai/gpt-4o");
-    // The already-added model is not rendered at all — no row, no checkbox,
-    // no conflict badge. Showing it disabled just clutters the list.
+    // The colliding model stays selectable and gets a numbered suffix instead
+    // of being hidden or silently overwriting the existing profile.
     expect(
-      screen.queryByTestId("add-models-row-openai/gpt-4o-mini"),
-    ).not.toBeInTheDocument();
-    // Preselect mode auto-selects the visible rows (gpt-4o + unverified-model);
-    // the hidden gpt-4o-mini is not counted.
+      screen.getByTestId("add-models-row-openai/gpt-4o-mini"),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("add-models-submit")).toHaveTextContent(
-      "Add 2 profiles",
+      "Add 3 profiles",
+    );
+
+    await userEvent.click(screen.getByTestId("add-models-submit"));
+    await waitFor(() =>
+      expect(ProfilesService.saveProfile).toHaveBeenCalledTimes(3),
+    );
+    expect(ProfilesService.saveProfile).toHaveBeenCalledWith(
+      "gpt-4o-mini-2",
+      expect.objectContaining({
+        llm: expect.objectContaining({ model: "openai/gpt-4o-mini" }),
+      }),
     );
   });
 
