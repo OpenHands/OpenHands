@@ -22,12 +22,14 @@ import acp
 from acp.schema import (
     AgentCapabilities,
     AgentMessageChunk,
+    AgentThoughtChunk,
     Implementation,
     PromptCapabilities,
     TextContentBlock,
 )
 
 REPLY_TOKEN = "MOCK_ACP_E2E_REPLY_OK"
+THOUGHT_TOKEN = "MOCK_ACP_E2E_THOUGHT_OK"
 
 
 class MockACPAgent(acp.Agent):
@@ -88,8 +90,17 @@ class MockACPAgent(acp.Agent):
             flush=True,
         )
 
-        # Send the agent's text reply as a session/update notification
+        # Publish the agent's thinking first, then its reply, as separate
+        # session/update notifications. The agent-server folds the thought
+        # into the turn's FinishAction, so the UI can show it next to the
+        # reply — including after the conversation is reloaded.
         if self._conn:
+            await self._conn.session_update(
+                session_id=session_id,
+                update=AgentThoughtChunk(
+                    content=TextContentBlock(text=THOUGHT_TOKEN),
+                ),
+            )
             await self._conn.session_update(
                 session_id=session_id,
                 update=AgentMessageChunk(content=TextContentBlock(text=self.reply_token)),

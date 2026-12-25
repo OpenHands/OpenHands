@@ -10,6 +10,8 @@ import {
   useMessageEdit,
 } from "../../../features/chat/message-edits";
 import { getEventContent } from "../event-content-helpers/get-event-content";
+import { getReasoningContent } from "../event-thought-helpers";
+import { CollapsibleThinking } from "./collapsible-thinking";
 import { CriticResultDisplay } from "./critic-result-display";
 
 interface FinishEventMessageProps {
@@ -31,9 +33,19 @@ export function FinishEventMessage({
     (typeof eventContent.details === "string"
       ? eventContent.details
       : String(eventContent.details));
+  // An ACP agent attaches the thinking it published to the final
+  // FinishAction's `reasoning_content`; show it like every other event's
+  // reasoning instead of dropping it on reload.
+  const reasoning = getReasoningContent(event);
 
   return (
     <>
+      {reasoning ? (
+        <CollapsibleThinking
+          content={reasoning}
+          expansionId={`reasoning-${event.id}`}
+        />
+      ) : null}
       <ChatMessage
         type="agent"
         message={message}
