@@ -4,6 +4,7 @@
  */
 
 import { I18nKey } from "#/i18n/declaration";
+import { projectIdKey } from "#/api/projects-service/projects-service.api";
 import {
   AUTOMATION_SETUP_TAG_KEY,
   AUTOMATION_SETUP_TAG_VALUE,
@@ -11,6 +12,45 @@ import {
 
 export function isAutomationSetupTagKey(key: string): boolean {
   return key.trim().toLowerCase() === AUTOMATION_SETUP_TAG_KEY;
+}
+
+/** The backend's Projects state, as {@link useProjectNames} reports it. */
+export interface ProjectNames {
+  /** Project names keyed by `projectIdKey`. */
+  names: ReadonlyMap<string, string>;
+  enabled: boolean;
+}
+
+/** Whether the tag is the Projects `project` tag (reserved in Edit tags). */
+export function isProjectTagKey(key: string): boolean {
+  return key.trim().toLowerCase() === "project";
+}
+
+/**
+ * Projects board tags show only while Projects is on: the `project` tag, and
+ * `resolved` on a conversation that has one.
+ */
+export function isHiddenProjectTag(
+  key: string,
+  tags: Record<string, string> | null | undefined,
+  projectsEnabled: boolean,
+): boolean {
+  if (projectsEnabled) return false;
+  return (
+    isProjectTagKey(key) ||
+    (key.trim().toLowerCase() === "resolved" && Boolean(tags?.project))
+  );
+}
+
+/**
+ * The project's name for a `project` tag value (its id), or the id while the
+ * names load or when the project is unknown.
+ */
+export function getProjectTagValueLabel(
+  value: string,
+  projects: Pick<ProjectNames, "names">,
+): string {
+  return projects.names.get(projectIdKey(value)) ?? value;
 }
 
 /** Max characters shown on a chip before hard truncation with an ellipsis. */

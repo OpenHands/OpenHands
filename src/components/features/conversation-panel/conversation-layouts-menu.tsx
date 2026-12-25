@@ -23,6 +23,7 @@ import {
   useConversationPanelPreferencesStore,
   type LayoutSettingsSlice,
 } from "#/stores/conversation-panel-preferences-store";
+import { useProjectNames } from "#/hooks/query/use-project-names";
 import { formatTagFacetLabel } from "./conversation-panel-list-helpers";
 import { MenuHeading } from "./menu-heading";
 import { MenuSeparator } from "./menu-separator";
@@ -135,6 +136,7 @@ export function ConversationLayoutsMenu({
 }: ConversationLayoutsMenuProps) {
   const { t } = useTranslation("openhands");
   const preferences = useConversationPanelPreferencesStore();
+  const projects = useProjectNames();
   const [tagSectionExpanded, setTagSectionExpanded] = React.useState(false);
   const [advancedOpen, setAdvancedOpen] = React.useState(false);
 
@@ -257,7 +259,7 @@ export function ConversationLayoutsMenu({
                 <MenuRow
                   key={facet}
                   icon={Tag}
-                  label={formatTagFacetLabel(facet, t)}
+                  label={formatTagFacetLabel(facet, t, projects)}
                   selected={preferences.selectedTagFacets.includes(facet)}
                   testId={`tag-facet-row-${facet}`}
                   onClick={() => preferences.toggleTagFacet(facet)}
