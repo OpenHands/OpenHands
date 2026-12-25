@@ -1,24 +1,18 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "test-utils";
 import { AgentProfilesLocalView } from "#/components/features/settings/agent-profiles/agent-profiles-local-view";
 import * as activeBackendContext from "#/contexts/active-backend-context";
-import * as useAgentProfilesHook from "#/hooks/query/use-agent-profiles";
-import * as useLlmProfilesHook from "#/hooks/query/use-llm-profiles";
-import * as useCanManageOrgProfilesHook from "#/hooks/use-can-manage-org-profiles";
+import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
+import ProfilesService from "#/api/profiles-service/profiles-service.api";
+import * as organization from "#/api/cloud/organization-service.api";
 import ProviderConnectionsService, {
   type ProviderConnection,
 } from "#/api/provider-connections-service/provider-connections-service.api";
 import type { Backend } from "#/api/backend-registry/types";
 
-// These tests mount the real `/settings/agents` list view
-// (`AgentProfilesLocalView`, the component `AgentProfilesSettingsRoute`
-// renders). The editor path is not exercised, so the heavy neighbours are
-// stubbed: the connection modals' provider/model catalogue. The model list is
-// a module-level array so its reference is stable across renders.
-vi.mock("#/hooks/use-can-manage-org-profiles", () => ({
-  useCanManageOrgProfiles: vi.fn(),
-}));
+// Mount the Agents page's real queries. Only the modal's unrelated catalogue
+// is stubbed to avoid loading external model data.
 vi.mock("#/contexts/active-backend-context", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("#/contexts/active-backend-context")>();
@@ -28,8 +22,6 @@ vi.mock("#/hooks/query/use-search-providers", () => ({
   useSearchProviders: () => ({ data: [{ name: "openai", verified: true }] }),
 }));
 const STUB_MODELS: unknown[] = [];
-vi.mock("#/hooks/query/use-agent-profiles");
-vi.mock("#/hooks/query/use-llm-profiles");
 vi.mock("#/hooks/query/use-provider-models", () => ({
   useProviderModels: () => ({ data: STUB_MODELS, isLoading: false }),
 }));
@@ -60,10 +52,6 @@ const providerConnection: ProviderConnection = {
 };
 
 const useActiveBackendMock = vi.mocked(activeBackendContext.useActiveBackend);
-const useCanManageOrgProfilesMock = vi.mocked(
-  useCanManageOrgProfilesHook.useCanManageOrgProfiles,
-);
-
 function stubBackend(backend: Backend, orgId: string | null) {
   useActiveBackendMock.mockReturnValue({
     backend,
@@ -71,103 +59,120 @@ function stubBackend(backend: Backend, orgId: string | null) {
   } as ReturnType<typeof activeBackendContext.useActiveBackend>);
 }
 
-function stubLists() {
-  vi.mocked(useAgentProfilesHook.useAgentProfiles).mockReturnValue({
-    data: { profiles: [], active_agent_profile_id: null },
-    isLoading: false,
-    error: null,
-    isError: false,
-    isFetching: false,
-    isSuccess: true,
-    refetch: vi.fn(),
-  } as unknown as ReturnType<typeof useAgentProfilesHook.useAgentProfiles>);
-  vi.mocked(useLlmProfilesHook.useLlmProfiles).mockReturnValue({
-    data: { profiles: [], active_profile: null },
-    isLoading: false,
-    error: null,
-    isError: false,
-    isFetching: false,
-    isSuccess: true,
-    refetch: vi.fn(),
-  } as unknown as ReturnType<typeof useLlmProfilesHook.useLlmProfiles>);
-}
+const admin = { orgId: "org-1", userId: "admin", role: "admin" };
 
 beforeEach(() => {
-  stubLists();
-  useCanManageOrgProfilesMock.mockReturnValue(true);
+  vi.spyOn(AgentProfilesService, "listProfiles").mockResolvedValue({
+    profiles: [],
+    active_agent_profile_id: null,
+  });
+  vi.spyOn(ProfilesService, "listProfiles").mockResolvedValue({
+    profiles: [],
+    active_profile: null,
+  });
+  vi.spyOn(ProviderConnectionsService, "list").mockResolvedValue([
+    providerConnection,
+  ]);
+  vi.spyOn(organization, "getCloudOrganizationMe").mockResolvedValue(admin);
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("provider connections gating on the agent profiles page", () => {
-  it("does not list connections on a cloud backend without an organization", async () => {
-    // Arrange — negative control: the org-scoped CRUD routes are
-    // unaddressable, so the section must stay hidden and make no request.
-    stubBackend(cloudBackend, null);
-    const listSpy = vi
-      .spyOn(ProviderConnectionsService, "list")
-      .mockResolvedValue([providerConnection]);
+function expectNoManagementRequests() {
+  expect(
+    screen.queryByTestId("provider-connections-management"),
+  ).not.toBeInTheDocument();
+  expect(ProviderConnectionsService.list).not.toHaveBeenCalled();
+  expect(ProfilesService.listProfiles).not.toHaveBeenCalled();
+}
 
+describe("provider connections gating on the agent profiles page", () => {
+  it("does not fetch either management list on Cloud without an organization", async () => {
+    stubBackend(cloudBackend, null);
     renderWithProviders(<AgentProfilesLocalView />);
 
-    // Assert
     await screen.findByTestId("agent-profiles-empty");
-    expect(
-      screen.queryByTestId("provider-connection-row"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("provider-connections-management"),
-    ).not.toBeInTheDocument();
-    expect(listSpy).not.toHaveBeenCalled();
+    expectNoManagementRequests();
   });
 
-  it("lists connections on a cloud backend with an organization bound", async () => {
-    // Arrange
+  it("keeps both lists disabled for a Cloud member without permission", async () => {
     stubBackend(cloudBackend, "org-1");
-    vi.spyOn(ProviderConnectionsService, "list").mockResolvedValue([
-      providerConnection,
-    ]);
+    vi.mocked(organization.getCloudOrganizationMe).mockResolvedValue({
+      ...admin,
+      role: "member",
+      permissions: [],
+    });
 
     renderWithProviders(<AgentProfilesLocalView />);
 
-    // Assert
+    await screen.findByTestId("agent-profiles-empty");
+    expect(organization.getCloudOrganizationMe).toHaveBeenCalled();
+    expectNoManagementRequests();
+  });
+
+  it("starts both queries only after Cloud grants management access", async () => {
+    stubBackend(cloudBackend, "org-1");
+    let grant!: () => void;
+    const permissions = new Promise<void>((resolve) => {
+      grant = resolve;
+    });
+    vi.mocked(organization.getCloudOrganizationMe).mockImplementation(
+      async () => {
+        await permissions;
+        return { ...admin, role: "member", permissions: ["edit_org_settings"] };
+      },
+    );
+
+    renderWithProviders(<AgentProfilesLocalView />);
+    await screen.findByTestId("agent-profiles-empty");
+    expectNoManagementRequests();
+
+    grant();
+    await screen.findByTestId("provider-connection-row");
+    expect(ProviderConnectionsService.list).toHaveBeenCalledOnce();
+    expect(ProfilesService.listProfiles).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the role fallback for an older Cloud backend with an organization", async () => {
+    stubBackend(cloudBackend, "org-1");
+    renderWithProviders(<AgentProfilesLocalView />);
+
     expect(
       await screen.findByTestId("provider-connection-row"),
     ).toBeInTheDocument();
-  });
-
-  it("hides connections from a cloud member who cannot manage profiles", async () => {
-    // Arrange
-    stubBackend(cloudBackend, "org-1");
-    useCanManageOrgProfilesMock.mockReturnValue(false);
-    vi.spyOn(ProviderConnectionsService, "list").mockResolvedValue([
-      providerConnection,
-    ]);
-
-    renderWithProviders(<AgentProfilesLocalView />);
-
-    // Assert
-    await screen.findByTestId("agent-profiles-empty");
-    expect(
-      screen.queryByTestId("provider-connections-management"),
-    ).not.toBeInTheDocument();
   });
 
   it("lists connections on a local backend for every user", async () => {
-    // Arrange — local agent-server users always manage their own connections.
     stubBackend(localBackend, null);
-    vi.spyOn(ProviderConnectionsService, "list").mockResolvedValue([
-      providerConnection,
-    ]);
-
     renderWithProviders(<AgentProfilesLocalView />);
 
-    // Assert — the section renders even though the cloud permission query is
-    // not in play here.
     expect(
       await screen.findByTestId("provider-connection-row"),
     ).toBeInTheDocument();
+  });
+
+  it("scrolls to the requested section when the agent list is ready", async () => {
+    stubBackend(localBackend, null);
+    const scroll = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scroll;
+    try {
+      renderWithProviders(<AgentProfilesLocalView />, {
+        navigation: {
+          currentPath: "/agents",
+          currentSearch: "?section=provider-connections",
+        },
+      });
+
+      const section = await screen.findByTestId(
+        "provider-connections-management",
+      );
+      await screen.findByTestId("agent-profiles-empty");
+      await waitFor(() => expect(scroll.mock.contexts).toContain(section));
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 });

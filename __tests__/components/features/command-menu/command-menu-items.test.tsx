@@ -101,7 +101,12 @@ describe("the command menu settings group", () => {
     const keywords = providerConnections?.keywordsKey;
 
     // Assert
-    expect(providerConnections?.to).toBe("/agents");
+    expect(providerConnections?.to).toBe(
+      "/agents?section=provider-connections",
+    );
+    expect(items.find((item) => item.id === "agent-settings")?.to).toBe(
+      "/agents",
+    );
     expect(keywords).toBe(
       "COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_KEYWORDS",
     );
@@ -162,6 +167,16 @@ describe("the command menu sidebar action", () => {
 });
 
 describe("provider connections command visibility", () => {
+  it("hides both destinations when unified Agents is disabled", () => {
+    const items = createLocalCommandMenuItems({
+      agentProfilesAvailable: false,
+    });
+    expect(settingsItemIds(items)).not.toContain(
+      "provider-connections-settings",
+    );
+    expect(settingsItemIds(items)).not.toContain("agent-settings");
+  });
+
   it("hides the command when the Agent page cannot show its controls", () => {
     // Act
     const items = createLocalCommandMenuItems({

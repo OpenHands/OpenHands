@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import MemoryIcon from "#/icons/memory_icon.svg?react";
 
+export const PROVIDER_CONNECTIONS_SEARCH = "?section=provider-connections";
+
 export interface SettingsNavItem {
   icon: React.ReactElement;
   to: string;

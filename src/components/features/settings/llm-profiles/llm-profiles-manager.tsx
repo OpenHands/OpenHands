@@ -15,8 +15,8 @@ import { useModelCatalogWarning } from "#/hooks/use-model-catalog-warning";
 import { useProviderConnections } from "#/hooks/query/use-provider-connections";
 import { useActivateLlmProfile } from "#/hooks/mutation/use-activate-llm-profile";
 import { useSaveLlmProfile } from "#/hooks/mutation/use-save-llm-profile";
-import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
-import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useProviderConnectionAvailability } from "#/hooks/use-provider-connection-availability";
+import { useProviderConnectionModels } from "./use-provider-connection-models";
 import {
   displayErrorToast,
   displaySuccessToast,
@@ -39,13 +39,8 @@ export function LlmProfilesManager({
   const saveProfile = useSaveLlmProfile();
   // Cloud members are view-only; only owners/admins (and all local users) may
   // add, edit, rename, duplicate, delete, or activate profiles.
-  const canManage = useCanManageOrgProfiles();
-  // Provider connections exist on the local agent-server and on cloud when an
-  // org is bound (the org-scoped CRUD routes). A cloud backend without an org
-  // (legacy API keys) cannot address them, so the manager stays hidden there.
-  const { backend, orgId } = useActiveBackend();
-  const supportsConnections =
-    backend.kind === "local" || (backend.kind === "cloud" && !!orgId);
+  const { canManageProfiles: canManage, canManageConnections } =
+    useProviderConnectionAvailability();
   const {
     data: connections,
     isLoading: isLoadingConnections,
@@ -57,15 +52,6 @@ export function LlmProfilesManager({
   const [profileToDelete, setProfileToDelete] = useState<ProfileInfo | null>(
     null,
   );
-  // One AddModelsModal serves both entry points: the top "Add from provider
-  // connections" button (chooser — no preselect) and a connection row's "..."
-  // (preselect to that connection). `addModelsConnectionId` is null in chooser
-  // mode and the connection id in preselect mode.
-  const [showAddModels, setShowAddModels] = useState(false);
-  const [addModelsConnectionId, setAddModelsConnectionId] = useState<
-    string | null
-  >(null);
-
   const profiles = data?.profiles ?? [];
   const active = data?.active_profile ?? null;
   const connectionList = useMemo(() => connections ?? [], [connections]);
@@ -74,14 +60,8 @@ export function LlmProfilesManager({
     () => Object.fromEntries(connectionList.map((c) => [c.id, c.display_name])),
     [connectionList],
   );
-  const linkedCountById = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const profile of profiles) {
-      const id = profile.provider_connection_id;
-      if (id) counts[id] = (counts[id] ?? 0) + 1;
-    }
-    return counts;
-  }, [profiles]);
+  const { linkedCountById, openAddModels, addModelsProps } =
+    useProviderConnectionModels(profiles);
 
   const handleActivate = async (name: string) => {
     try {
@@ -141,15 +121,12 @@ export function LlmProfilesManager({
               {t(I18nKey.SETTINGS$AVAILABLE_PROFILES)}
             </h2>
             <div className="ml-auto flex items-center gap-2">
-              {canManage && supportsConnections ? (
+              {canManageConnections ? (
                 <BrandButton
                   testId="add-models-from-provider"
                   type="button"
                   variant="tertiary"
-                  onClick={() => {
-                    setAddModelsConnectionId(null);
-                    setShowAddModels(true);
-                  }}
+                  onClick={() => openAddModels()}
                 >
                   {t(I18nKey.SETTINGS$ADD_MODELS_FROM_PROVIDER)}
                 </BrandButton>
@@ -184,16 +161,13 @@ export function LlmProfilesManager({
           />
         </div>
 
-        {supportsConnections && canManage ? (
+        {canManageConnections ? (
           <ProviderConnectionsManager
             connections={connectionList}
             linkedCountById={linkedCountById}
             isLoading={isLoadingConnections}
             loadError={connectionsError ?? null}
-            onAddModels={(connection) => {
-              setAddModelsConnectionId(connection.id);
-              setShowAddModels(true);
-            }}
+            onAddModels={openAddModels}
           />
         ) : null}
       </div>
@@ -206,13 +180,7 @@ export function LlmProfilesManager({
         profile={profileToDelete}
         onClose={() => setProfileToDelete(null)}
       />
-      <AddModelsModal
-        isOpen={showAddModels}
-        connections={connectionList}
-        initialConnectionId={addModelsConnectionId}
-        existingNames={profiles.map((p) => p.name)}
-        onClose={() => setShowAddModels(false)}
-      />
+      <AddModelsModal connections={connectionList} {...addModelsProps} />
     </>
   );
 }
