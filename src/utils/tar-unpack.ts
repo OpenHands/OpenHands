@@ -51,8 +51,12 @@ export class TarTooLargeError extends Error {
   }
 }
 
-const asciiDecoder = new TextDecoder("ascii");
+// Header strings are UTF-8: the app's own packer and `tar -czf` both write
+// names that way, and the WHATWG "ascii" label would decode them as
+// windows-1252 (`café.py` -> `cafÃ©.py`). Fall back to that label only when
+// the bytes are not valid UTF-8, as tar's historic encoding was 8-bit.
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
+const asciiDecoder = new TextDecoder("ascii");
 
 function isGzip(bytes: Uint8Array): boolean {
   return bytes[0] === GZIP_MAGIC[0] && bytes[1] === GZIP_MAGIC[1];
@@ -80,9 +84,13 @@ function stringField(
   header: Uint8Array,
   field: { offset: number; size: number },
 ): string {
-  const raw = asciiDecoder.decode(
-    header.subarray(field.offset, field.offset + field.size),
-  );
+  const bytes = header.subarray(field.offset, field.offset + field.size);
+  let raw: string;
+  try {
+    raw = utf8Decoder.decode(bytes);
+  } catch {
+    raw = asciiDecoder.decode(bytes);
+  }
   const end = raw.indexOf("\0");
   return end === -1 ? raw : raw.slice(0, end);
 }

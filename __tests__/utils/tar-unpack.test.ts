@@ -68,6 +68,18 @@ describe("unpackTarGzip", () => {
     expect(entries[0].path).toBe("lib/util.py");
   });
 
+  it("reads a non-ASCII prefix as UTF-8, not windows-1252", async () => {
+    // Arrange: the prefix field is decoded by the same helper as the name.
+    const archive = packTar([{ name: "main.py", content: "1" }]);
+    archive.set(new TextEncoder().encode("données"), PREFIX_OFFSET);
+
+    // Act
+    const entries = await unpackTarGzip(archive, budget);
+
+    // Assert
+    expect(entries[0].path).toBe("données/main.py");
+  });
+
   it("skips members that are not regular files", async () => {
     // Arrange: mark the first member as a directory.
     const archive = packTar([
@@ -145,6 +157,37 @@ describe("unpackTarGzip", () => {
     await expect(
       unpackTarGzip(new Uint8Array(html), budget),
     ).rejects.toBeInstanceOf(TarFormatError);
+  });
+
+  it("reads a non-ASCII member name as written, not as windows-1252", async () => {
+    // Arrange — the packer writes names as UTF-8, and a byte-wise "ascii"
+    // decode (which the WHATWG standard maps to windows-1252) garbles them.
+    const archive = packTar([{ name: "café.py", content: "1" }]);
+
+    // Act
+    const entries = await unpackTarGzip(archive, budget);
+
+    // Assert
+    expect(entries[0].path).toBe("café.py");
+  });
+
+  it("falls back to the legacy 8-bit decoding for a non-UTF-8 name", async () => {
+    // Arrange: a tar written before UTF-8 names were standard, carrying
+    // Latin-1 0xe9. The bytes are not valid UTF-8, so they must decode as
+    // windows-1252 rather than becoming a replacement character.
+    const archive = packTar([{ name: "main.py", content: "1" }]);
+    const legacyName = new Uint8Array([
+      0x63, 0x61, 0x66, 0xe9, 0x2e, 0x70, 0x79, 0x00,
+    ]);
+    archive.fill(0, 0, 100);
+    archive.set(legacyName, 0);
+
+    // Act
+    const entries = await unpackTarGzip(archive, budget);
+
+    // Assert
+    expect(entries[0].path).toBe("café.py");
+    expect(entries[0].path).not.toContain("\uFFFD");
   });
 
   it("rejects an archive that unpacks past the size budget", async () => {
