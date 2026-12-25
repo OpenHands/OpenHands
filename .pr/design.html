@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PR Design Doc — Right-Panel Transitions, Tab Measure Clones, and Auto-Refresh Dedup (#20324)</title>
+    <style>
+      :root {
+        --bg: #0d1117;
+        --panel: #161b22;
+        --panel-2: #1c222b;
+        --border: #30363d;
+        --text: #e6edf3;
+        --muted: #8b949e;
+        --accent: #58a6ff;
+        --good: #3fb950;
+        --warn: #d29922;
+        --bad: #f85149;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #ffffff;
+          --panel: #f6f8fa;
+          --panel-2: #eef2f6;
+          --border: #d0d7de;
+          --text: #1f2328;
+          --muted: #59636e;
+          --accent: #0969da;
+          --good: #1a7f37;
+          --warn: #9a6700;
+          --bad: #cf222e;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+      }
+      .wrap {
+        max-width: 1020px;
+        margin: 0 auto;
+        padding: 28px 20px 64px;
+      }
+      h1 { font-size: 1.65rem; margin: 0 0 8px; }
+      h2 { font-size: 1.15rem; margin: 28px 0 12px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+      h3 { font-size: 0.98rem; margin: 16px 0 8px; }
+      p, li { color: var(--text); }
+      .muted { color: var(--muted); }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 20px;
+      }
+      .pill {
+        font-size: 0.78rem;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        color: var(--muted);
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 14px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px;
+      }
+      .card.bad { border-left: 3px solid var(--bad); }
+      .card.good { border-left: 3px solid var(--good); }
+      .tag {
+        display: inline-block;
+        font-size: 0.72rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        margin-bottom: 6px;
+      }
+      .tag.bad { color: var(--bad); }
+      .tag.good { color: var(--good); }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.85em;
+        background: var(--panel-2);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+      pre {
+        margin: 8px 0 0;
+        padding: 12px;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow-x: auto;
+        font-size: 0.82rem;
+        line-height: 1.45;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      th, td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      th { background: var(--panel-2); font-weight: 600; }
+      tr:last-child td { border-bottom: 0; }
+      svg { width: 100%; height: auto; display: block; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Scope Right-Panel Transitions, Strip Measure Tooltips, and Deduplicate File Auto-Refresh</h1>
+      <div class="meta">
+        <span class="pill">Part of #20324</span>
+        <span class="pill">PR 4 of 7</span>
+        <span class="pill">Branch: perf/20324-right-panel-transitions-and-tabs</span>
+      </div>
+      <p class="muted">
+        Eliminates three recurring conversation-shell costs uncovered in the Chrome trace audit:
+        <code>transition-all</code> on the split workspace containers, offscreen HeroUI tooltip mounts
+        in the tab-width measurement row, and duplicate <code>useAutoRefreshFilesOnEdit</code> subscriptions
+        that re-rendered <code>FilesTab</code> on every streaming event and double-invalidated workspace caches.
+      </p>
+
+      <h2>1. Before vs. After Architecture</h2>
+      <div class="grid-2">
+        <div class="card bad">
+          <div class="tag bad">Before</div>
+          <ul>
+            <li><strong>Split container &amp; right panel:</strong> Both applied <code>transition-all duration-300</code> with inline <code>transitionProperty: "all"</code>. Collapsed right panels stayed mounted at <code>w-0</code> without layout/paint containment or <code>inert</code>.</li>
+            <li><strong>Tab measure row:</strong> Offscreen <code>aria-hidden</code> clones wrapped every tab button in <code>&lt;ChatActionTooltip&gt;</code>, doubling mounted tooltip instances.</li>
+            <li><strong>Auto-refresh hook:</strong> Both <code>ChatInterface</code> and <code>FilesTab</code> subscribed to <code>useEventStore((s) =&gt; s.events)</code>, scanning the full event array twice, re-rendering <code>FilesTab</code> on every WebSocket event, and calling <code>invalidateQueries</code> + <code>bumpWorkspaceMutationCounter</code> twice per edit.</li>
+          </ul>
+        </div>
+        <div class="card good">
+          <div class="tag good">After</div>
+          <ul>
+            <li><strong>Split container &amp; right panel:</strong> Outer split container drops unused transitions. Right panel uses <code>@utility transition-panel-drawer</code> (<code>width, opacity, transform</code>), respects <code>isSecondaryDrawerOpen</code>, adds <code>contain-layout contain-paint</code>, and marks collapsed panels <code>inert</code> + <code>pointer-events-none</code> while keeping tab state mounted.</li>
+            <li><strong>Tab measure row:</strong> Renders <code>&lt;ConversationTabNav measureOnly /&gt;</code> directly, since measurement queries <code>[data-tab-measure="true"]</code> buttons directly.</li>
+            <li><strong>Auto-refresh hook:</strong> Elects one active leader per <code>QueryClient</code> via <code>useSyncExternalStore</code>. Standby mounts (such as <code>FilesTab</code> on desktop) pass a no-op store selector — zero event subscriptions, zero extra re-renders, and automatic handoff if the leader unmounts.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h2>2. Per-QueryClient Leader Election Flow</h2>
+      <div class="card">
+        <svg viewBox="0 0 920 230" role="img" aria-label="Per-QueryClient leader election diagram">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#58a6ff" />
+            </marker>
+          </defs>
+          <rect x="20" y="24" width="210" height="68" rx="8" fill="#1c222b" stroke="#3fb950" stroke-width="1.5" />
+          <text x="125" y="50" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">ChatInterface (mount #1)</text>
+          <text x="125" y="72" text-anchor="middle" fill="#3fb950" font-size="11">isLeader = true · subscribes events</text>
+
+          <rect x="20" y="132" width="210" height="68" rx="8" fill="#1c222b" stroke="#8b949e" stroke-width="1.5" />
+          <text x="125" y="158" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">FilesTab (mount #2)</text>
+          <text x="125" y="180" text-anchor="middle" fill="#8b949e" font-size="11">isLeader = false · selectNoEvents()</text>
+
+          <rect x="330" y="52" width="250" height="122" rx="8" fill="#1c222b" stroke="#58a6ff" stroke-width="1.5" />
+          <text x="455" y="80" text-anchor="middle" fill="#58a6ff" font-size="13" font-weight="600">WeakMap&lt;QueryClient, State&gt;</text>
+          <text x="455" y="104" text-anchor="middle" fill="#e6edf3" font-size="11">ownerOrder: [chatId, filesId]</text>
+          <text x="455" y="124" text-anchor="middle" fill="#8b949e" font-size="11">shared processedIds &amp; WeakSet</text>
+          <text x="455" y="144" text-anchor="middle" fill="#8b949e" font-size="11">shared 2000ms throttle timer</text>
+          <text x="455" y="162" text-anchor="middle" fill="#8b949e" font-size="11">promotes filesId if chatId unmounts</text>
+
+          <rect x="670" y="68" width="230" height="90" rx="8" fill="#1c222b" stroke="#3fb950" stroke-width="1.5" />
+          <text x="785" y="96" text-anchor="middle" fill="#e6edf3" font-size="13" font-weight="600">Single Invalidation Pass</text>
+          <text x="785" y="118" text-anchor="middle" fill="#8b949e" font-size="11">1× invalidateQueries batch</text>
+          <text x="785" y="138" text-anchor="middle" fill="#8b949e" font-size="11">1× workspaceMutationCounter.bump()</text>
+
+          <line x1="230" y1="58" x2="328" y2="92" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arrow)" />
+          <line x1="230" y1="166" x2="328" y2="134" stroke="#8b949e" stroke-dasharray="4 3" stroke-width="1.5" />
+          <line x1="580" y1="113" x2="668" y2="113" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arrow)" />
+        </svg>
+      </div>
+
+      <h2>3. Changed Files &amp; Behavioral Invariants</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>Change</th>
+            <th>Invariant Preserved</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>src/tailwind.css</code></td>
+            <td>Added <code>@utility transition-panel-drawer</code> (<code>width, opacity, transform</code>) beside <code>transition-panel-width</code>.</td>
+            <td>Satisfies Tailwind v4 <code>duration-300</code> / <code>ease-in-out</code> custom properties without arbitrary values.</td>
+          </tr>
+          <tr>
+            <td><code>src/components/features/conversation/conversation-main/conversation-main.tsx</code></td>
+            <td>Removed unused <code>transition-all</code> on outer split container; switched right panel to <code>transition-panel-drawer</code>, <code>contain-layout contain-paint</code>, <code>inert={!isRightPanelShown}</code>, and <code>pointer-events-none</code> when collapsed.</td>
+            <td>Right-panel tabs stay mounted after first open so unsaved tab state survives collapse/reopen until conversation change.</td>
+          </tr>
+          <tr>
+            <td><code>src/components/features/conversation/conversation-tabs/conversation-tabs.tsx</code></td>
+            <td>Removed <code>ChatActionTooltip</code> wrappers around offscreen <code>ConversationTabNav measureOnly</code> clones.</td>
+            <td><code>measureRowRef</code> queries <code>[data-tab-measure="true"]</code> buttons directly; visible inline tabs keep their tooltips.</td>
+          </tr>
+          <tr>
+            <td><code>src/hooks/use-auto-refresh-files-on-edit.ts</code></td>
+            <td>Added per-<code>QueryClient</code> leader election and shared dedup/throttle state; standby callers select <code>null</code> from <code>useEventStore</code>.</td>
+            <td>Desktop split view (<code>ChatInterface</code> + <code>FilesTab</code>), mobile <code>/panel</code> (<code>FilesTab</code> alone), and embedded <code>ChatPanel</code> all auto-refresh once per mutation.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verification</h2>
+      <div class="card">
+        <ul>
+          <li><code>__tests__/components/features/conversation/conversation-main.test.tsx</code> — 18/18 passed (including new test for scoped transitions, layout/paint containment, and <code>inert</code> toggling).</li>
+          <li><code>__tests__/components/features/conversation/conversation-tabs.test.tsx</code> — 35/35 passed (including new test verifying measure clones omit tooltip wrappers while visible tabs keep them).</li>
+          <li><code>__tests__/hooks/use-auto-refresh-files-on-edit.test.tsx</code> — 16/16 passed (including new test verifying concurrent-mount deduplication, zero standby re-renders, and leader handoff on unmount).</li>
+          <li><code>npx tsc --noEmit</code> and ESLint on changed <code>src/</code> files pass with 0 errors.</li>
+        </ul>
+      </div>
+    </div>
+  </body>
+</html>
