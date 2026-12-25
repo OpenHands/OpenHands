@@ -108,6 +108,23 @@ export function CustomChatInput({
     setCanSubmit(text.trim().length > 0 || hasAttachments);
   }, [chatInputRef, images, files]);
 
+  // Canvas also writes the field directly, without an input event: a
+  // suggestion chip, macro or Git action (`setMessageToSend`), and the clear
+  // on a conversation switch. Follow every change to the field's content, so
+  // Send does not depend on which path wrote it. Observing, rather than
+  // replaying an input event, keeps those writes from saving a draft.
+  useEffect(() => {
+    const element = chatInputRef.current;
+    if (!element) return undefined;
+    const observer = new MutationObserver(syncCanSubmit);
+    observer.observe(element, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return () => observer.disconnect();
+  }, [chatInputRef, syncCanSubmit]);
+
   const {
     fileInputRef,
     chatContainerRef,
