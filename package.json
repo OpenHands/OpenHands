@@ -139,7 +139,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "3.3.7",
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@react-router/dev": "8.5.4",
     "@shadcn/lint": "0.2.5",
     "@stryker-mutator/core": "10.1.1",
@@ -175,7 +175,7 @@
     "husky": "9.1.7",
     "jsdom": "31.3.0",
     "lint-staged": "17.7.0",
-    "msw": "3.0.10",
+    "msw": "3.0.11",
     "oxlint": "1.97.0",
     "oxlint-plugin-query": "0.3.0",
     "oxlint-tsgolint": "7.0.2009",
