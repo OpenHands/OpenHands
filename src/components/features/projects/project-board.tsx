@@ -108,7 +108,7 @@ function ProjectCard({
           {t(...autoResolveMessage(autoNote))}
         </p>
       ) : null}
-      {conversation.turn === "asking" && conversation.ask ? (
+      {conversation.attention === "asking" && conversation.ask ? (
         <p className="line-clamp-3 text-sm text-foreground">
           <span className="text-muted">{t(I18nKey.PROJECTS$ASKS)}</span>{" "}
           {conversation.ask}
