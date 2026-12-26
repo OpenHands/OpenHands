@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AppSettingsScreen from "#/routes/app-settings";
@@ -10,6 +10,7 @@ import { AGENT_CANVAS_CLIENT_VERSION } from "#/api/client-source";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { Settings } from "#/types/settings";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
+import { setTelemetryConsent } from "#/services/telemetry";
 import {
   displayErrorToast,
   displaySuccessToast,
@@ -23,6 +24,14 @@ vi.mock("#/utils/custom-toast-handlers", () => ({
   displayErrorToast: vi.fn(),
   displaySuccessToast: vi.fn(),
 }));
+
+vi.mock("#/services/telemetry", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#/services/telemetry")>();
+  return {
+    ...actual,
+    setTelemetryConsent: vi.fn(),
+  };
+});
 
 const activeBackendState = vi.hoisted(() => ({
   id: "local",
@@ -364,18 +373,19 @@ describe("AppSettingsScreen", () => {
 
     const user = userEvent.setup();
     const nameInput = await screen.findByTestId("git-user-name-input");
+    const emailInput = screen.getByTestId("git-user-email-input");
 
     await user.clear(nameInput);
     await user.type(nameInput, "monalisa");
+    await user.clear(emailInput);
+    await user.type(emailInput, "monalisa@example.com");
     await user.click(screen.getByTestId("submit-button"));
 
     await waitFor(() => {
-      expect(saveSettingsSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          git_user_name: "monalisa",
-          git_user_email: "octocat@example.com",
-        }),
-      );
+      expect(saveSettingsSpy).toHaveBeenCalledWith({
+        git_user_name: "monalisa",
+        git_user_email: "monalisa@example.com",
+      });
     });
   });
 
@@ -466,9 +476,118 @@ describe("AppSettingsScreen", () => {
     await user.click(screen.getByTestId("submit-button"));
 
     await waitFor(() =>
-      expect(saveSettingsSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ git_user_name: "openhands" }),
-      ),
+      expect(saveSettingsSpy).toHaveBeenCalledWith({
+        enable_sound_notifications: true,
+      }),
     );
+  });
+
+  it("does not overwrite newer Git identity when saving an unrelated preference from a stale tab", async () => {
+    // Arrange: two independent tabs load the same initial server settings.
+    const user = userEvent.setup();
+    let serverSettings = buildSettings({
+      language: "en",
+      user_consents_to_analytics: false,
+      enable_sound_notifications: false,
+      git_user_name: "openhands",
+      git_user_email: "openhands@all-hands.dev",
+      title_llm_profile: null,
+    });
+    vi.spyOn(SettingsService, "getSettings").mockImplementation(async () =>
+      buildSettings(serverSettings),
+    );
+    const saveSettingsSpy = vi
+      .spyOn(SettingsService, "saveSettings")
+      .mockImplementation(async (patch) => {
+        serverSettings = buildSettings({ ...serverSettings, ...patch });
+        return true;
+      });
+
+    const tabA = renderAppSettingsScreen();
+    const tabB = renderAppSettingsScreen();
+
+    const tabAName = await within(tabA.container).findByTestId(
+      "git-user-name-input",
+    );
+    const tabAEmail = within(tabA.container).getByTestId(
+      "git-user-email-input",
+    );
+    const tabBSound = await within(tabB.container).findByTestId(
+      "enable-sound-notifications-switch",
+    );
+
+    // Act: Tab A saves updated Git identity.
+    await user.clear(tabAName);
+    await user.type(tabAName, "Sample Tester");
+    await user.clear(tabAEmail);
+    await user.type(tabAEmail, "sample@example.com");
+    await user.click(within(tabA.container).getByTestId("submit-button"));
+
+    await waitFor(() => expect(saveSettingsSpy).toHaveBeenCalledTimes(1));
+    expect(saveSettingsSpy).toHaveBeenNthCalledWith(1, {
+      git_user_name: "Sample Tester",
+      git_user_email: "sample@example.com",
+    });
+
+    // Act: Stale Tab B toggles only Sound Notifications and saves.
+    await user.click(tabBSound);
+    await user.click(within(tabB.container).getByTestId("submit-button"));
+
+    await waitFor(() => expect(saveSettingsSpy).toHaveBeenCalledTimes(2));
+    expect(saveSettingsSpy).toHaveBeenNthCalledWith(2, {
+      enable_sound_notifications: true,
+    });
+
+    // Assert: a fresh tab sees both Tab A's Git identity and Tab B's sound setting.
+    tabA.unmount();
+    tabB.unmount();
+    const freshTab = renderAppSettingsScreen();
+    expect(
+      await within(freshTab.container).findByTestId("git-user-name-input"),
+    ).toHaveValue("Sample Tester");
+    expect(
+      within(freshTab.container).getByTestId("git-user-email-input"),
+    ).toHaveValue("sample@example.com");
+    expect(
+      within(freshTab.container).getByTestId(
+        "enable-sound-notifications-switch",
+      ),
+    ).toBeChecked();
+  });
+
+  it("updates telemetry consent only when analytics consent changed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(setTelemetryConsent).mockClear();
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
+      buildSettings({
+        user_consents_to_analytics: true,
+        enable_sound_notifications: false,
+      }),
+    );
+    const saveSettingsSpy = vi
+      .spyOn(SettingsService, "saveSettings")
+      .mockResolvedValue(true);
+
+    renderAppSettingsScreen();
+
+    // Unrelated preference save must not rewrite telemetry consent.
+    await user.click(
+      await screen.findByTestId("enable-sound-notifications-switch"),
+    );
+    await user.click(screen.getByTestId("submit-button"));
+    await waitFor(() => expect(saveSettingsSpy).toHaveBeenCalledTimes(1));
+    expect(saveSettingsSpy).toHaveBeenLastCalledWith({
+      enable_sound_notifications: true,
+    });
+    expect(setTelemetryConsent).not.toHaveBeenCalled();
+
+    // Explicitly toggling analytics consent updates telemetry consent on save.
+    await user.click(screen.getByTestId("enable-analytics-switch"));
+    await user.click(screen.getByTestId("submit-button"));
+    await waitFor(() => expect(saveSettingsSpy).toHaveBeenCalledTimes(2));
+    expect(saveSettingsSpy).toHaveBeenLastCalledWith({
+      user_consents_to_analytics: false,
+    });
+    expect(setTelemetryConsent).toHaveBeenCalledWith("denied");
   });
 });
