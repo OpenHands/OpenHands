@@ -566,6 +566,27 @@ describe("UserAssistantEventMessage — branch action", () => {
       ).toHaveTextContent("The sky scatters shorter wavelengths.");
     });
 
+    it("renders persisted thinking_blocks when reasoning_content is absent", () => {
+      renderMessage(
+        makeAgentEvent({
+          reasoning_content: null,
+          thinking_blocks: [
+            {
+              type: "thinking",
+              thinking: "Extended thinking content.",
+              signature: "sig",
+            },
+          ],
+        }),
+      );
+
+      expect(screen.getByTestId("collapsible-thinking")).toBeInTheDocument();
+      expandThinking();
+      expect(
+        screen.getByTestId("collapsible-thinking-content"),
+      ).toHaveTextContent("Extended thinking content.");
+    });
+
     it("keeps rendering inline <think> reasoning when reasoning_content is absent", () => {
       renderMessage(
         makeAgentEvent(
