@@ -83,6 +83,7 @@ export function WorkspaceSelectionForm({
     parents: resolvedParents,
     isLoading: isLoadingWorkspaces,
     isError: hasWorkspaceError,
+    hasDiscoveryError,
     error: resolvedWorkspacesError,
   } = useResolvedWorkspaces();
   const { unsupportedMessage: runtimeWorkspaceMessage } =
@@ -129,7 +130,7 @@ export function WorkspaceSelectionForm({
 
     if (
       !isLoadingWorkspaces &&
-      !hasWorkspaceError &&
+      !hasDiscoveryError &&
       !workspacesUnsupportedMessage
     ) {
       setStoredSelectedWorkspacePath(null);
@@ -138,7 +139,7 @@ export function WorkspaceSelectionForm({
       );
     }
   }, [
-    hasWorkspaceError,
+    hasDiscoveryError,
     isLoadingWorkspaces,
     workspaces,
     workspacesUnsupportedMessage,

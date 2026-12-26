@@ -17,7 +17,19 @@ interface UseResolvedWorkspacesResult {
    */
   parents: LocalWorkspaceParent[];
   isLoading: boolean;
+  /**
+   * True when the workspace list request or an explicitly saved parent scan
+   * failed. Excludes best-effort implicit dev probes (such as `/projects`) so
+   * callers do not show false scan warnings on platforms where those paths do
+   * not exist.
+   */
   isError: boolean;
+  /**
+   * True when any discovery query failed, including best-effort implicit
+   * parent probes. Callers should check this before assuming the resolved list
+   * is complete enough to discard a persisted workspace selection.
+   */
+  hasDiscoveryError: boolean;
   error: unknown;
 }
 
@@ -92,10 +104,12 @@ export function useResolvedWorkspaces(): UseResolvedWorkspacesResult {
   const isLoading = isLoadingList || parentQueries.some((q) => q.isLoading);
   // Implicit dev-mode parents (appended after `storedParents`) are best-effort
   // probes such as `/projects` that fail on Windows; only errors from the list
-  // endpoint or explicitly saved parents should surface as a scan error.
+  // endpoint or explicitly saved parents should surface as a scan error, while
+  // any failed discovery query keeps persisted selections from being discarded.
   const isError =
     isErrorList ||
     parentQueries.some((q, index) => index < storedParents.length && q.isError);
+  const hasDiscoveryError = isError || parentQueries.some((q) => q.isError);
 
   // Stable string fingerprint that changes whenever any parent's subdir
   // results change. Avoids spreading timestamps into the `useMemo` deps,
@@ -140,6 +154,7 @@ export function useResolvedWorkspaces(): UseResolvedWorkspacesResult {
     parents: workspaceParents,
     isLoading,
     isError,
+    hasDiscoveryError,
     error: listError,
   };
 }

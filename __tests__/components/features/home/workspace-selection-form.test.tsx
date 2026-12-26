@@ -878,6 +878,63 @@ describe("WorkspaceSelectionForm (server-backed workspaces)", () => {
       parentPath: "/projects",
     });
   });
+
+  it("preserves a persisted implicit /projects workspace across a temporary probe failure and restores it on recovery", async () => {
+    // Arrange: initial discovery succeeds and user selects an implicit child.
+    let shouldFailProjectsProbe = false;
+    mockSearchSubdirectories.mockImplementation(async (path: string) => {
+      if (path === "/projects") {
+        if (shouldFailProjectsProbe) {
+          throw new Error("Temporary failure scanning /projects");
+        }
+        return {
+          items: [{ name: "demo", path: "/projects/demo" }],
+          next_page_id: null,
+        };
+      }
+      return { items: [], next_page_id: null };
+    });
+
+    const user = userEvent.setup();
+    const { unmount } = renderForm({ workspaceParents: [] });
+    const menu = await openWorkspaceDropdown(user);
+    await user.click(await within(menu).findByText("demo"));
+
+    await waitFor(() =>
+      expect(
+        window.sessionStorage.getItem(HOME_SELECTED_WORKSPACE_PATH_KEY),
+      ).toBe("/projects/demo"),
+    );
+
+    // Act 1: implicit probe temporarily fails on reload — no scan warning, but
+    // persisted selection must not be discarded while discovery is incomplete.
+    unmount();
+    shouldFailProjectsProbe = true;
+    const { unmount: unmountDuringOutage } = renderForm({
+      workspaceParents: [],
+    });
+
+    const dropdownDuringOutage = await screen.findByTestId(
+      "workspace-dropdown",
+    );
+    await waitFor(() => expect(dropdownDuringOutage).not.toBeDisabled());
+    expect(
+      screen.queryByTestId("workspace-status-message"),
+    ).not.toBeInTheDocument();
+    expect(
+      window.sessionStorage.getItem(HOME_SELECTED_WORKSPACE_PATH_KEY),
+    ).toBe("/projects/demo");
+
+    // Act 2: implicit probe recovers — persisted workspace is restored.
+    unmountDuringOutage();
+    shouldFailProjectsProbe = false;
+    renderForm({ workspaceParents: [] });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("workspace-dropdown")).toHaveValue("demo"),
+    );
+    expect(screen.getByTestId("workspace-launch-button")).not.toBeDisabled();
+  });
 });
 
 describe("isolated workspace selection", () => {
