@@ -96,7 +96,12 @@ export function useCloudSandboxAutoResume({
             ? history.uiEvents.at(-1)?.id
             : undefined,
         );
-      await resumeCloudSandbox(sandboxId);
+      await resumeCloudSandbox(
+        sandboxId,
+        () =>
+          activeResumeKeyRef.current === attempt.key &&
+          resumeAttemptRef.current === attempt,
+      );
     },
     retry: (failureCount, error) =>
       activeResumeKeyRef.current !== null &&

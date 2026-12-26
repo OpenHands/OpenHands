@@ -420,7 +420,10 @@ describe("createCanvasExtensionConversationHost", () => {
       await vi.advanceTimersByTimeAsync(2_000);
       await woken;
       expect(resumeCloudSandbox).toHaveBeenCalledTimes(1);
-      expect(resumeCloudSandbox).toHaveBeenCalledWith("sandbox-1");
+      expect(resumeCloudSandbox).toHaveBeenCalledWith(
+        "sandbox-1",
+        expect.any(Function),
+      );
       expect(lookup).toHaveBeenCalledTimes(4);
     });
 

@@ -308,7 +308,10 @@ describe("conversation route — cloud sandbox resume", () => {
     renderConversation();
 
     await waitFor(() => {
-      expect(resumeCloudSandbox).toHaveBeenCalledWith("sandbox-paused-1");
+      expect(resumeCloudSandbox).toHaveBeenCalledWith(
+        "sandbox-paused-1",
+        expect.any(Function),
+      );
     });
     expect(resumeCloudSandbox).toHaveBeenCalledTimes(1);
   });
@@ -426,7 +429,11 @@ describe("conversation route — cloud sandbox resume", () => {
     await waitFor(() => {
       expect(resumeCloudSandbox).toHaveBeenCalledTimes(2);
     });
-    expect(resumeCloudSandbox).toHaveBeenNthCalledWith(2, "sandbox-paused-2");
+    expect(resumeCloudSandbox).toHaveBeenNthCalledWith(
+      2,
+      "sandbox-paused-2",
+      expect.any(Function),
+    );
     expect(displayErrorToast).not.toHaveBeenCalled();
   });
 
@@ -453,7 +460,10 @@ describe("conversation route — cloud sandbox resume", () => {
       expect(resumeCloudSandbox).toHaveBeenCalledTimes(1);
     });
 
+    const [, canRetry] = vi.mocked(resumeCloudSandbox).mock.calls[0];
+    expect(canRetry?.()).toBe(true);
     unmount();
+    expect(canRetry?.()).toBe(false);
     await act(async () => {
       rejectResume(new Error("resume failed after unmount"));
       await Promise.resolve();

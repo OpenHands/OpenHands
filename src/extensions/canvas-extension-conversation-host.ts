@@ -182,7 +182,10 @@ export function createCanvasExtensionConversationHost({
           isCloud &&
           conversation.sandbox_id
         ) {
-          await resumeCloudSandbox(conversation.sandbox_id);
+          await resumeCloudSandbox(
+            conversation.sandbox_id,
+            () => !disposed && Date.now() < deadline,
+          );
           resumed = true;
         }
         failures = 0;

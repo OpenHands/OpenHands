@@ -1,5 +1,7 @@
+import { HttpError } from "@openhands/typescript-client";
 import { ConversationTagsNotAppliedError } from "@openhands/typescript-client/clients";
 import i18n from "#/i18n";
+import { assertActiveEnvironment } from "#/utils/assert-active-environment";
 import { I18nKey } from "#/i18n/declaration";
 import {
   getActiveBackend,
@@ -370,22 +372,41 @@ export async function pauseCloudSandbox(sandboxId: string): Promise<void> {
   });
 }
 
-/**
- * Resume a paused cloud sandbox. Mirrors OpenHands' `SandboxService.resumeSandbox`
- * by calling `POST /api/v1/sandboxes/{sandboxId}/resume` on the SaaS.
- *
- * This is the correct endpoint for waking a PAUSED sandbox. It is a
- * lightweight unpause — NOT the same as creating a new start task via
- * `POST /api/v1/app-conversations`, which provisions a fresh conversation
- * and is subject to the 120-second sandbox-start timeout.
- */
-export async function resumeCloudSandbox(sandboxId: string): Promise<void> {
+const WORKSPACE_COPY_PENDING = "workspace_copy_pending";
+const COPY_RETRY_DELAY_MS = 4_000;
+const COPY_MAX_RETRIES = 32;
+const RESUME_TIMEOUT_SECONDS = 55;
+
+function isWorkspaceCopyPending(error: unknown): boolean {
+  if (!(error instanceof HttpError) || error.status !== 409) return false;
+  const body = error.response as { detail?: { code?: unknown } } | undefined;
+  return body?.detail?.code === WORKSPACE_COPY_PENDING;
+}
+
+export async function resumeCloudSandbox(
+  sandboxId: string,
+  canRetry?: () => boolean,
+): Promise<void> {
   const backend = getActiveCloudBackend();
-  await callCloudProxy<unknown>({
-    backend,
-    method: "POST",
-    path: `/api/v1/sandboxes/${sandboxId}/resume`,
-  });
+  const environment = getActiveBackend();
+  for (let retries = 0; ; retries += 1) {
+    try {
+      await callCloudProxy<unknown>({
+        backend,
+        method: "POST",
+        path: `/api/v1/sandboxes/${sandboxId}/resume`,
+        timeoutSeconds: RESUME_TIMEOUT_SECONDS,
+      });
+      return;
+    } catch (error) {
+      if (retries >= COPY_MAX_RETRIES || !isWorkspaceCopyPending(error)) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, COPY_RETRY_DELAY_MS));
+      if (canRetry && !canRetry()) throw error;
+      assertActiveEnvironment(environment);
+    }
+  }
 }
 
 /**
