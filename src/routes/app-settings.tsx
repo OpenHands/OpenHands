@@ -80,8 +80,7 @@ function AppSettingsForm() {
   const setDesktopNotificationsEnabled = useDesktopNotificationsStore(
     (state) => state.setEnabled,
   );
-  const permissionDenied =
-    typeof Notification !== "undefined" && Notification.permission === "denied";
+  const permissionDenied = globalThis.Notification?.permission === "denied";
   const desktopNotificationsUnavailable =
     permissionDenied && !desktopNotificationsEnabled;
   const handleDesktopNotificationsToggle = (checked: boolean) => {
@@ -89,12 +88,12 @@ function AppSettingsForm() {
       setDesktopNotificationsEnabled(false);
       return;
     }
-    if (typeof Notification === "undefined") return;
-    if (Notification.permission === "granted") {
+    if (!globalThis.Notification) return;
+    if (globalThis.Notification.permission === "granted") {
       setDesktopNotificationsEnabled(true);
       return;
     }
-    void Notification.requestPermission().then((permission) => {
+    void globalThis.Notification.requestPermission().then((permission) => {
       if (permission === "granted") setDesktopNotificationsEnabled(true);
     });
   };

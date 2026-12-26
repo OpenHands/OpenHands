@@ -70,12 +70,11 @@ export function useAgentNotification(
     if (
       isDesktopNotificationsEnabled &&
       typeof window !== "undefined" &&
-      typeof Notification !== "undefined" &&
-      Notification.permission === "granted" &&
+      globalThis.Notification?.permission === "granted" &&
       document.visibilityState === "hidden"
     ) {
       try {
-        const notification = new Notification(t(messageKey), {
+        const notification = new globalThis.Notification(t(messageKey), {
           body: target.title || target.id || document.title,
           tag: target.id ?? undefined,
         });
