@@ -107,19 +107,44 @@ describe("useAgentNotification", () => {
 });
 
 describe("useAgentNotification desktop notifications", () => {
-  const notify = vi.fn();
+  const notifications: FakeNotification[] = [];
+
+  class FakeNotification {
+    static permission: NotificationPermission = "granted";
+
+    static requestPermission = vi.fn();
+
+    onclick: (() => void) | null = null;
+
+    close = vi.fn();
+
+    constructor(
+      public title: string,
+      public options?: NotificationOptions,
+    ) {
+      notifications.push(this);
+    }
+  }
+
+  const renderNotificationHook = () =>
+    renderHook(
+      ({ current }) =>
+        useAgentNotification(current, {
+          id: "conv-1",
+          title: "Fix the parser",
+        }),
+      { initialProps: { current: AgentState.RUNNING } },
+    );
 
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
-    // Same sound stub as the suite above, restored here because the case
-    // after this one calls `vi.unstubAllGlobals`.
+    notifications.length = 0;
+    // Same sound stub as the suite above, restored here because the cases
+    // below call `vi.unstubAllGlobals`.
     vi.stubGlobal("Audio", MockAudio);
-    vi.stubGlobal("Notification", notify as unknown as typeof Notification);
-    Object.assign(globalThis.Notification, {
-      permission: "granted",
-      requestPermission: vi.fn(),
-    });
+    vi.stubGlobal("Notification", FakeNotification);
+    FakeNotification.permission = "granted";
     useDesktopNotificationsStore.getState().setEnabled(true);
     // The notification only fires while the tab is in the background.
     Object.defineProperty(document, "visibilityState", {
@@ -131,36 +156,72 @@ describe("useAgentNotification desktop notifications", () => {
   afterEach(() => {
     vi.useRealTimers();
     useDesktopNotificationsStore.getState().setEnabled(false);
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "visible",
+    });
     vi.unstubAllGlobals();
   });
 
-  it("raises a desktop notification when the agent finishes and the setting is on", () => {
-    // Arrange
-    const { rerender } = renderHook(
-      ({ state }) => useAgentNotification(state),
-      { initialProps: { state: AgentState.RUNNING } },
-    );
+  it.each([
+    [AgentState.FINISHED, "AGENT_STATUS$AGENT_STOPPED"],
+    [AgentState.AWAITING_USER_INPUT, "AGENT_STATUS$WAITING_FOR_TASK"],
+    [
+      AgentState.AWAITING_USER_CONFIRMATION,
+      "AGENT_STATUS$WAITING_FOR_USER_CONFIRMATION",
+    ],
+  ])("raises the distinct notification for %s", (state, title) => {
+    const { rerender } = renderNotificationHook();
 
-    // Act
-    rerender({ state: AgentState.FINISHED });
+    rerender({ current: state });
 
-    // Assert
-    expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0][0]).toBe("AGENT_STATUS$WAITING_FOR_TASK");
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0].title).toBe(title);
+    expect(notifications[0].options).toMatchObject({
+      body: "Fix the parser",
+      tag: "conv-1",
+    });
+  });
+
+  it("focuses the tab and closes the notification when clicked", () => {
+    const focus = vi.spyOn(window, "focus").mockImplementation(() => {});
+    const { rerender } = renderNotificationHook();
+
+    rerender({ current: AgentState.FINISHED });
+    notifications[0].onclick?.();
+
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(notifications[0].close).toHaveBeenCalledTimes(1);
+    focus.mockRestore();
+  });
+
+  it("stays quiet while the tab is visible", () => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "visible",
+    });
+    const { rerender } = renderNotificationHook();
+
+    rerender({ current: AgentState.FINISHED });
+
+    expect(notifications).toHaveLength(0);
+  });
+
+  it("stays quiet when the browser has denied permission", () => {
+    FakeNotification.permission = "denied";
+    const { rerender } = renderNotificationHook();
+
+    rerender({ current: AgentState.FINISHED });
+
+    expect(notifications).toHaveLength(0);
   });
 
   it("stays quiet when the setting is off", () => {
-    // Arrange
     useDesktopNotificationsStore.getState().setEnabled(false);
-    const { rerender } = renderHook(
-      ({ state }) => useAgentNotification(state),
-      { initialProps: { state: AgentState.RUNNING } },
-    );
+    const { rerender } = renderNotificationHook();
 
-    // Act
-    rerender({ state: AgentState.AWAITING_USER_INPUT });
+    rerender({ current: AgentState.AWAITING_USER_INPUT });
 
-    // Assert
-    expect(notify).not.toHaveBeenCalled();
+    expect(notifications).toHaveLength(0);
   });
 });

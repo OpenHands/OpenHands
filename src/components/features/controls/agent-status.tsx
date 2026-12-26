@@ -55,11 +55,14 @@ export function AgentStatus({
   const { setShouldShownAgentLoading } = useConversationStore();
   const { curAgentState, executionStatus } = useAgentState();
 
-  // Trigger browser tab flash and notification sound on state changes
-  useAgentNotification(curAgentState);
   const webSocketStatus = useUnifiedWebSocketStatus();
   const hasConnectedOnce = useHasConnectedOnceWebSocket();
   const { data: conversation } = useActiveConversation();
+  // Trigger browser tab flash and notification sound on state changes.
+  useAgentNotification(curAgentState, {
+    id: conversation?.id ?? (conversationId || undefined),
+    title: conversation?.title,
+  });
   const { taskStatus } = useTaskPolling();
 
   const { subConversationTaskId } = useConversationStore();

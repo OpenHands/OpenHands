@@ -6,19 +6,29 @@ import { I18nKey } from "#/i18n/declaration";
 import { useDesktopNotificationsStore } from "#/stores/desktop-notifications-store";
 import { useTranslation } from "react-i18next";
 
-const NOTIFICATION_STATES: AgentState[] = [
-  AgentState.AWAITING_USER_INPUT,
-  AgentState.FINISHED,
-  AgentState.AWAITING_USER_CONFIRMATION,
-];
+const NOTIFICATION_MESSAGES: Partial<Record<AgentState, I18nKey>> = {
+  [AgentState.AWAITING_USER_INPUT]: I18nKey.AGENT_STATUS$WAITING_FOR_TASK,
+  [AgentState.FINISHED]: I18nKey.AGENT_STATUS$AGENT_STOPPED,
+  [AgentState.AWAITING_USER_CONFIRMATION]:
+    I18nKey.AGENT_STATUS$WAITING_FOR_USER_CONFIRMATION,
+};
 
 /**
- * Hook that plays a notification sound when the agent transitions into a
- * state that requires user attention. The browser tab title itself is
+ * Hook that plays a notification sound and, when enabled, raises a desktop
+ * notification when the agent transitions into a state that requires user
+ * attention. The browser tab title itself is
  * managed by `useAppTitle`, which prefixes the title with an emoji that
  * reflects the current agent state.
  */
-export function useAgentNotification(curAgentState: AgentState) {
+export interface AgentNotificationTarget {
+  id?: string | null;
+  title?: string | null;
+}
+
+export function useAgentNotification(
+  curAgentState: AgentState,
+  target: AgentNotificationTarget = {},
+) {
   const { data: settings } = useSettings();
   const audioRef = useRef<HTMLAudioElement | undefined>(undefined);
   const prevStateRef = useRef<AgentState | undefined>(undefined);
@@ -44,7 +54,8 @@ export function useAgentNotification(curAgentState: AgentState) {
     if (prevStateRef.current === curAgentState) return;
     prevStateRef.current = curAgentState;
 
-    if (!NOTIFICATION_STATES.includes(curAgentState)) return;
+    const messageKey = NOTIFICATION_MESSAGES[curAgentState];
+    if (!messageKey) return;
 
     if (isSoundEnabled && audioRef.current) {
       audioRef.current.currentTime = 0;
@@ -63,7 +74,26 @@ export function useAgentNotification(curAgentState: AgentState) {
       Notification.permission === "granted" &&
       document.visibilityState === "hidden"
     ) {
-      new Notification(t(I18nKey.AGENT_STATUS$WAITING_FOR_TASK));
+      try {
+        const notification = new Notification(t(messageKey), {
+          body: target.title || target.id || document.title,
+          tag: target.id ?? undefined,
+        });
+        notification.onclick = () => {
+          window.focus();
+          notification.close();
+        };
+      } catch {
+        // A platform may reject constructing a notification; the chat and the
+        // sound path must keep working.
+      }
     }
-  }, [curAgentState, isSoundEnabled, isDesktopNotificationsEnabled, t]);
+  }, [
+    curAgentState,
+    isSoundEnabled,
+    isDesktopNotificationsEnabled,
+    t,
+    target.id,
+    target.title,
+  ]);
 }
