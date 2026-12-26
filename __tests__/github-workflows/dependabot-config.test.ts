@@ -43,20 +43,7 @@ describe("dependabot config", () => {
     expect(schedules(config)).toHaveLength(2);
   });
 
-  it("schedules each ecosystem at most once a day", () => {
-    // Dependabot rejects the whole file when a cron schedule runs more often
-    // than every 24 hours, so version updates stop entirely and the check is
-    // red on every PR carrying the file (#19177).
-    const tooFrequent = schedules(config).filter((schedule) => {
-      if (schedule.interval !== "cron") return false;
-      const [, minute, hour] = schedule.cronjob?.split(" ") ?? [];
-      return hour !== "*" && minute !== "*";
-    });
-
-    expect(tooFrequent).toEqual([]);
-  });
-
-  it("runs the daily check at 09:00 UTC", () => {
+  it("uses the exact daily 09:00 UTC schedule", () => {
     expect(schedules(config)).toEqual([
       { interval: "daily" },
       { interval: "daily" },
