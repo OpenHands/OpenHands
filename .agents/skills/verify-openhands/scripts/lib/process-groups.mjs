@@ -113,6 +113,22 @@ export function signalGroup(
       spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], {
         stdio: "ignore",
       }),
+    listDarwinProcesses = () => {
+      const result = spawnSync("ps", ["-axo", "pid=,pgid="], {
+        encoding: "utf8",
+      });
+      if (result.status !== 0) return [];
+      return result.stdout
+        .split("\n")
+        .map((line) => line.trim().split(/\s+/).map(Number))
+        .filter(
+          ([pid, group]) =>
+            Number.isSafeInteger(pid) &&
+            pid > 0 &&
+            Number.isSafeInteger(group) &&
+            group > 0,
+        );
+    },
   } = {},
 ) {
   if (!Number.isSafeInteger(pgid) || pgid <= 0 || signal === 0) return;
@@ -130,7 +146,21 @@ export function signalGroup(
     }
     return;
   }
-  if (platform !== "linux" && platform !== "darwin") return;
+  if (platform === "darwin") {
+    // macOS has no /proc. `ps` is the only way to find the group members whose
+    // own uid keeps `kill(-pgid)` at EPERM.
+    for (const [pid, group] of listDarwinProcesses()) {
+      if (group !== pgid) continue;
+      try {
+        signalProcess(pid, signal);
+      } catch {
+        // Another member's failure (permissions, or it just exited) must not
+        // stop the rest of the group from being signalled.
+      }
+    }
+    return;
+  }
+  if (platform !== "linux") return;
   for (const name of readDirectory("/proc")) {
     if (!/^\d+$/.test(name)) continue;
     let stat;
@@ -147,7 +177,14 @@ export function signalGroup(
         .trim()
         .split(/\s+/)[2],
     );
-    if (processGroup !== pgid) continue;
+    // Never feed 0 (or another malformed value) to kill(2): signal 0 to pid 0
+    // probes the caller's own process group.
+    if (
+      !Number.isSafeInteger(processGroup) ||
+      processGroup <= 0 ||
+      processGroup !== pgid
+    )
+      continue;
     try {
       signalProcess(Number(name), signal);
     } catch {

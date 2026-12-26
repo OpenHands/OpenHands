@@ -1132,7 +1132,7 @@ async function stopLauncher(run) {
     signalGroup(pgid, "SIGTERM");
     for (let i = 0; i < 60 && groupAlive(pgid); i += 1) await delay(500);
     if (groupAlive(pgid)) {
-      process.kill(-pgid, "SIGKILL");
+      signalGroup(pgid, "SIGKILL");
       forced = true;
       await delay(1000);
     }
@@ -1144,7 +1144,7 @@ async function stopLauncher(run) {
     signalGroup(group, "SIGTERM");
     for (let i = 0; i < 20 && groupAlive(group); i += 1) await delay(500);
     if (groupAlive(group)) {
-      process.kill(-group, "SIGKILL");
+      signalGroup(group, "SIGKILL");
       forced = true;
     }
   }

@@ -312,6 +312,49 @@ test("a permission-denied group signal still signals the members it can", () => 
   }
 });
 
+test("a permission-denied group signal on macOS signals ps members individually", () => {
+  const signalled = [];
+  signalGroup(77, "SIGTERM", {
+    platform: "darwin",
+    signalProcess: (target, name) => {
+      if (target < 0) throw Object.assign(new Error(), { code: "EPERM" });
+      signalled.push([target, name]);
+    },
+    listDarwinProcesses: () => [
+      [301, 77],
+      [302, 88],
+    ],
+    readDirectory: () => {
+      throw new Error("macOS has no /proc and must not scan it");
+    },
+  });
+  assert.deepEqual(signalled, [[301, "SIGTERM"]]);
+});
+
+test.each(["truncated", "301 (worker) )"])(
+  "malformed stat %p never authorizes a signal to pid 0",
+  (stat) => {
+    const root = mkdtempSync(join(tmpdir(), "oh-process-signal-"));
+    mkdirSync(join(root, "301"));
+    writeFileSync(join(root, "301", "stat"), stat);
+    const signalled = [];
+    try {
+      signalGroup(77, "SIGTERM", {
+        platform: "linux",
+        readDirectory: () => readdirSync(root),
+        readStat: (path) => readFileSync(path.replace("/proc", root), "utf8"),
+        signalProcess: (target) => {
+          if (target < 0) throw Object.assign(new Error(), { code: "EPERM" });
+          signalled.push(target);
+        },
+      });
+      assert.deepEqual(signalled, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
 test("a group signal on Windows falls back to taskkill", () => {
   const killed = [];
   signalGroup(77, "SIGTERM", {
