@@ -49211,6 +49211,24 @@
     "ca": "{{total}} converses",
     "id": "{{total}} percakapan"
   },
+  "FACTORIES$CONVERSATIONS_ERROR": {
+    "en": "Failed to load conversations.",
+    "zh-CN": "加载对话失败。",
+    "zh-TW": "載入對話失敗。",
+    "de": "Unterhaltungen konnten nicht geladen werden.",
+    "ko-KR": "대화를 불러오지 못했습니다.",
+    "no": "Kunne ikke laste inn samtaler.",
+    "it": "Impossibile caricare le conversazioni.",
+    "pt": "Falha ao carregar conversas.",
+    "es": "Error al cargar las conversaciones.",
+    "ar": "تعذّر تحميل المحادثات.",
+    "fr": "Échec du chargement des conversations.",
+    "tr": "Konuşmalar yüklenemedi.",
+    "ja": "会話の読み込みに失敗しました。",
+    "uk": "Не вдалося завантажити розмови.",
+    "ca": "No s'han pogut carregar les converses.",
+    "id": "Gagal memuat percakapan."
+  },
   "FACTORIES$ALL_CARDS_ADDED": {
     "en": "All of them are on the page.",
     "zh-CN": "全部都已在页面上。",

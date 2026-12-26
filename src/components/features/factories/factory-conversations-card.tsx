@@ -21,7 +21,7 @@ export function FactoryConversationsCard({
 }) {
   const { t, i18n } = useTranslation("openhands");
   const backendScopedPath = useBackendScopedPath();
-  const { conversations, totalCount, isLoading } =
+  const { conversations, totalCount, isLoading, isError } =
     useFactoryConversations(automationIds);
 
   const { boxRef, fit } = useRowsThatFit(conversations.length, {
@@ -36,6 +36,37 @@ export function FactoryConversationsCard({
       >
         …
       </p>
+    );
+  }
+
+  if (isError && conversations.length === 0) {
+    if (size === "small") {
+      return (
+        <div className="mt-auto flex flex-col gap-1">
+          <p
+            data-testid={testId}
+            className="text-3xl font-semibold text-text-dim"
+          >
+            {"\u2014"}
+          </p>
+          <p
+            data-testid="factory-conversations-error"
+            className="truncate text-xs text-muted"
+          >
+            {t(I18nKey.FACTORIES$CONVERSATIONS_ERROR)}
+          </p>
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <p
+          data-testid="factory-conversations-error"
+          className="text-center text-xs text-muted"
+        >
+          {t(I18nKey.FACTORIES$CONVERSATIONS_ERROR)}
+        </p>
+      </div>
     );
   }
 
@@ -82,16 +113,17 @@ export function FactoryConversationsCard({
 
   return (
     <div ref={boxRef} className="mt-2 min-h-0 flex-1 overflow-hidden">
-      <ul
-        data-testid="factory-conversations-list"
-        className="flex flex-col gap-0.5"
-      >
+      <ul data-testid="factory-conversations-list" className="flex flex-col">
         {visibleConversations.map((conversation) => {
           const isArchived = isMissingSandboxStatus(
             conversation.sandbox_status,
           );
           return (
-            <li key={conversation.id} data-testid="factory-conversation-row">
+            <li
+              key={conversation.id}
+              data-testid="factory-conversation-row"
+              className="pb-0.5"
+            >
               <Link
                 to={backendScopedPath(`/conversations/${conversation.id}`)}
                 data-testid={`factory-conversation-link-${conversation.id}`}

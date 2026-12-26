@@ -17,14 +17,13 @@ export function useRowsThatFit(
     rowSelector: "tbody tr",
   },
 ) {
-  const boxRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
   // Kept across renders: when no row fits there is no row left to measure.
   const rowHeightRef = useRef(0);
   const [fit, setFit] = useState<number | null>(null);
   const { headerSelector, rowSelector } = options;
 
   useLayoutEffect(() => {
-    const box = boxRef.current;
     if (!box || typeof ResizeObserver === "undefined") return undefined;
     const measure = () => {
       const head = headerSelector
@@ -50,7 +49,7 @@ export function useRowsThatFit(
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [rowCount, headerSelector, rowSelector]);
+  }, [box, rowCount, headerSelector, rowSelector]);
 
-  return { boxRef, fit };
+  return { boxRef: setBox, fit };
 }

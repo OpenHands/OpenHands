@@ -12,6 +12,7 @@ import {
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
+import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type {
   AppConversation,
   AppConversationPage,
@@ -119,6 +120,9 @@ describe("FactoryConversationsCard", () => {
 
   afterEach(() => {
     __resetActiveStoreForTests();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
 
@@ -235,5 +239,166 @@ describe("FactoryConversationsCard", () => {
 
     expect(await screen.findByText("Retitled run")).toBeInTheDocument();
     expect(screen.queryByText("Initial title")).not.toBeInTheDocument();
+  });
+
+  it("deduplicates overlapping pages and excludes explicitly archived runs while keeping missing-sandbox runs", () => {
+    const active = makeConversation({
+      id: "conv-dup",
+      title: "Duplicated active run",
+      updated_at: "2026-12-23T11:00:00Z",
+    });
+    const missingSandbox = makeConversation({
+      id: "conv-missing",
+      title: "Finished enterprise run",
+      sandbox_status: "MISSING",
+      updated_at: "2026-12-23T10:00:00Z",
+    });
+    const explicitlyArchived = makeConversation({
+      id: "conv-archived",
+      title: "Archived by user",
+      tags: { automationid: "auto-1", archived: "true" },
+      updated_at: "2026-12-23T12:00:00Z",
+    });
+
+    const { client } = createQueryClient([
+      { items: [active, explicitlyArchived], next_page_id: "p2" },
+      { items: [active, missingSandbox], next_page_id: null },
+    ]);
+    renderCard(client, { size: "tall" });
+
+    const rows = within(
+      screen.getByTestId("factory-conversations-list"),
+    ).getAllByTestId("factory-conversation-row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Duplicated active run");
+    expect(rows[1]).toHaveTextContent("Finished enterprise run");
+    expect(screen.queryByText("Archived by user")).not.toBeInTheDocument();
+  });
+
+  it("shows an error state instead of 0 or empty copy when loading conversations fails", async () => {
+    vi.spyOn(
+      AgentServerConversationService,
+      "searchConversations",
+    ).mockRejectedValue(new Error("500 Internal Server Error"));
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { unmount } = renderCard(client, { size: "small" });
+
+    expect(
+      await screen.findByTestId("factory-conversations-error"),
+    ).toHaveTextContent(I18nKey.FACTORIES$CONVERSATIONS_ERROR);
+    expect(
+      screen.getByTestId("factory-card-value-conversations"),
+    ).toHaveTextContent("\u2014");
+
+    unmount();
+
+    const clientTall = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    renderCard(clientTall, { size: "tall" });
+
+    expect(
+      await screen.findByTestId("factory-conversations-error"),
+    ).toHaveTextContent(I18nKey.FACTORIES$CONVERSATIONS_ERROR);
+    expect(
+      screen.queryByTestId("factory-conversations-empty"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("remeasures fitting rows when resized from small to tall", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(50);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+      height: 24,
+    } as DOMRect);
+
+    const { client } = createQueryClient([
+      {
+        items: [
+          makeConversation({ id: "c1", title: "Run 1" }),
+          makeConversation({ id: "c2", title: "Run 2" }),
+          makeConversation({ id: "c3", title: "Run 3" }),
+        ],
+        next_page_id: null,
+      },
+    ]);
+
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ActiveBackendProvider>
+            <FactoryConversationsCard
+              automationIds={["auto-1"]}
+              size="small"
+              testId="factory-card-value-conversations"
+            />
+          </ActiveBackendProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      screen.queryByTestId("factory-conversations-list"),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ActiveBackendProvider>
+            <FactoryConversationsCard
+              automationIds={["auto-1"]}
+              size="tall"
+              testId="factory-card-value-conversations"
+            />
+          </ActiveBackendProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const rows = within(
+      screen.getByTestId("factory-conversations-list"),
+    ).getAllByTestId("factory-conversation-row");
+    expect(rows).toHaveLength(2);
+  });
+
+  it("updates relative timestamps when a poll returns unchanged data", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const baseTime = new Date("2026-12-23T10:05:29Z");
+    vi.setSystemTime(baseTime);
+
+    const conv = makeConversation({
+      id: "conv-time",
+      title: "Timed run",
+      updated_at: "2026-12-23T10:05:00Z",
+    });
+    vi.spyOn(
+      AgentServerConversationService,
+      "searchConversations",
+    ).mockResolvedValue({
+      items: [conv],
+      next_page_id: null,
+    });
+
+    const { client, key } = createQueryClient([
+      { items: [conv], next_page_id: null },
+    ]);
+    renderCard(client, { size: "tall" });
+    expect(screen.getByText("29s")).toBeInTheDocument();
+
+    vi.setSystemTime(new Date(baseTime.getTime() + 60_000));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: key });
+    });
+
+    expect(await screen.findByText("1m")).toBeInTheDocument();
   });
 });
