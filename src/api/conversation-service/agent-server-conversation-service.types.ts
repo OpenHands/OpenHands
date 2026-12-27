@@ -128,6 +128,8 @@ export interface AppConversationStartRequest {
   agent_launch_additions?: {
     system_message_suffix_append?: string | null;
     selected_reasoning_effort?: LlmReasoningEffort | null;
+    acp_model?: string | null;
+    acp_effort?: string | null;
   } | null;
   // Opt-in Enterprise GitLab relay (broker) launch mode. Only sent when the
   // user explicitly opted in from the home launcher; omitted otherwise so

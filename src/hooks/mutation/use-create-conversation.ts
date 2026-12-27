@@ -61,6 +61,8 @@ export interface CreateConversationVariables {
   // active AgentProfile (if any) is used so home-composed conversations
   // launch from the user's selected profile (#3727).
   agentProfileId?: string;
+  acpModel?: string | null;
+  acpEffort?: string | null;
   // Cloud: run on this LLM profile (a held home pick) without activating it.
   llmProfile?: string;
   // Home launcher only: launch-only reasoning effort override for OpenHands profiles.
@@ -134,6 +136,8 @@ export const useCreateConversation = ({
         parentConversationId,
         agentType,
         agentProfileId,
+        acpModel,
+        acpEffort,
         gitlabBroker,
         llmProfile,
         selectedReasoningEffort,
@@ -179,6 +183,8 @@ export const useCreateConversation = ({
           workspaceMode,
           parentConversationId,
           agentType,
+          ...(acpModel !== undefined ? { acpModel } : {}),
+          ...(acpEffort !== undefined ? { acpEffort } : {}),
           ...(llmProfile ? { llmProfile } : {}),
           ...(selectedReasoningEffort ? { selectedReasoningEffort } : {}),
           ...(sandboxId ? { sandboxId } : {}),

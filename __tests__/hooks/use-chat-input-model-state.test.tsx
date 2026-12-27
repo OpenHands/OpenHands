@@ -78,6 +78,7 @@ const CLAUDE_MODELS = [
 ];
 
 import { useChatInputModelState } from "#/hooks/use-chat-input-model-state";
+import { useModelStore } from "#/stores/model-store";
 
 // `useAcpModelContext` derives these booleans; here we drive them directly so
 // each branch of `useChatInputModelState` is documented in isolation.
@@ -115,6 +116,7 @@ describe("useChatInputModelState", () => {
     useAcpSessionModelsMock.mockImplementation(
       (conversation) => conversation?.acp_available_models ?? [],
     );
+    useModelStore.getState().clearHomeLaunchSelections();
   });
 
   it("active ACP: lists the models the conversation's session reported", () => {
@@ -604,5 +606,58 @@ describe("useChatInputModelState", () => {
     expect(result.current.showAcpPicker).toBe(true);
     expect(result.current.displayModel).toBe("Stub Pro");
     expect(result.current.agentDefaultLabel).toBeTruthy();
+  });
+
+  it("home ACP: a held pick overrides the profile's stored model and effort", () => {
+    useActiveAcpProfileDetailMock.mockReturnValue({
+      agent_kind: "acp",
+      acp_server: "claude-code",
+      acp_model: "sonnet",
+      acp_effort: "low",
+      secret_refs: null,
+    });
+    useAcpModelContextMock.mockReturnValue(
+      acpContext({ isHomeAcp: true, isAcpContext: true }),
+    );
+    useAcpModelDiscoveryMock.mockReturnValue({
+      models: CLAUDE_MODELS,
+      defaultModelId: "default",
+      effortsFor: () => [
+        { value: "low", label: "Low" },
+        { value: "high", label: "High" },
+      ],
+    });
+    useModelStore.getState().setHomeAcpModel("sonnet");
+    useModelStore.getState().setHomeAcpEffort("high");
+
+    const { result } = renderHook(() => useChatInputModelState());
+
+    expect(result.current.selectedModelId).toBe("sonnet");
+    expect(result.current.selectedEffort).toBe("high");
+  });
+
+  it("home ACP: explicit null held picks mark the agent default", () => {
+    useActiveAcpProfileDetailMock.mockReturnValue({
+      agent_kind: "acp",
+      acp_server: "claude-code",
+      acp_model: "sonnet",
+      acp_effort: "high",
+      secret_refs: null,
+    });
+    useAcpModelContextMock.mockReturnValue(
+      acpContext({ isHomeAcp: true, isAcpContext: true }),
+    );
+    useAcpModelDiscoveryMock.mockReturnValue({
+      models: CLAUDE_MODELS,
+      defaultModelId: "default",
+      effortsFor: () => [{ value: "high", label: "High" }],
+    });
+    useModelStore.getState().setHomeAcpModel(null);
+    useModelStore.getState().setHomeAcpEffort(null);
+
+    const { result } = renderHook(() => useChatInputModelState());
+
+    expect(result.current.selectedModelId).toBeNull();
+    expect(result.current.selectedEffort).toBeNull();
   });
 });

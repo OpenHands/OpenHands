@@ -1195,6 +1195,9 @@ type ProfileStartConversationPayload = StartConversationPayloadBase & {
     selected_llm_profile_ref?: string;
     // Applied to the resolved LLM for this launch only (OpenHands profiles only).
     selected_reasoning_effort?: LlmReasoningEffort;
+    // Applied to the resolved ACP agent for this launch only (ACP profiles only).
+    acp_model?: string | null;
+    acp_effort?: string | null;
     // Merged into the profile-resolved agent's skills by name.
     skills?: BundledSkill[];
   };
@@ -1242,6 +1245,10 @@ export interface StartConversationOptions {
   llmProfileOverride?: string;
   /** Launch-only reasoning effort override for OpenHands agent profiles. */
   selectedReasoningEffort?: LlmReasoningEffort;
+  /** Launch-only ACP model override for ACP agent profiles. */
+  acpModel?: string | null;
+  /** Launch-only ACP effort override for ACP agent profiles. */
+  acpEffort?: string | null;
   /** The profile carries a Model Router, so router-at-start can apply. */
   profileHasRouter?: boolean;
   /**
@@ -1331,6 +1338,12 @@ export function buildStartConversationRequest(
       : {}),
     ...(options.selectedReasoningEffort && options.agentProfileKind !== "acp"
       ? { selected_reasoning_effort: options.selectedReasoningEffort }
+      : {}),
+    ...(options.agentProfileKind === "acp" && options.acpModel !== undefined
+      ? { acp_model: options.acpModel }
+      : {}),
+    ...(options.agentProfileKind === "acp" && options.acpEffort !== undefined
+      ? { acp_effort: options.acpEffort }
       : {}),
     ...(launchSkills.length > 0 ? { skills: launchSkills } : {}),
   };
@@ -1795,6 +1808,8 @@ export async function buildStartConversationRequestWithEncryptedSettings(options
   agentProfileKind?: AgentKind;
   llmProfileOverride?: string;
   selectedReasoningEffort?: LlmReasoningEffort;
+  acpModel?: string | null;
+  acpEffort?: string | null;
   profileHasRouter?: boolean;
   suppressRouterAtStart?: boolean;
   acpServer?: string;

@@ -16,13 +16,17 @@ import {
   ACTIVATE_AGENT_PROFILE_MUTATION_KEY,
 } from "#/hooks/mutation/use-activate-agent-profile";
 import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useModelStore } from "#/stores/model-store";
 
 export interface ChatInputProfileState {
   profiles: AgentProfileSummary[];
   currentProfileId: string | null;
   currentProfileName: string | null;
+  defaultProfileId: string | null;
   isInConversation: boolean;
+  isHome: boolean;
+  isLocal: boolean;
   isLoading: boolean;
   isSwitching: boolean;
   isAvailable: boolean;
@@ -31,11 +35,14 @@ export interface ChatInputProfileState {
 
 export function useChatInputProfileState(): ChatInputProfileState {
   const { conversationId, navigate } = useNavigation();
+  const { backend } = useActiveBackend();
+  const isLocal = backend.kind === "local";
   const isAvailable = useAgentProfileAvailability();
   const { data: conversation, isLoading: isLoadingConversation } =
     useActiveConversation();
   const { data: agentProfiles, isLoading: isLoadingProfiles } =
     useAgentProfiles({ enabled: isAvailable });
+  const homeAgentProfileId = useModelStore((s) => s.homeAgentProfileId);
   const createConversation = useCreateConversation();
   const activateProfile = useActivateAgentProfile();
   const activatingProfiles = useIsMutating({
@@ -56,11 +63,19 @@ export function useChatInputProfileState(): ChatInputProfileState {
     (profile) => !isProjectAgentProfile(profile),
   );
   const isInConversation = Boolean(conversationId);
+  const defaultProfileId = agentProfiles?.active_agent_profile_id ?? null;
+  const heldHomeProfileId =
+    !isInConversation &&
+    isLocal &&
+    homeAgentProfileId &&
+    profiles.some((profile) => profile.id === homeAgentProfileId)
+      ? homeAgentProfileId
+      : null;
   const currentProfileId = isInConversation
     ? (conversation?.launched_agent_profile?.agent_profile_id ??
       agentProfiles?.active_agent_profile_id ??
       null)
-    : (agentProfiles?.active_agent_profile_id ?? null);
+    : (heldHomeProfileId ?? agentProfiles?.active_agent_profile_id ?? null);
   const currentProfileName =
     allProfiles.find((p) => p.id != null && p.id === currentProfileId)?.name ??
     null;
@@ -70,6 +85,15 @@ export function useChatInputProfileState(): ChatInputProfileState {
       if (isTaskRoute || !profile.id || profile.id === currentProfileId) return;
       if (!isInConversation) {
         useModelStore.getState().setHomeReasoningSelection(null);
+        if (isLocal) {
+          useModelStore.getState().clearHomeAcpSelection();
+          useModelStore
+            .getState()
+            .setHomeAgentProfileId(
+              profile.id === defaultProfileId ? null : profile.id,
+            );
+          return;
+        }
         activateProfile.mutate(profile.id);
         return;
       }
@@ -115,7 +139,9 @@ export function useChatInputProfileState(): ChatInputProfileState {
       conversationId,
       createConversation,
       currentProfileId,
+      defaultProfileId,
       isInConversation,
+      isLocal,
       isTaskRoute,
       navigate,
     ],
@@ -125,7 +151,10 @@ export function useChatInputProfileState(): ChatInputProfileState {
     profiles,
     currentProfileId,
     currentProfileName,
+    defaultProfileId,
     isInConversation,
+    isHome: !isInConversation,
+    isLocal,
     isLoading:
       (isAvailable && isLoadingProfiles) ||
       isTaskRoute ||

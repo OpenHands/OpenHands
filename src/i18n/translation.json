@@ -2051,6 +2051,24 @@
     "ca": "Gestiona els perfils d'agent",
     "id": "Kelola profil agen"
   },
+  "CHAT$FOR_THIS_CHAT_ONLY": {
+    "en": "For this chat only",
+    "ja": "このチャットのみ",
+    "zh-CN": "仅用于此对话",
+    "zh-TW": "僅用於此對話",
+    "ko-KR": "이 대화에만 적용",
+    "no": "Bare for denne samtalen",
+    "it": "Solo per questa chat",
+    "pt": "Só para este chat",
+    "es": "Solo para este chat",
+    "ar": "لهذه المحادثة فقط",
+    "fr": "Pour cette conversation uniquement",
+    "tr": "Yalnızca bu sohbet için",
+    "de": "Nur für diesen Chat",
+    "uk": "Лише для цього чату",
+    "ca": "Només per a aquesta conversa",
+    "id": "Hanya untuk obrolan ini"
+  },
   "CHAT$START_NEW_WITH_PROFILE_HINT": {
     "en": "Selecting starts a new conversation",
     "ja": "選択すると新しい会話が始まります",

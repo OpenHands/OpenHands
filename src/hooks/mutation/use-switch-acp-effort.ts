@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useModelStore } from "#/stores/model-store";
 import {
   persistHomeAcpSelection,
   refreshAfterAcpSelection,
@@ -29,11 +30,18 @@ export const useSwitchAcpEffort = () => {
         }
         return;
       }
+      if (backend.kind === "local") {
+        useModelStore.getState().setHomeAcpEffort(effort);
+        return;
+      }
       await persistHomeAcpSelection(queryClient, backend.id, orgId, {
         acp_effort: effort,
       });
     },
-    onSuccess: (_data, { conversationId }) =>
-      refreshAfterAcpSelection(queryClient, conversationId),
+    onSuccess: (_data, { conversationId }) => {
+      if (conversationId || backend.kind !== "local") {
+        refreshAfterAcpSelection(queryClient, conversationId);
+      }
+    },
   });
 };

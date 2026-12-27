@@ -6,10 +6,19 @@ import AgentServerConversationService from "#/api/conversation-service/agent-ser
 import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import { SETTINGS_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { useModelStore } from "#/stores/model-store";
 import {
   clearPendingHomeModelPick,
   hasPendingHomeModelPick,
 } from "#/hooks/use-chat-input-llm-profile-state";
+
+const useActiveBackendMock = vi.fn();
+
+vi.mock("#/contexts/active-backend-context", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#/contexts/active-backend-context")>();
+  return { ...actual, useActiveBackend: () => useActiveBackendMock() };
+});
 
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",
@@ -54,6 +63,11 @@ const renderSwitchHook = () => {
 describe("useSwitchAcpModel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useActiveBackendMock.mockReturnValue({
+      backend: { id: "local-1", kind: "local" },
+      orgId: null,
+    });
+    useModelStore.getState().clearHomeLaunchSelections();
     clearPendingHomeModelPick("local", null);
   });
 
@@ -77,10 +91,8 @@ describe("useSwitchAcpModel", () => {
       "conv-1",
       "claude-sonnet-4-6",
     );
-    // Does NOT write to settings on the per-conversation path.
     expect(SettingsService.saveSettings).not.toHaveBeenCalled();
     expect(SettingsService.invalidateCache).not.toHaveBeenCalled();
-    // Refreshes the conversation caches so the model chip updates.
     expect(invalidateQueriesSpy).toHaveBeenCalledWith({
       queryKey: ["user", "conversation", "conv-1"],
     });
@@ -89,17 +101,7 @@ describe("useSwitchAcpModel", () => {
     });
   });
 
-  it("persists the model as the agent-settings default on the home page when no ACP profile is active", async () => {
-    // Legacy/no-ACP-profile fallback: an active OpenHands profile means the
-    // ACP-profile persist path doesn't apply, so the write goes to settings.
-    vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
-      profiles: [
-        { id: "id-default", name: "default", agent_kind: "openhands" },
-      ],
-      active_agent_profile_id: "id-default",
-    } as never);
-    vi.mocked(SettingsService.saveSettings).mockResolvedValue(true);
-
+  it("holds a home-page model pick for the next launch on a local backend", async () => {
     const { result, invalidateQueriesSpy } = renderSwitchHook();
 
     result.current.mutate({ conversationId: null, model: "gemini-2.5-pro" });
@@ -108,26 +110,36 @@ describe("useSwitchAcpModel", () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
-    // The home-page default is written via a scalar acp_model diff (deep-merged
-    // into agent_settings so the provider + command are preserved).
-    expect(SettingsService.saveSettings).toHaveBeenCalledWith({
-      agent_settings_diff: { acp_model: "gemini-2.5-pro" },
+    expect(useModelStore.getState().homeAcpSelection).toEqual({
+      model: "gemini-2.5-pro",
     });
     expect(AgentProfilesService.saveProfile).not.toHaveBeenCalled();
+    expect(SettingsService.saveSettings).not.toHaveBeenCalled();
     expect(
       AgentServerConversationService.switchAcpModel,
     ).not.toHaveBeenCalled();
-    // Clears the stale settings cache + refetches so the next conversation and
-    // the home chip read the new default.
-    expect(SettingsService.invalidateCache).toHaveBeenCalled();
-    expect(invalidateQueriesSpy).toHaveBeenCalledWith({
-      queryKey: SETTINGS_QUERY_KEYS.personal(),
+    expect(invalidateQueriesSpy).not.toHaveBeenCalled();
+  });
+
+  it("holds an explicit Agent default pick as a clear override", async () => {
+    const { result } = renderSwitchHook();
+
+    result.current.mutate({ conversationId: null, model: null });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(useModelStore.getState().homeAcpSelection).toEqual({
+      model: null,
     });
   });
 
-  it("persists the model into the active ACP profile on the home page", async () => {
-    // The profile is the launch source (agent_profile_id and agent_settings
-    // are mutually exclusive), so the pick must land on the profile itself.
+  it("persists the model into the active ACP profile on a cloud home page", async () => {
+    useActiveBackendMock.mockReturnValue({
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: "org-1",
+    });
     vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
       profiles: [{ id: "id-claude", name: "claude", agent_kind: "acp" }],
       active_agent_profile_id: "id-claude",
@@ -156,8 +168,6 @@ describe("useSwitchAcpModel", () => {
       expect(result.current.isSuccess).toBe(true);
     });
 
-    // Model-only merge over the stored profile: unmodeled fields survive,
-    // identity (id/revision) is stripped by mergeAgentProfileSaveInput.
     expect(AgentProfilesService.saveProfile).toHaveBeenCalledWith("claude", {
       agent_kind: "acp",
       acp_server: "claude-code",
@@ -165,52 +175,47 @@ describe("useSwitchAcpModel", () => {
       acp_session_mode: "default",
     });
     expect(SettingsService.saveSettings).not.toHaveBeenCalled();
-    // The agent-profiles prefix covers the list + detail entries just
-    // rewritten, so the home picker re-derives from the new model.
     expect(invalidateQueriesSpy).toHaveBeenCalledWith({
       queryKey: ["agent-profiles"],
     });
   });
 
-  it("saves no model into the active ACP profile when Agent default is picked", async () => {
+  it("persists the model as the agent-settings default on a cloud home page when no ACP profile is active", async () => {
+    useActiveBackendMock.mockReturnValue({
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: null,
+    });
     vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
-      profiles: [{ id: "id-codex", name: "codex", agent_kind: "acp" }],
-      active_agent_profile_id: "id-codex",
+      profiles: [
+        { id: "id-default", name: "default", agent_kind: "openhands" },
+      ],
+      active_agent_profile_id: "id-default",
     } as never);
-    vi.mocked(AgentProfilesService.getProfile).mockResolvedValue({
-      profile: {
-        id: "id-codex",
-        name: "codex",
-        revision: 2,
-        agent_kind: "acp",
-        acp_server: "codex",
-        acp_model: "gpt-5.6-terra",
-      },
-    } as never);
-    vi.mocked(AgentProfilesService.saveProfile).mockResolvedValue({
-      name: "codex",
-      message: "saved",
-    } as never);
+    vi.mocked(SettingsService.saveSettings).mockResolvedValue(true);
 
-    const { result } = renderSwitchHook();
+    const { result, invalidateQueriesSpy } = renderSwitchHook();
 
-    result.current.mutate({ conversationId: null, model: null });
+    result.current.mutate({ conversationId: null, model: "gemini-2.5-pro" });
 
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true);
     });
 
-    expect(AgentProfilesService.saveProfile).toHaveBeenCalledWith("codex", {
-      agent_kind: "acp",
-      acp_server: "codex",
-      acp_model: null,
+    expect(SettingsService.saveSettings).toHaveBeenCalledWith({
+      agent_settings_diff: { acp_model: "gemini-2.5-pro" },
+    });
+    expect(AgentProfilesService.saveProfile).not.toHaveBeenCalled();
+    expect(SettingsService.invalidateCache).toHaveBeenCalled();
+    expect(invalidateQueriesSpy).toHaveBeenCalledWith({
+      queryKey: SETTINGS_QUERY_KEYS.personal(),
     });
   });
 
-  it("does not persist to agent_settings when the profiles fetch fails", async () => {
-    // Discovery failure propagates instead of downgrading (#16523): an
-    // active-profile launch ignores agent_settings, so persisting the pick
-    // there would silently drop it.
+  it("does not persist to agent_settings on cloud when the profiles fetch fails", async () => {
+    useActiveBackendMock.mockReturnValue({
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: null,
+    });
     vi.mocked(AgentProfilesService.listProfiles).mockRejectedValue(
       new Error("profile endpoint unavailable"),
     );
@@ -245,15 +250,7 @@ describe("useSwitchAcpModel", () => {
     });
   });
 
-  it("does not set the home-pick flag (ACP picks never suppress route-at-start)", async () => {
-    vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
-      profiles: [
-        { id: "id-default", name: "default", agent_kind: "openhands" },
-      ],
-      active_agent_profile_id: "id-default",
-    } as never);
-    vi.mocked(SettingsService.saveSettings).mockResolvedValue(true);
-
+  it("does not set the home-pick flag for an ACP model pick", async () => {
     const { result } = renderSwitchHook();
     result.current.mutate({ conversationId: null, model: "claude-sonnet" });
 
