@@ -71,55 +71,67 @@ describe("conversation store", () => {
   });
 
   describe("imagesMarkedUploadAsFile", () => {
-    it("toggles per-image upload-as-file marks by file name", () => {
-      expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual(
-        [],
-      );
-
-      useConversationStore.getState().toggleImageUploadAsFile("paste.png");
-      expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual([
-        "paste.png",
-      ]);
-
-      useConversationStore.getState().toggleImageUploadAsFile("paste.png");
-      expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual(
-        [],
-      );
-    });
-
-    it("clears marks when an image is removed", () => {
+    it("toggles the same image on and off", () => {
       const image = new File(["x"], "paste.png", { type: "image/png" });
-      useConversationStore.getState().addImages([image]);
-      useConversationStore.getState().toggleImageUploadAsFile("paste.png");
-      useConversationStore.getState().removeImage(0);
+      const store = useConversationStore.getState();
+      store.addImages([image]);
 
+      store.toggleImageUploadAsFile(image);
+      expect(
+        useConversationStore.getState().imagesMarkedUploadAsFile,
+      ).toContain(image);
+
+      store.toggleImageUploadAsFile(image);
       expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual(
         [],
       );
     });
 
-    it("is reset by clearAllFiles", () => {
-      useConversationStore.getState().toggleImageUploadAsFile("paste.png");
-      useConversationStore.getState().clearAllFiles();
-      expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual(
-        [],
-      );
+    it("keeps a selection made during loading only for a successful read", () => {
+      const ready = new File(["a"], "image.png");
+      const failed = new File(["b"], "image.png");
+      const store = useConversationStore.getState();
+      store.addImageLoading(ready);
+      store.addImageLoading(failed);
+      store.toggleImageUploadAsFile(ready);
+      store.toggleImageUploadAsFile(failed);
+
+      store.addImages([ready]);
+      store.removeImageLoading(ready);
+      expect(useConversationStore.getState().loadingImages).toContain(failed);
+      store.removeImageLoading(failed);
+
+      const { imagesMarkedUploadAsFile } = useConversationStore.getState();
+      expect(imagesMarkedUploadAsFile).toHaveLength(1);
+      expect(imagesMarkedUploadAsFile[0]).toBe(ready);
     });
   });
 
   describe("pastedImageNames", () => {
-    it("tracks attached image names for the upload-as-file control", () => {
+    it("tracks attached image names", () => {
       useConversationStore.getState().markImagesAsPasted(["shot.png"]);
       expect(useConversationStore.getState().pastedImageNames).toEqual([
         "shot.png",
       ]);
     });
 
-    it("clears pasted names when the image is removed", () => {
-      const image = new File(["x"], "shot.png", { type: "image/png" });
-      useConversationStore.getState().addImages([image]);
-      useConversationStore.getState().markImagesAsPasted(["shot.png"]);
-      useConversationStore.getState().removeImage(0);
+    it("clears a pasted name only when its last image is removed", () => {
+      const first = new File(["x"], "shot.png", { type: "image/png" });
+      const second = new File(["y"], "shot.png", { type: "image/png" });
+      const store = useConversationStore.getState();
+      store.addImages([first, second]);
+      store.markImagesAsPasted([first.name, second.name]);
+      store.toggleImageUploadAsFile(first);
+
+      store.removeImage(0);
+      expect(useConversationStore.getState().pastedImageNames).toEqual([
+        "shot.png",
+      ]);
+      expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual(
+        [],
+      );
+
+      store.removeImage(0);
       expect(useConversationStore.getState().pastedImageNames).toEqual([]);
     });
   });
@@ -169,12 +181,12 @@ describe("conversation store", () => {
     store.addFiles([firstFile]);
     store.addFiles([secondFile]);
     store.markImagesAsPasted(["first.png", "first.png", "second.png"]);
-    store.toggleImageUploadAsFile("first.png");
-    store.toggleImageUploadAsFile("second.png");
+    store.toggleImageUploadAsFile(firstImage);
+    store.toggleImageUploadAsFile(secondImage);
     store.removeImage(99);
     expect(useConversationStore.getState()).toMatchObject({
       images: [firstImage, secondImage],
-      imagesMarkedUploadAsFile: ["first.png", "second.png"],
+      imagesMarkedUploadAsFile: [firstImage, secondImage],
       pastedImageNames: ["first.png", "second.png"],
     });
 
@@ -183,7 +195,7 @@ describe("conversation store", () => {
     expect(useConversationStore.getState()).toMatchObject({
       images: [secondImage],
       files: [secondFile],
-      imagesMarkedUploadAsFile: ["second.png"],
+      imagesMarkedUploadAsFile: [secondImage],
       pastedImageNames: ["second.png"],
     });
 
@@ -194,6 +206,7 @@ describe("conversation store", () => {
     expect(useConversationStore.getState()).toMatchObject({
       images: [],
       files: [],
+      imagesMarkedUploadAsFile: [],
     });
   });
 
@@ -202,24 +215,28 @@ describe("conversation store", () => {
     store.addFileLoading("one.txt");
     store.addFileLoading("one.txt");
     store.addFileLoading("two.txt");
-    store.addImageLoading("one.png");
-    store.addImageLoading("one.png");
-    store.addImageLoading("two.png");
+    const first = new File([], "one.png");
+    const second = new File([], "two.png");
+    store.addImageLoading(first);
+    store.addImageLoading(first);
+    store.addImageLoading(second);
+    store.toggleImageUploadAsFile(second);
 
     expect(useConversationStore.getState()).toMatchObject({
       loadingFiles: ["one.txt", "two.txt"],
-      loadingImages: ["one.png", "two.png"],
+      loadingImages: [first, second],
     });
 
     store.removeFileLoading("one.txt");
-    store.removeImageLoading("one.png");
+    store.removeImageLoading(first);
     expect(useConversationStore.getState()).toMatchObject({
       loadingFiles: ["two.txt"],
-      loadingImages: ["two.png"],
+      loadingImages: [second],
     });
 
     store.clearAllLoading();
     expect(useConversationStore.getState()).toMatchObject({
+      imagesMarkedUploadAsFile: [],
       loadingFiles: [],
       loadingImages: [],
     });
@@ -231,10 +248,10 @@ describe("conversation store", () => {
     const store = useConversationStore.getState();
     store.addImages([image]);
     store.addFiles([file]);
-    store.toggleImageUploadAsFile("one.png");
+    store.toggleImageUploadAsFile(image);
     store.markImagesAsPasted(["one.png"]);
     store.addFileLoading("one.txt");
-    store.addImageLoading("one.png");
+    store.addImageLoading(image);
 
     store.clearAllFiles();
 

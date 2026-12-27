@@ -34,14 +34,14 @@ export function normalizePastedFile(file: File): File {
 
 export function partitionImagesForUpload(
   images: File[],
-  markedUploadAsFileNames: readonly string[],
+  markedUploadAsFile: readonly File[],
 ): { imagesToEmbed: File[]; imagesAsFiles: File[] } {
-  const marked = new Set(markedUploadAsFileNames);
+  const marked = new Set(markedUploadAsFile);
   const imagesToEmbed: File[] = [];
   const imagesAsFiles: File[] = [];
 
   for (const image of images) {
-    if (marked.has(image.name)) {
+    if (marked.has(image)) {
       imagesAsFiles.push(image);
     } else {
       imagesToEmbed.push(image);

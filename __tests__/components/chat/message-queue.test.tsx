@@ -382,7 +382,7 @@ describe("<QueuedMessages />", () => {
       const image = new File(["fixture"], "draft.png", { type: "image/png" });
       const files = kind === "file" ? [file] : [];
       const images = kind === "image" ? [image] : [];
-      const loadingImages = kind === "upload" ? ["pending.png"] : [];
+      const loadingImages = kind === "upload" ? [image] : [];
       useConversationStore.setState({ files, images, loadingImages });
       const { composer } = renderQueue();
       const text = kind === "text" ? "independent draft" : "";

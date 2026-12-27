@@ -3,17 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendMessageWithAttachments } from "#/utils/send-message-with-attachments";
 
 const mocks = vi.hoisted(() => ({
-  partition: vi.fn(),
   validate: vi.fn(),
   convert: vi.fn(),
   resolveRuntime: vi.fn(),
   upload: vi.fn(),
   sendMessage: vi.fn(),
   toast: vi.fn(),
-}));
-
-vi.mock("#/components/features/chat/utils/chat-input.utils", () => ({
-  partitionImagesForUpload: mocks.partition,
 }));
 
 vi.mock("#/utils/file-validation", () => ({
@@ -41,7 +36,7 @@ vi.mock("#/utils/custom-toast-handlers", () => ({
 }));
 
 const translate = vi.fn((key: string) => `translated:${key}`);
-const image = new File(["image"], "image.png", { type: "image/png" });
+const image = new File(["image"], "large.png", { type: "image/png" });
 const imageFile = new File(["large image"], "large.png", {
   type: "image/png",
 });
@@ -55,7 +50,7 @@ function options() {
     content: "Please inspect these files",
     images: [image, imageFile],
     files: [documentFile],
-    imagesMarkedUploadAsFile: ["large.png"],
+    imagesMarkedUploadAsFile: [imageFile],
     t: translate as never,
   };
 }
@@ -64,10 +59,6 @@ describe("sendMessageWithAttachments", () => {
   afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.partition.mockReturnValue({
-      imagesToEmbed: [image],
-      imagesAsFiles: [imageFile],
-    });
     mocks.validate.mockReturnValue({ isValid: true });
     mocks.convert.mockResolvedValue("data:image/png;base64,aW1hZ2U=");
     mocks.resolveRuntime.mockResolvedValue({ kind: "remote" });
@@ -78,13 +69,11 @@ describe("sendMessageWithAttachments", () => {
     mocks.sendMessage.mockResolvedValue(undefined);
   });
 
-  it("uploads files, embeds images, reports skips, and sends the augmented prompt", async () => {
+  it("routes same-named images separately, reports skips, and sends the augmented prompt", async () => {
     const result = await sendMessageWithAttachments(options());
 
-    expect(mocks.partition).toHaveBeenCalledWith(
-      [image, imageFile],
-      ["large.png"],
-    );
+    expect(mocks.convert).toHaveBeenCalledOnce();
+    expect(mocks.convert.mock.calls[0][0]).toBe(image);
     expect(mocks.validate).toHaveBeenCalledWith([
       image,
       documentFile,
@@ -94,6 +83,8 @@ describe("sendMessageWithAttachments", () => {
       documentFile,
       imageFile,
     ]);
+    const [, uploadedFiles] = mocks.upload.mock.calls[0];
+    expect(uploadedFiles).toContain(imageFile);
     expect(mocks.toast).toHaveBeenCalledWith("large.png was skipped");
     expect(mocks.sendMessage).toHaveBeenCalledWith(
       "conversation-1",
@@ -146,7 +137,6 @@ describe("sendMessageWithAttachments", () => {
   });
 
   it("sends plain text without calling the upload or image converters", async () => {
-    mocks.partition.mockReturnValue({ imagesToEmbed: [], imagesAsFiles: [] });
     const plain = options();
     plain.images = [];
     plain.files = [];

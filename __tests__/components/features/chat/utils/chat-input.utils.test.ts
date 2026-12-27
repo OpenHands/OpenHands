@@ -86,24 +86,22 @@ describe("partitionImagesForUpload", () => {
     const embed = new File(["a"], "embed.png", { type: "image/png" });
     const upload = new File(["b"], "upload.png", { type: "image/png" });
 
-    const result = partitionImagesForUpload([embed, upload], ["upload.png"]);
+    const result = partitionImagesForUpload([embed, upload], [upload]);
 
     expect(result.imagesToEmbed).toEqual([embed]);
     expect(result.imagesAsFiles).toEqual([upload]);
   });
 
-  it("handles empty input and duplicate mark names", () => {
-    expect(partitionImagesForUpload([], ["missing.png"])).toEqual({
+  it("handles empty input and duplicate marks", () => {
+    const image = new File(["a"], "same.png", { type: "image/png" });
+    expect(partitionImagesForUpload([], [image])).toEqual({
       imagesToEmbed: [],
       imagesAsFiles: [],
     });
-    const image = new File(["a"], "same.png", { type: "image/png" });
-    expect(partitionImagesForUpload([image], ["same.png", "same.png"])).toEqual(
-      {
-        imagesToEmbed: [],
-        imagesAsFiles: [image],
-      },
-    );
+    expect(partitionImagesForUpload([image], [image, image])).toEqual({
+      imagesToEmbed: [],
+      imagesAsFiles: [image],
+    });
   });
 });
 

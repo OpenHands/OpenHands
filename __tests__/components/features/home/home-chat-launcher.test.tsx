@@ -124,7 +124,7 @@ vi.mock("#/stores/conversation-store", () => ({
     }),
     {
       getState: () => ({
-        imagesMarkedUploadAsFile: [] as string[],
+        imagesMarkedUploadAsFile: [] as File[],
         images: [] as File[],
         files: [] as File[],
         setMessageToSend: vi.fn(),

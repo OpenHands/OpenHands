@@ -769,10 +769,10 @@ export function HomeChatLauncher() {
                   const composer = useConversationStore.getState();
                   composer.addImages(activeLaunch.attachments.images);
                   composer.addFiles(activeLaunch.attachments.files);
-                  for (const name of activeLaunch.attachments
+                  for (const image of activeLaunch.attachments
                     .imagesMarkedUploadAsFile) {
-                    if (!composer.imagesMarkedUploadAsFile.includes(name))
-                      composer.toggleImageUploadAsFile(name);
+                    if (!composer.imagesMarkedUploadAsFile.includes(image))
+                      composer.toggleImageUploadAsFile(image);
                   }
                 }
               }}
