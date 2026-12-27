@@ -65,7 +65,7 @@ describe("useAutomationAccess", () => {
     });
   });
 
-  it("lets a manager edit and turn on a automation that runs as a service account", () => {
+  it("lets a manager edit and turn on an automation that runs as a service account", () => {
     permissions.canManage = true;
 
     const { result } = renderHook(() =>
@@ -79,7 +79,7 @@ describe("useAutomationAccess", () => {
     });
   });
 
-  it("keeps a non-manager out of a automation that runs as a service account", () => {
+  it("keeps a non-manager out of an automation that runs as a service account", () => {
     const { result } = renderHook(() =>
       useAutomationAccess({ ...base, run_as_kind: "service" }),
     );

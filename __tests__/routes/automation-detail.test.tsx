@@ -1147,7 +1147,7 @@ describe("AutomationDetail — runs as a service account", () => {
     expect(screen.getByTestId("service-account-badge")).toBeInTheDocument();
   });
 
-  it("lets a manager edit the tags of a automation that runs as a service account", async () => {
+  it("lets a manager edit the tags of an automation that runs as a service account", async () => {
     // Arrange — the manager is not the creator; it runs as the service account. A
     // service with tag support sends `tags`.
     vi.mocked(AutomationService.getAutomation).mockResolvedValue({

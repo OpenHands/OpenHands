@@ -137,7 +137,7 @@ EXAMPLES:
 
   # Using environment variables
   INGRESS_PORT=8000 \\
-  INGRESS_ROUTES='{"/ api/automation":"http://localhost:18001","/api":"http://localhost:18000"}' \\
+  INGRESS_ROUTES='{"/api/automation":"http://localhost:18001","/api":"http://localhost:18000"}' \\
   INGRESS_DEFAULT="http://localhost:3001" \\
   node scripts/ingress.mjs
 

@@ -146,7 +146,7 @@ describe("AutomationListRow — non-creator manager", () => {
 });
 
 describe("AutomationListRow — edit rule", () => {
-  it("offers Edit to a manager on a automation that runs as a person", async () => {
+  it("offers Edit to a manager on an automation that runs as a person", async () => {
     // Arrange
     const user = userEvent.setup();
     renderRow(makeAutomation({ run_as_kind: "user" }));
