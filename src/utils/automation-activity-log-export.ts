@@ -4,6 +4,7 @@ import type {
   AutomationRun,
   AutomationRunExportRow,
 } from "#/types/automation";
+import { isInvalidTimestamp } from "#/utils/format-relative-time";
 import { downloadBlob } from "#/utils/utils";
 import AutomationService from "#/api/automation-service/automation-service.api";
 
@@ -79,8 +80,9 @@ export function mapAutomationRunToExportRow(
   automation: Pick<Automation, "id" | "name" | "trigger">,
   conversationBaseUrl?: string,
 ): AutomationRunExportRow {
-  const start = run.started_at || null;
-  const end = run.completed_at;
+  // Pending runs can carry the Unix epoch until execution starts.
+  const start = isInvalidTimestamp(run.started_at) ? null : run.started_at;
+  const end = isInvalidTimestamp(run.completed_at) ? null : run.completed_at;
   let duration_seconds: number | null = null;
   if (start && end) {
     duration_seconds =

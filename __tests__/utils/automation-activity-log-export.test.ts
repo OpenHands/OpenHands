@@ -91,6 +91,44 @@ describe("automation-activity-log-export", () => {
     ).toEqual(sampleRow());
   });
 
+  it("leaves a pending run's unset start blank in the export", () => {
+    const run = sampleRun({
+      status: AutomationRunStatus.PENDING,
+      started_at: "1970-01-01T00:00:00Z",
+      completed_at: null,
+    });
+    const row = mapAutomationRunToExportRow(run, automation);
+
+    expect(row.start_time).toBeNull();
+    expect(row.duration_seconds).toBeNull();
+    expect(serializeActivityLogRowsCsv([row])).not.toContain("1970-01-01");
+  });
+
+  it.each(["1970-01-01T00:00:00Z", "invalid"])(
+    "omits the duration when either timestamp is unset or invalid (%s)",
+    (timestamp) => {
+      const missingStart = mapAutomationRunToExportRow(
+        sampleRun({ started_at: timestamp }),
+        automation,
+      );
+      const missingEnd = mapAutomationRunToExportRow(
+        sampleRun({ completed_at: timestamp }),
+        automation,
+      );
+
+      expect(missingStart).toMatchObject({
+        start_time: null,
+        end_time: "2026-01-01T09:01:00Z",
+        duration_seconds: null,
+      });
+      expect(missingEnd).toMatchObject({
+        start_time: "2026-01-01T09:00:00Z",
+        end_time: null,
+        duration_seconds: null,
+      });
+    },
+  );
+
   it("carries the run's accumulated cost into the export row", () => {
     // Arrange
     const run = sampleRun({ cost: 0.4213 });
