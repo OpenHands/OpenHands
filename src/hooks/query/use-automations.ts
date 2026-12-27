@@ -13,6 +13,11 @@ import {
   hasAutomationInterface,
 } from "#/manifests/automation-interface";
 import { useDeploymentCapabilities } from "#/hooks/query/use-manifest-capabilities";
+import { useSettings } from "#/hooks/query/use-settings";
+import {
+  automationCloneProviders,
+  providerForAddress,
+} from "#/utils/automation-repo-sources";
 import { isSdkHttpStatusError } from "#/api/agent-server-compatibility";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useTracking } from "#/hooks/use-tracking";
@@ -359,11 +364,18 @@ export function useImportAutomation({
   const queryClient = useQueryClient();
   const active = useActiveBackend();
   const { trackAutomationImported } = useTracking();
+  const providerHosts = useSettings().data?.provider_tokens_set;
+  const cloneProviders = automationCloneProviders(
+    useDeploymentCapabilities().data?.repoProviders,
+  );
   return useMutation({
     mutationFn: (spec: AutomationSpec) =>
       AutomationService.createAutomation(
         { ...spec, enabled: false },
         factoryId,
+        spec.repository
+          ? providerForAddress(spec.repository, providerHosts, cloneProviders)
+          : undefined,
       ),
     // Callers toast the API message themselves; skip the generic global toast.
     meta: { disableToast: true },
