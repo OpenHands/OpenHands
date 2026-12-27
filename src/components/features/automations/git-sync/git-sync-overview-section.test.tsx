@@ -42,8 +42,11 @@ describe("GitSyncOverviewSection", () => {
     expect(link).toHaveTextContent("https://github.com/org/repo.git");
   });
 
-  it("links an ssh remote over https", () => {
-    renderWith("git@github.com:org/repo.git");
+  it.each([
+    "git@github.com:org/repo.git",
+    "ssh://git@ssh.github.com:443/org/repo.git",
+  ])("links the SSH remote %s over HTTPS", (remote) => {
+    renderWith(remote);
 
     expect(screen.getByTestId("git-sync-repo-link")).toHaveAttribute(
       "href",

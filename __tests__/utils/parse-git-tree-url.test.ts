@@ -114,6 +114,16 @@ describe("parse-git-remote-url", () => {
       expect(result?.provider).toBe("gitlab");
     });
 
+    it("recognizes GitHub's SSH endpoint on port 443 and keeps the clone URL", () => {
+      const url = "ssh://git@ssh.github.com:443/owner/repo.git";
+      expect(parseGitRemoteUrl(url)).toEqual({
+        url,
+        host: "github.com",
+        repository: "owner/repo",
+        provider: "github",
+      });
+    });
+
     it("parses ssh:// URLs that carry an explicit port", () => {
       const result = parseGitRemoteUrl(
         "ssh://git@git.example.com:2222/owner/repo.git",
