@@ -151,10 +151,7 @@ export function ImportAutomationModal({
       ? [spec.trigger.source, formatEventOn(spec.trigger.on)]
           .filter(Boolean)
           .join(": ")
-      : [
-          spec.trigger.schedule_human ?? spec.trigger.schedule,
-          spec.timezone ?? spec.trigger.timezone,
-        ]
+      : [spec.trigger.schedule, spec.timezone ?? spec.trigger.timezone]
           .filter(Boolean)
           .join(" · ")
     : "";

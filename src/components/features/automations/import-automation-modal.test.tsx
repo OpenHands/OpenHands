@@ -147,6 +147,31 @@ describe("ImportAutomationModal", () => {
     expect(markup).toContain("$0.025");
   });
 
+  it("previews the schedule the imported automation will keep", () => {
+    const markup = renderToStaticMarkup(
+      <ImportAutomationModal
+        isOpen
+        spec={{
+          ...spec,
+          trigger: {
+            type: "cron",
+            schedule: "0 9 1 * *",
+            schedule_human: "Monthly on the 1st",
+            timezone: "UTC",
+          },
+          plugins: undefined,
+        }}
+        isImporting={false}
+        onClose={vi.fn()}
+        onImport={vi.fn()}
+        onFile={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain("0 9 1 * * · UTC");
+    expect(markup).not.toContain("Monthly on the 1st");
+  });
+
   it("does not render when closed", () => {
     const markup = renderToStaticMarkup(
       <ImportAutomationModal
