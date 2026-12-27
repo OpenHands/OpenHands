@@ -37,6 +37,9 @@ function describeSubDailyCron(cron: string, t: TFunction): string | null {
   const interval = minute.match(EVERY_N_MINUTES);
   if (interval) {
     const count = Number(interval[1]);
+    // Cron restarts the minute step at each hour. For example, */45
+    // alternates between gaps of 45 and 15 minutes.
+    if (count < 1 || count > 59 || 60 % count !== 0) return null;
     return count === 1
       ? t(I18nKey.AUTOMATIONS$SCHEDULE$EVERY_MINUTE)
       : t(I18nKey.AUTOMATIONS$SCHEDULE$EVERY_N_MINUTES, { count });

@@ -22,10 +22,26 @@ describe("describeSchedule", () => {
     { schedule: "30 17 * * 1-5", expected: "Weekdays at 5:30 PM" },
     { schedule: "0 8 * * 1", expected: "Every Monday at 8:00 AM" },
     { schedule: "* * * * *", expected: "Every minute" },
+    { schedule: "*/1 * * * *", expected: "Every minute" },
+    { schedule: "*/30 * * * *", expected: "Every 30 minutes" },
     { schedule: "*/15 * * * *", expected: "Every 15 minutes" },
     { schedule: "5 * * * *", expected: "Every hour at :05" },
   ])("words $schedule as “$expected”", ({ schedule, expected }) => {
     expect(describeSchedule(cron(schedule), t, "en-US")).toBe(expected);
+  });
+
+  it.each(["*/45 * * * *", "*/7 * * * *", "*/0 * * * *", "*/61 * * * *"])(
+    "does not promise a fixed minute interval for %s",
+    (schedule) => {
+      expect(describeSchedule(cron(schedule), t, "en-US")).toBe(schedule);
+    },
+  );
+
+  it("uses the service description for a minute step that resets each hour", () => {
+    const schedule_human = "At minutes 0 and 45 of each hour";
+    expect(
+      describeSchedule(cron("*/45 * * * *", { schedule_human }), t, "en-US"),
+    ).toBe(schedule_human);
   });
 
   it("falls back to the service's wording, then the raw cron", () => {
