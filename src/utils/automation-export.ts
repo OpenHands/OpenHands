@@ -118,6 +118,12 @@ function validateTrigger(
     "spec.trigger.filter",
     issues,
   );
+  const destination = validateOptionalString(
+    value,
+    "destination",
+    "spec.trigger.destination",
+    issues,
+  );
 
   let on: string | string[] | undefined;
   if (value.on !== undefined) {
@@ -162,6 +168,7 @@ function validateTrigger(
     ...(source !== undefined && { source }),
     ...(on !== undefined && { on }),
     ...(filter !== undefined && { filter }),
+    ...(destination !== undefined && { destination }),
   };
 }
 
