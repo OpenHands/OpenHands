@@ -473,6 +473,7 @@ describe("AutomationService.createAutomation", () => {
       source: "github",
       on: ["pull_request.opened", "pull_request.synchronize"],
       filter: "repository.full_name == 'openhands/agent-canvas'",
+      destination: "continue_conversation",
     };
 
     await AutomationService.createAutomation({
@@ -632,6 +633,39 @@ describe("AutomationService.createAutomation", () => {
     );
     expect(localAxios.patch).not.toHaveBeenCalled();
     expect(created).toEqual(createdAutomation);
+  });
+
+  it("keeps the event destination in a script automation create request", async () => {
+    const scriptSpec: AutomationSpec = {
+      name: "Socials monitor",
+      prompt: null,
+      trigger: {
+        type: "event",
+        source: "github",
+        on: "issues.opened",
+        destination: "continue_conversation",
+      },
+      enabled: false,
+      script: {
+        entrypoint: "python3 main.py",
+        tarball_base64: bytesToBase64(new Uint8Array([0x1f, 0x8b, 8])),
+      },
+    };
+    localAxios.post.mockResolvedValueOnce({
+      data: { tarball_path: "oh-internal://uploads/socials-monitor" },
+    });
+
+    await AutomationService.createAutomation(scriptSpec);
+
+    expect(localAxios.post).toHaveBeenNthCalledWith(
+      2,
+      "/api/automation/v1",
+      expect.objectContaining({
+        trigger: scriptSpec.trigger,
+        enabled: false,
+      }),
+      expect.anything(),
+    );
   });
 
   describe("with a run budget", () => {

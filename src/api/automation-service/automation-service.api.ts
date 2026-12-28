@@ -738,6 +738,9 @@ function buildImportedTrigger(spec: AutomationSpec): AutomationTrigger {
       source: spec.trigger.source,
       on: spec.trigger.on,
       ...(spec.trigger.filter && { filter: spec.trigger.filter }),
+      ...(spec.trigger.destination && {
+        destination: spec.trigger.destination,
+      }),
     };
   }
 
