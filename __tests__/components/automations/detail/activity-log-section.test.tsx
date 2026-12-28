@@ -101,8 +101,14 @@ describe("ActivityLogSection export", () => {
         automation,
         format: "json",
         conversationBaseUrl: window.location.origin,
+        scopeConversationUrl: expect.any(Function),
       });
     });
+    const { scopeConversationUrl } = vi.mocked(downloadActivityLogExport).mock
+      .calls[0][0];
+    expect(scopeConversationUrl?.("/conversations/c1")).toBe(
+      "/conversations/c1?backend=default-local",
+    );
     expect(trackAutomationActivityLogExported).toHaveBeenCalledWith({
       backendKind: "local",
       format: "json",
@@ -120,6 +126,7 @@ describe("ActivityLogSection export", () => {
         automation,
         format: "csv",
         conversationBaseUrl: window.location.origin,
+        scopeConversationUrl: expect.any(Function),
       });
     });
     expect(trackAutomationActivityLogExported).toHaveBeenCalledWith({

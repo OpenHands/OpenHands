@@ -4,6 +4,7 @@ import { I18nKey } from "#/i18n/declaration";
 import { useAutomationRuns } from "#/hooks/query/use-automation-detail";
 import { useAutomationRunSummaries } from "#/hooks/query/use-automation-run-summaries";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
 import { useTracking } from "#/hooks/use-tracking";
 import ActivityIcon from "#/icons/activity.svg?react";
 import { cn } from "#/utils/utils";
@@ -166,6 +167,7 @@ export function ActivityLogSection({
 }: ActivityLogSectionProps) {
   const { t, i18n } = useTranslation("openhands");
   const active = useActiveBackend();
+  const scopeConversationUrl = useBackendScopedPath();
   const { trackAutomationActivityLogExported } = useTracking();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const highlightedRef = useRef<HTMLDivElement | null>(null);
@@ -214,6 +216,7 @@ export function ActivityLogSection({
         automation,
         format,
         conversationBaseUrl: getAgentCanvasBaseUrl(),
+        scopeConversationUrl,
       });
       trackAutomationActivityLogExported({
         backendKind: active.backend.kind,

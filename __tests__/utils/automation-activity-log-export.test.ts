@@ -262,6 +262,40 @@ describe("automation-activity-log-export", () => {
     );
   });
 
+  it.each(["csv", "json"] as const)(
+    "scopes downloaded %s conversation links and leaves missing links empty",
+    async (format) => {
+      vi.mocked(AutomationService.listAutomationRuns).mockResolvedValueOnce({
+        runs: [sampleRun(), sampleRun({ id: "r2", conversation_id: null })],
+        total: 2,
+      });
+      const scopeConversationUrl = vi.fn(
+        (url: string) => `${url}?backend=north&org=team`,
+      );
+
+      await downloadActivityLogExport({
+        automation,
+        format,
+        conversationBaseUrl: "https://app.example/canvas",
+        scopeConversationUrl,
+      });
+
+      const blob = vi.mocked(downloadBlob).mock.calls[0][0] as Blob;
+      const text = await blob.text();
+      const link =
+        "https://app.example/canvas/conversations/c1?backend=north&org=team";
+      if (format === "json") {
+        expect(JSON.parse(text).runs).toMatchObject([
+          { conversation_url: link },
+          { conversation_url: null },
+        ]);
+      } else {
+        expect(text).toContain(link);
+      }
+      expect(scopeConversationUrl).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("downloads JSON after paging list runs", async () => {
     vi.mocked(AutomationService.listAutomationRuns).mockResolvedValueOnce({
       runs: [
