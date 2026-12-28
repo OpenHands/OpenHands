@@ -3,7 +3,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
 
-function parseEventTimestamp(timestamp?: string): Date | null {
+export function parseEventTimestamp(timestamp?: string): Date | null {
   if (!timestamp) return null;
 
   // Agent-server timestamps without an offset are UTC, not browser-local time.

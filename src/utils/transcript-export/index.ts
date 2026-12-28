@@ -21,6 +21,7 @@ import {
   isClassifyAndSwitchLLMObservationEvent,
   isUserRejectObservation,
 } from "#/types/agent-server/type-guards";
+import { parseEventTimestamp } from "#/utils/format-event-timestamp";
 import { handleEventForUI } from "#/utils/handle-event-for-ui";
 import { markdownFence } from "#/utils/markdown-fence";
 import { shouldRenderEvent } from "#/components/conversation-events/chat/event-content-helpers/should-render-event";
@@ -125,8 +126,8 @@ const truncate = (value: string, maxLength = 100): string =>
   value.length > maxLength ? `${value.slice(0, maxLength)}…` : value;
 
 const formatTimestamp = (timestamp: string): string => {
-  const date = new Date(timestamp);
-  return Number.isNaN(date.getTime()) ? timestamp : date.toISOString();
+  const date = parseEventTimestamp(timestamp);
+  return date ? date.toISOString() : timestamp;
 };
 
 const escapeHtml = (value: string): string =>

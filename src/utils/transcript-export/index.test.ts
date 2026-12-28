@@ -592,4 +592,69 @@ describe("conversation transcript export", () => {
     expect(markdown).toContain("/workspace/main.py");
     expect(html).toContain("/workspace/main.py");
   });
+
+  it("treats offset-free event timestamps as UTC in Markdown and HTML exports", () => {
+    const messages: MessageEvent[] = [
+      {
+        id: "msg-naive",
+        timestamp: "2026-06-01T12:00:00",
+        source: "user",
+        kind: "MessageEvent",
+        llm_message: {
+          role: "user",
+          content: [{ type: "text", text: "First" }],
+        },
+      },
+      {
+        id: "msg-utc",
+        timestamp: "2026-06-01T12:01:00Z",
+        source: "agent",
+        kind: "MessageEvent",
+        llm_message: {
+          role: "assistant",
+          content: [{ type: "text", text: "Second" }],
+        },
+      },
+      {
+        id: "msg-offset",
+        timestamp: "2026-06-01T14:02:00+02:00",
+        source: "user",
+        kind: "MessageEvent",
+        llm_message: {
+          role: "user",
+          content: [{ type: "text", text: "Third" }],
+        },
+      },
+    ];
+
+    const markdown = eventsToMarkdown(messages, {
+      ...defaultOptions,
+      includeTimestamps: true,
+    });
+    const html = eventsToHtml(messages, {
+      ...defaultOptions,
+      includeTimestamps: true,
+    });
+
+    for (const expected of [
+      "2026-06-01T12:00:00.000Z",
+      "2026-06-01T12:01:00.000Z",
+      "2026-06-01T12:02:00.000Z",
+    ]) {
+      expect(markdown).toContain(expected);
+      expect(html).toContain(`<time datetime="${expected}">${expected}</time>`);
+    }
+
+    const withoutTimestampsMd = eventsToMarkdown(messages, {
+      ...defaultOptions,
+      includeTimestamps: false,
+    });
+    const withoutTimestampsHtml = eventsToHtml(messages, {
+      ...defaultOptions,
+      includeTimestamps: false,
+    });
+
+    expect(withoutTimestampsMd).not.toContain("2026-06-01T12:00:00.000Z");
+    expect(withoutTimestampsHtml).not.toContain("<time");
+  });
 });
