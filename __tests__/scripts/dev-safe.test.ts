@@ -626,7 +626,7 @@ describe("buildAgentServerCommand", () => {
     // same version, and their dependencies to the constraints file.
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.15",
+      ">=3.12,<3.14",
       "--constraints",
       UVX_CONSTRAINTS_FILE,
       "--from",
@@ -654,7 +654,7 @@ describe("buildAgentServerCommand", () => {
     // All SDK packages are pinned to the same version
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.15",
+      ">=3.12,<3.14",
       "--from",
       "openhands-agent-server==1.18.0",
       "--with",
@@ -680,7 +680,7 @@ describe("buildAgentServerCommand", () => {
     expect(cmd.command).toBe("uvx");
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.15",
+      ">=3.12,<3.14",
       "--reinstall",
       "--from",
       "git+https://github.com/OpenHands/software-agent-sdk@feature-branch#subdirectory=openhands-agent-server",
@@ -705,7 +705,7 @@ describe("buildAgentServerCommand", () => {
     expect(cmd.command).toBe("uvx");
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.15",
+      ">=3.12,<3.14",
       "--reinstall",
       "--from",
       "git+https://github.com/OpenHands/software-agent-sdk@abc1234#subdirectory=openhands-agent-server",
@@ -745,7 +745,7 @@ describe("buildAgentServerCommand", () => {
     expect(cmd.command).toBe("uvx");
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.15",
+      ">=3.12,<3.14",
       "--reinstall",
       "--from",
       path.join(sdk, "openhands-agent-server"),
@@ -859,11 +859,13 @@ describe("buildUvxPythonArgs", () => {
     ),
   ) as { python: { uvxRequest: string } };
 
-  it("requests the Python range from config/defaults.json by default", () => {
+  it("requests the GIL-only Python range from config/defaults.json by default", () => {
     // Without it uvx downloads the newest CPython on a machine that has none,
     // which fails until the SDK's compiled dependencies ship wheels for it
-    // (#18654).
-    expect(defaults.python.uvxRequest).toBe(">=3.12,<3.15");
+    // (#18654). Ending below 3.14 also keeps uv from selecting an installed
+    // free-threaded 3.14 build, whose ABI cannot load abi3 wheels such as
+    // tree-sitter-bash (astral-sh/uv#16722).
+    expect(defaults.python.uvxRequest).toBe(">=3.12,<3.14");
     expect(buildUvxPythonArgs({})).toEqual([
       "--python",
       defaults.python.uvxRequest,

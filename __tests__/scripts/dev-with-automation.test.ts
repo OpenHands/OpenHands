@@ -138,7 +138,7 @@ describe("buildAutomationCommand", () => {
     for (const env of variants) {
       const { command, args } = buildAutomationCommand(env);
       expect(command).toBe("uvx");
-      expect(args.slice(0, 2)).toEqual(["--python", ">=3.12,<3.15"]);
+      expect(args.slice(0, 2)).toEqual(["--python", ">=3.12,<3.14"]);
     }
   });
 

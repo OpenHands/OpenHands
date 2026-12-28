@@ -464,8 +464,12 @@ export const AGENT_SERVER_IMPORT_MODULES = "canvas_ui_tool";
  * Python release by weeks. A fresh machine therefore failed to start as
  * soon as Python 3.15 shipped (#18654). Requesting a range makes uvx reuse
  * any installed interpreter inside it and otherwise download the newest
- * matching one. An explicit `--python` would outrank uv's own UV_PYTHON
- * variable, so it is omitted when UV_PYTHON is set.
+ * matching one. The range stops before 3.14 because uvx still selects an
+ * installed free-threaded 3.14 interpreter for a range (astral-sh/uv#16722),
+ * whose ABI cannot load the SDK's abi3 dependency wheels; a `+gil` request
+ * cannot be downloaded yet (astral-sh/uv#17437). An explicit `--python`
+ * would outrank uv's own UV_PYTHON variable, so it is omitted when
+ * UV_PYTHON is set.
  *
  * @param {Record<string, string | undefined>} env
  * @returns {string[]}
