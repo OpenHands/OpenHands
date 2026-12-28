@@ -38174,7 +38174,8 @@
     "fr": "Améliorer le prompt",
     "tr": "İstemi iyileştir",
     "uk": "Покращити запит",
-    "ca": "Millora la instrucció"
+    "ca": "Millora la instrucció",
+    "id": "Tingkatkan prompt"
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_LOADING": {
     "en": "Enhancing your prompt…",
@@ -38191,7 +38192,8 @@
     "fr": "Amélioration de votre prompt…",
     "tr": "İsteminiz iyileştiriliyor…",
     "uk": "Покращення вашого запиту…",
-    "ca": "S'està millorant la instrucció…"
+    "ca": "S'està millorant la instrucció…",
+    "id": "Meningkatkan prompt Anda…"
   },
   "CHAT_INTERFACE$ENHANCED_PROMPT_TITLE": {
     "en": "Enhanced prompt",
@@ -38208,7 +38210,8 @@
     "fr": "Prompt amélioré",
     "tr": "İyileştirilmiş istem",
     "uk": "Покращений запит",
-    "ca": "Instrucció millorada"
+    "ca": "Instrucció millorada",
+    "id": "Prompt yang ditingkatkan"
   },
   "CHAT_INTERFACE$ENHANCED_PROMPT_HINT": {
     "en": "Edit the suggestion if necessary. Your draft does not change until you use it.",
@@ -38225,7 +38228,8 @@
     "fr": "Modifiez la suggestion si nécessaire. Votre brouillon ne change pas tant que vous ne l'utilisez pas.",
     "tr": "Gerekirse öneriyi düzenleyin. Siz kullanana kadar taslağınız değişmez.",
     "uk": "За потреби відредагуйте пропозицію. Ваша чернетка не зміниться, доки ви її не використаєте.",
-    "ca": "Edita el suggeriment si cal. El teu esborrany no canvia fins que l'utilitzis."
+    "ca": "Edita el suggeriment si cal. El teu esborrany no canvia fins que l'utilitzis.",
+    "id": "Edit saran jika perlu. Draf Anda tidak berubah sampai Anda menggunakannya."
   },
   "CHAT_INTERFACE$USE_ENHANCED_PROMPT": {
     "en": "Use enhanced prompt",
@@ -38242,7 +38246,8 @@
     "fr": "Utiliser le prompt amélioré",
     "tr": "İyileştirilmiş istemi kullan",
     "uk": "Використати покращений запит",
-    "ca": "Utilitza la instrucció millorada"
+    "ca": "Utilitza la instrucció millorada",
+    "id": "Gunakan prompt yang ditingkatkan"
   },
   "CHAT_INTERFACE$KEEP_ORIGINAL_PROMPT": {
     "en": "Keep original",
@@ -38259,7 +38264,8 @@
     "fr": "Conserver l'original",
     "tr": "Orijinali koru",
     "uk": "Залишити оригінал",
-    "ca": "Mantén l'original"
+    "ca": "Mantén l'original",
+    "id": "Pertahankan yang asli"
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_UNAVAILABLE_CLOUD": {
     "en": "Prompt enhancement is not available on Cloud backends.",
@@ -38276,7 +38282,8 @@
     "fr": "L'amélioration du prompt n'est pas disponible sur les backends Cloud.",
     "tr": "İstem iyileştirme Cloud arka uçlarında kullanılamaz.",
     "uk": "Покращення запиту недоступне для хмарних бекендів.",
-    "ca": "La millora d'instruccions no està disponible als backends al núvol."
+    "ca": "La millora d'instruccions no està disponible als backends al núvol.",
+    "id": "Peningkatan prompt tidak tersedia di backend Cloud."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_UNAVAILABLE_ACP": {
     "en": "Prompt enhancement is not available for ACP agents.",
@@ -38293,7 +38300,8 @@
     "fr": "L'amélioration du prompt n'est pas disponible pour les agents ACP.",
     "tr": "İstem iyileştirme ACP ajanları için kullanılamaz.",
     "uk": "Покращення запиту недоступне для агентів ACP.",
-    "ca": "La millora d'instruccions no està disponible per als agents ACP."
+    "ca": "La millora d'instruccions no està disponible per als agents ACP.",
+    "id": "Peningkatan prompt tidak tersedia untuk agen ACP."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_UNAVAILABLE_NO_PROFILE": {
     "en": "Select an LLM profile to enhance prompts.",
@@ -38310,7 +38318,8 @@
     "fr": "Sélectionnez un profil LLM pour améliorer les prompts.",
     "tr": "İstemleri iyileştirmek için bir LLM profili seçin.",
     "uk": "Виберіть профіль LLM, щоб покращувати запити.",
-    "ca": "Selecciona un perfil d'LLM per millorar instruccions."
+    "ca": "Selecciona un perfil d'LLM per millorar instruccions.",
+    "id": "Pilih profil LLM untuk meningkatkan prompt."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_CHECKING": {
     "en": "Checking if prompt enhancement is available…",
@@ -38327,7 +38336,8 @@
     "fr": "Vérification de la disponibilité de l'amélioration du prompt…",
     "tr": "İstem iyileştirmenin kullanılabilir olup olmadığı kontrol ediliyor…",
     "uk": "Перевірка доступності покращення запиту…",
-    "ca": "S'està comprovant si la millora d'instruccions està disponible…"
+    "ca": "S'està comprovant si la millora d'instruccions està disponible…",
+    "id": "Memeriksa apakah peningkatan prompt tersedia…"
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_UNAVAILABLE_SERVER": {
     "en": "This Agent Server does not support prompt enhancement. Update the Agent Server to use it.",
@@ -38344,7 +38354,8 @@
     "fr": "Cet Agent Server ne prend pas en charge l'amélioration du prompt. Mettez à jour l'Agent Server pour l'utiliser.",
     "tr": "Bu Agent Server istem iyileştirmeyi desteklemiyor. Kullanmak için Agent Server'ı güncelleyin.",
     "uk": "Цей Agent Server не підтримує покращення запиту. Оновіть Agent Server, щоб використовувати його.",
-    "ca": "Aquest Agent Server no admet la millora d'instruccions. Actualitza l'Agent Server per utilitzar-la."
+    "ca": "Aquest Agent Server no admet la millora d'instruccions. Actualitza l'Agent Server per utilitzar-la.",
+    "id": "Agent Server ini tidak mendukung peningkatan prompt. Perbarui Agent Server untuk menggunakannya."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_UNAVAILABLE_PROFILE": {
     "en": "Prompt enhancement is not available for the selected LLM profile or this Agent Server configuration.",
@@ -38361,7 +38372,8 @@
     "fr": "L'amélioration du prompt n'est pas disponible pour le profil LLM sélectionné ou pour cette configuration de l'Agent Server.",
     "tr": "İstem iyileştirme, seçilen LLM profili veya bu Agent Server yapılandırması için kullanılamaz.",
     "uk": "Покращення запиту недоступне для вибраного профілю LLM або цієї конфігурації Agent Server.",
-    "ca": "La millora d'instruccions no està disponible per al perfil d'LLM seleccionat o per a aquesta configuració de l'Agent Server."
+    "ca": "La millora d'instruccions no està disponible per al perfil d'LLM seleccionat o per a aquesta configuració de l'Agent Server.",
+    "id": "Peningkatan prompt tidak tersedia untuk profil LLM yang dipilih atau konfigurasi Agent Server ini."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_UNAVAILABLE_ERROR": {
     "en": "Could not check if prompt enhancement is available.",
@@ -38378,7 +38390,8 @@
     "fr": "Impossible de vérifier si l'amélioration du prompt est disponible.",
     "tr": "İstem iyileştirmenin kullanılabilir olup olmadığı kontrol edilemedi.",
     "uk": "Не вдалося перевірити, чи доступне покращення запиту.",
-    "ca": "No s'ha pogut comprovar si la millora d'instruccions està disponible."
+    "ca": "No s'ha pogut comprovar si la millora d'instruccions està disponible.",
+    "id": "Tidak dapat memeriksa apakah peningkatan prompt tersedia."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_ERROR_DRAFT_CHANGED": {
     "en": "You edited the draft during enhancement, so the suggestion was discarded. Enhance the prompt again.",
@@ -38395,7 +38408,8 @@
     "fr": "Vous avez modifié le brouillon pendant l'amélioration ; la suggestion a donc été ignorée. Améliorez à nouveau le prompt.",
     "tr": "İyileştirme sırasında taslağı düzenlediğiniz için öneri atıldı. İstemi yeniden iyileştirin.",
     "uk": "Ви змінили чернетку під час покращення, тому пропозицію відхилено. Покращте запит ще раз.",
-    "ca": "Has editat l'esborrany durant la millora, de manera que s'ha descartat el suggeriment. Torna a millorar la instrucció."
+    "ca": "Has editat l'esborrany durant la millora, de manera que s'ha descartat el suggeriment. Torna a millorar la instrucció.",
+    "id": "Anda mengedit draf selama peningkatan, jadi saran dibuang. Tingkatkan prompt lagi."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_ERROR_TOO_LARGE": {
     "en": "The draft is too long to enhance. Your draft did not change.",
@@ -38412,7 +38426,8 @@
     "fr": "Le brouillon est trop long pour être amélioré. Votre brouillon n'a pas changé.",
     "tr": "Taslak iyileştirilemeyecek kadar uzun. Taslağınız değişmedi.",
     "uk": "Чернетка задовга для покращення. Вашу чернетку не змінено.",
-    "ca": "L'esborrany és massa llarg per millorar-lo. El teu esborrany no ha canviat."
+    "ca": "L'esborrany és massa llarg per millorar-lo. El teu esborrany no ha canviat.",
+    "id": "Draf terlalu panjang untuk ditingkatkan. Draf Anda tidak berubah."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_ERROR_TIMEOUT": {
     "en": "Prompt enhancement took too long. Your draft did not change.",
@@ -38429,7 +38444,8 @@
     "fr": "L'amélioration du prompt a pris trop de temps. Votre brouillon n'a pas changé.",
     "tr": "İstem iyileştirme çok uzun sürdü. Taslağınız değişmedi.",
     "uk": "Покращення запиту тривало надто довго. Вашу чернетку не змінено.",
-    "ca": "La millora de la instrucció ha trigat massa. El teu esborrany no ha canviat."
+    "ca": "La millora de la instrucció ha trigat massa. El teu esborrany no ha canviat.",
+    "id": "Peningkatan prompt memakan waktu terlalu lama. Draf Anda tidak berubah."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_ERROR_INVALID_OUTPUT": {
     "en": "The model did not return a usable prompt. Your draft did not change.",
@@ -38446,7 +38462,8 @@
     "fr": "Le modèle n'a pas renvoyé de prompt utilisable. Votre brouillon n'a pas changé.",
     "tr": "Model kullanılabilir bir istem döndürmedi. Taslağınız değişmedi.",
     "uk": "Модель не повернула придатний запит. Вашу чернетку не змінено.",
-    "ca": "El model no ha retornat cap instrucció utilitzable. El teu esborrany no ha canviat."
+    "ca": "El model no ha retornat cap instrucció utilitzable. El teu esborrany no ha canviat.",
+    "id": "Model tidak mengembalikan prompt yang dapat digunakan. Draf Anda tidak berubah."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_ERROR_UNAVAILABLE": {
     "en": "Prompt enhancement is not available for the selected LLM profile. Your draft did not change.",
@@ -38463,7 +38480,8 @@
     "fr": "L'amélioration du prompt n'est pas disponible pour le profil LLM sélectionné. Votre brouillon n'a pas changé.",
     "tr": "İstem iyileştirme seçilen LLM profili için kullanılamaz. Taslağınız değişmedi.",
     "uk": "Покращення запиту недоступне для вибраного профілю LLM. Вашу чернетку не змінено.",
-    "ca": "La millora d'instruccions no està disponible per al perfil d'LLM seleccionat. El teu esborrany no ha canviat."
+    "ca": "La millora d'instruccions no està disponible per al perfil d'LLM seleccionat. El teu esborrany no ha canviat.",
+    "id": "Peningkatan prompt tidak tersedia untuk profil LLM yang dipilih. Draf Anda tidak berubah."
   },
   "CHAT_INTERFACE$ENHANCE_PROMPT_ERROR_FAILED": {
     "en": "Prompt enhancement failed. Your draft did not change.",
@@ -38480,7 +38498,8 @@
     "fr": "L'amélioration du prompt a échoué. Votre brouillon n'a pas changé.",
     "tr": "İstem iyileştirme başarısız oldu. Taslağınız değişmedi.",
     "uk": "Не вдалося покращити запит. Вашу чернетку не змінено.",
-    "ca": "La millora de la instrucció ha fallat. El teu esborrany no ha canviat."
+    "ca": "La millora de la instrucció ha fallat. El teu esborrany no ha canviat.",
+    "id": "Peningkatan prompt gagal. Draf Anda tidak berubah."
   },
   "SETTINGS$VOICE_INPUT": {
     "en": "Voice input",
