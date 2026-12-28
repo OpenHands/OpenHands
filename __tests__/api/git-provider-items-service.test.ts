@@ -240,7 +240,7 @@ describe("GitProviderItemsService", () => {
 
       await expect(
         GitProviderItemsService.detectConfiguredProvider("gitlab.example.com"),
-      ).resolves.toBe("gitlab");
+      ).resolves.toEqual({ provider: "gitlab", host: "gitlab.example.com" });
       await expect(
         GitProviderItemsService.detectConfiguredProvider("git.other.example"),
       ).resolves.toBeNull();

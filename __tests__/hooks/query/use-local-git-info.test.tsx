@@ -211,13 +211,31 @@ describe("useLocalGitInfo", () => {
     });
 
     it.each([
-      "https://gitlab.example.com/acme/widgets.git",
-      "git@gitlab.example.com:acme/widgets.git",
+      [
+        "https://gitlab.example.com/acme/widgets.git",
+        "https://gitlab.example.com",
+        "gitlab.example.com",
+      ],
+      [
+        "git@gitlab.example.com:acme/widgets.git",
+        "https://gitlab.example.com",
+        "gitlab.example.com",
+      ],
+      [
+        "https://gitlab.example.com:8443/acme/widgets.git",
+        "https://gitlab.example.com:8443",
+        "gitlab.example.com:8443",
+      ],
+      [
+        "ssh://git@gitlab.example.com:2222/acme/widgets.git",
+        "http://gitlab.example.com:8080",
+        "http://gitlab.example.com:8080",
+      ],
     ])(
-      "detects %s as GitLab when GITLAB_HOST names that host",
-      async (remote) => {
+      "uses the GitLab web host for %s with GITLAB_HOST=%s",
+      async (remote, configuredHost, expectedHost) => {
         useActiveBackendMock.mockReturnValue(makeBackend("local"));
-        configureLocalSecrets({ GITLAB_HOST: "https://gitlab.example.com" });
+        configureLocalSecrets({ GITLAB_HOST: configuredHost });
         runCommandMock.mockResolvedValueOnce({
           exit_code: 0,
           stdout: `${remote}\nmain`,
@@ -232,7 +250,7 @@ describe("useLocalGitInfo", () => {
         expect(result.current.data).toMatchObject({
           repository: "acme/widgets",
           provider: "gitlab",
-          host: "gitlab.example.com",
+          host: expectedHost,
         });
       },
     );

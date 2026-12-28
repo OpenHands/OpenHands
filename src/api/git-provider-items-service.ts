@@ -263,19 +263,24 @@ export class GitProviderItemsService {
   static resolveConfiguredBaseUrl = resolveConfiguredBaseUrl;
 
   /**
-   * The provider whose configured self-hosted instance (e.g. `GITLAB_HOST`)
-   * serves `host`, so remotes on that instance are recognized.
+   * Match a remote by hostname, but use the configured web endpoint for
+   * links and API calls. The remote may use a different port for SSH.
    */
   static async detectConfiguredProvider(
     host: string,
-  ): Promise<Provider | null> {
+  ): Promise<{ provider: Provider; host: string } | null> {
     const providers = Object.keys(
       PROVIDER_HOST_SECRET_CANDIDATES,
     ) as Provider[];
     for (const provider of providers) {
       const baseUrl = await resolveConfiguredBaseUrl(provider);
-      if (baseUrl && new URL(baseUrl).hostname === host.toLowerCase()) {
-        return provider;
+      if (!baseUrl) continue;
+      const url = new URL(baseUrl);
+      if (url.hostname === host.toLowerCase()) {
+        return {
+          provider,
+          host: url.protocol === "https:" ? url.host : url.origin,
+        };
       }
     }
     return null;
