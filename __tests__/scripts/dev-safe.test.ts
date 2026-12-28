@@ -617,16 +617,20 @@ describe("buildAgentServerTelemetryEnv", () => {
   });
 });
 
+// Stands in for asking uv, so the expected request does not depend on which
+// Pythons the machine running the tests has.
+const noInstalledPython = () => null;
+
 describe("buildAgentServerCommand", () => {
   it("uses released PyPI version by default with all packages pinned", () => {
-    const cmd = buildAgentServerCommand({}, "uv 0.6.5");
+    const cmd = buildAgentServerCommand({}, "uv 0.6.5", noInstalledPython);
 
     expect(cmd.command).toBe("uvx");
     // Defaults to the released PyPI version with all SDK packages pinned to
     // same version, and their dependencies to the constraints file.
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.14",
+      ">=3.12,<3.15",
       "--constraints",
       UVX_CONSTRAINTS_FILE,
       "--from",
@@ -647,14 +651,18 @@ describe("buildAgentServerCommand", () => {
   });
 
   it("uses specific PyPI version when OH_AGENT_SERVER_VERSION is set with all packages pinned", () => {
-    const cmd = buildAgentServerCommand({ OH_AGENT_SERVER_VERSION: "1.18.0" });
+    const cmd = buildAgentServerCommand(
+      { OH_AGENT_SERVER_VERSION: "1.18.0" },
+      "",
+      noInstalledPython,
+    );
 
     expect(cmd.command).toBe("uvx");
     // Uses --from syntax because executable name (agent-server) differs from package name (openhands-agent-server)
     // All SDK packages are pinned to the same version
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.14",
+      ">=3.12,<3.15",
       "--from",
       "openhands-agent-server==1.18.0",
       "--with",
@@ -673,14 +681,16 @@ describe("buildAgentServerCommand", () => {
   });
 
   it("uses git ref with subdirectory syntax for monorepo", () => {
-    const cmd = buildAgentServerCommand({
-      OH_AGENT_SERVER_GIT_REF: "feature-branch",
-    });
+    const cmd = buildAgentServerCommand(
+      { OH_AGENT_SERVER_GIT_REF: "feature-branch" },
+      "",
+      noInstalledPython,
+    );
 
     expect(cmd.command).toBe("uvx");
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.14",
+      ">=3.12,<3.15",
       "--reinstall",
       "--from",
       "git+https://github.com/OpenHands/software-agent-sdk@feature-branch#subdirectory=openhands-agent-server",
@@ -700,12 +710,16 @@ describe("buildAgentServerCommand", () => {
   });
 
   it("uses git ref for commit SHA", () => {
-    const cmd = buildAgentServerCommand({ OH_AGENT_SERVER_GIT_REF: "abc1234" });
+    const cmd = buildAgentServerCommand(
+      { OH_AGENT_SERVER_GIT_REF: "abc1234" },
+      "",
+      noInstalledPython,
+    );
 
     expect(cmd.command).toBe("uvx");
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.14",
+      ">=3.12,<3.15",
       "--reinstall",
       "--from",
       "git+https://github.com/OpenHands/software-agent-sdk@abc1234#subdirectory=openhands-agent-server",
@@ -740,12 +754,16 @@ describe("buildAgentServerCommand", () => {
 
   it("uses local path with editable workspace packages when OH_AGENT_SERVER_LOCAL_PATH is set", () => {
     const sdk = "/abs/path/to/software-agent-sdk";
-    const cmd = buildAgentServerCommand({ OH_AGENT_SERVER_LOCAL_PATH: sdk });
+    const cmd = buildAgentServerCommand(
+      { OH_AGENT_SERVER_LOCAL_PATH: sdk },
+      "",
+      noInstalledPython,
+    );
 
     expect(cmd.command).toBe("uvx");
     expect(cmd.args).toEqual([
       "--python",
-      ">=3.12,<3.14",
+      ">=3.12,<3.15",
       "--reinstall",
       "--from",
       path.join(sdk, "openhands-agent-server"),
@@ -859,18 +877,71 @@ describe("buildUvxPythonArgs", () => {
     ),
   ) as { python: { uvxRequest: string } };
 
-  it("requests the GIL-only Python range from config/defaults.json by default", () => {
+  it("requests the Python range from config/defaults.json by default", () => {
     // Without it uvx downloads the newest CPython on a machine that has none,
     // which fails until the SDK's compiled dependencies ship wheels for it
-    // (#18654). Ending below 3.14 also keeps uv from selecting an installed
-    // free-threaded 3.14 build, whose ABI cannot load abi3 wheels such as
-    // tree-sitter-bash (astral-sh/uv#16722).
-    expect(defaults.python.uvxRequest).toBe(">=3.12,<3.14");
-    expect(buildUvxPythonArgs({})).toEqual([
+    // (#18654).
+    expect(defaults.python.uvxRequest).toBe(">=3.12,<3.15");
+    expect(buildUvxPythonArgs({}, noInstalledPython)).toEqual([
       "--python",
       defaults.python.uvxRequest,
     ]);
   });
+
+  // uv can pick an installed free-threaded 3.14+ for a plain range, and the
+  // SDK's abi3 dependencies do not install on it (#21137).
+  it.each([
+    {
+      name: "keeps the range when uv picks a regular build",
+      installed: { ">=3.12,<3.15": { freeThreaded: false } },
+      expected: ">=3.12,<3.15",
+    },
+    {
+      name: "asks for the regular build when uv picks a free-threaded one",
+      installed: {
+        ">=3.12,<3.15": { freeThreaded: true },
+        ">=3.12,<3.15+gil": { freeThreaded: false },
+      },
+      expected: ">=3.12,<3.15+gil",
+    },
+    {
+      name: "stays below 3.14 when only a free-threaded build is installed",
+      installed: { ">=3.12,<3.15": { freeThreaded: true } },
+      expected: ">=3.12,<3.15,<3.14",
+    },
+  ])("$name", ({ installed, expected }) => {
+    const pythons = new Map(Object.entries(installed));
+    const findPython = (request: string) => pythons.get(request) ?? null;
+    expect(buildUvxPythonArgs({}, findPython)).toEqual(["--python", expected]);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "asks uv outside the current project and checks the interpreter it finds",
+    () => {
+      const bin = mkdtempSync(path.join(tmpdir(), "fake-uv-"));
+      try {
+        const python = path.join(bin, "python");
+        const calls = path.join(bin, "calls");
+        writeFileSync(python, "#!/bin/sh\necho 1\n", { mode: 0o755 });
+        writeFileSync(
+          path.join(bin, "uv"),
+          `#!/bin/sh\necho "$PWD: $*" >> "${calls}"\necho "${python}"\n`,
+          { mode: 0o755 },
+        );
+
+        expect(buildUvxPythonArgs({ PATH: bin })).toEqual([
+          "--python",
+          ">=3.12,<3.15+gil",
+        ]);
+        expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual([
+          "/: python find --system >=3.12,<3.15",
+          "/: python find --system >=3.12,<3.15+gil",
+        ]);
+      } finally {
+        rmSync(bin, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("leaves the interpreter choice to uv when UV_PYTHON is set", () => {
     // An explicit --python would outrank uv's own variable.

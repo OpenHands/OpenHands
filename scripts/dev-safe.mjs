@@ -464,21 +464,67 @@ export const AGENT_SERVER_IMPORT_MODULES = "canvas_ui_tool";
  * Python release by weeks. A fresh machine therefore failed to start as
  * soon as Python 3.15 shipped (#18654). Requesting a range makes uvx reuse
  * any installed interpreter inside it and otherwise download the newest
- * matching one. The range stops before 3.14 because uvx still selects an
- * installed free-threaded 3.14 interpreter for a range (astral-sh/uv#16722),
- * whose ABI cannot load the SDK's abi3 dependency wheels; a `+gil` request
- * cannot be downloaded yet (astral-sh/uv#17437). An explicit `--python`
- * would outrank uv's own UV_PYTHON variable, so it is omitted when
- * UV_PYTHON is set.
+ * matching one. An explicit `--python` would outrank uv's own UV_PYTHON
+ * variable, so it is omitted when UV_PYTHON is set.
+ *
+ * For a plain range uv can also pick an installed free-threaded Python 3.14+,
+ * even when a regular build is installed (astral-sh/uv#16722), and the SDK's
+ * abi3 dependencies do not install on it. In that case ask for an installed
+ * regular build with `+gil`. uv cannot download for a `+gil` request
+ * (astral-sh/uv#17437), so without one stay below 3.14, where uv never picks
+ * a free-threaded build unasked.
  *
  * @param {Record<string, string | undefined>} env
+ * @param {typeof findInstalledPython} [findPython]
  * @returns {string[]}
  */
-export function buildUvxPythonArgs(env = process.env) {
+export function buildUvxPythonArgs(
+  env = process.env,
+  findPython = findInstalledPython,
+) {
   if (env.UV_PYTHON) {
     return [];
   }
-  return ["--python", DEFAULT_UVX_PYTHON_REQUEST];
+  const request = DEFAULT_UVX_PYTHON_REQUEST;
+  if (!findPython(request, env)?.freeThreaded) {
+    return ["--python", request];
+  }
+  const gilRequest = `${request}+gil`;
+  return [
+    "--python",
+    findPython(gilRequest, env) ? gilRequest : `${request},<3.14`,
+  ];
+}
+
+/**
+ * The installed interpreter uvx would use for a request, or null if there is
+ * none.
+ *
+ * uvx ignores virtual environments and the uv settings of the project it is
+ * started in. `uv python find` does not, so pass --system and run it from the
+ * filesystem root, where there is no project to read.
+ *
+ * @param {string} request
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ freeThreaded: boolean } | null}
+ */
+function findInstalledPython(request, env) {
+  const run = (command, args) =>
+    spawnSync(command, args, {
+      cwd: path.parse(process.cwd()).root,
+      encoding: "utf8",
+      env,
+      windowsHide: true,
+    }).stdout?.trim();
+  const python = run("uv", ["python", "find", "--system", request]);
+  if (!python) {
+    return null;
+  }
+  const gilDisabled = run(python, [
+    "-c",
+    "import sysconfig; print(sysconfig.get_config_var('Py_GIL_DISABLED'))",
+  ]);
+  return { freeThreaded: gilDisabled === "1" };
 }
 
 /**
@@ -569,14 +615,19 @@ export function buildUvxConstraintsArgs(
  *
  * @param {Record<string, string | undefined>} env
  * @param {string} [uvVersion] output of `uv --version`; read from uv if omitted
+ * @param {typeof findInstalledPython} [findPython]
  * @returns {{ command: string, args: string[], source: string }}
  */
-export function buildAgentServerCommand(env = process.env, uvVersion) {
+export function buildAgentServerCommand(
+  env = process.env,
+  uvVersion,
+  findPython,
+) {
   const localPath = env.OH_AGENT_SERVER_LOCAL_PATH;
   const gitRef = env.OH_AGENT_SERVER_GIT_REF;
   const version = env.OH_AGENT_SERVER_VERSION;
 
-  const uvxArgs = buildUvxPythonArgs(env);
+  const uvxArgs = buildUvxPythonArgs(env, findPython);
   let source = "";
 
   if (localPath) {

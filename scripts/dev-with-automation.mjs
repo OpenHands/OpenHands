@@ -364,14 +364,11 @@ function validateLocalAutomationPath(localPath) {
  * Only the default release is held to config/python-constraints.txt; see
  * buildUvxConstraintsArgs in dev-safe.mjs.
  */
-function buildAutomationCommand(env = process.env, uvVersion) {
+function buildAutomationCommand(env = process.env, uvVersion, findPython) {
   const localPath = env.OH_AUTOMATION_LOCAL_PATH;
   const gitRef = env.OH_AUTOMATION_GIT_REF;
   const version = env.OH_AUTOMATION_VERSION;
   const repoUrl = env.OH_AUTOMATION_REPO || DEFAULT_AUTOMATION_REPO;
-
-  const uvxArgs = buildUvxPythonArgs(env);
-  let source = "";
 
   if (localPath) {
     // Run straight from a local checkout via `uv run --project`, so
@@ -391,6 +388,9 @@ function buildAutomationCommand(env = process.env, uvVersion) {
       source: `local (${localPath})`,
     };
   }
+
+  const uvxArgs = buildUvxPythonArgs(env, findPython);
+  let source = "";
 
   if (gitRef) {
     // Use git ref - refresh to ensure latest commit is fetched
