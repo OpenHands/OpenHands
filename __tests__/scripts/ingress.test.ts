@@ -264,6 +264,66 @@ describe("ingress.mjs CLI", () => {
     expect(output).toContain("/static");
     expect(output).toContain("http://localhost:3000");
   });
+
+  it("keeps '=' characters that belong to the backend URL", async () => {
+    const port = await getFreePort();
+    const backend =
+      "http://localhost:8000/?session_api_key=secret-token&mode=full";
+    const child = spawn(
+      process.execPath,
+      [ingressScript, "--port", port.toString(), "--route", `/api=${backend}`],
+      {
+        cwd: repoRoot,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+
+    await waitForPort(port, child);
+    await stopChild(child);
+
+    expect(output).toContain(`/api → ${backend}`);
+  });
+
+  it("rejects --route with a missing value instead of throwing", async () => {
+    const child = spawn(process.execPath, [ingressScript, "--route"], {
+      cwd: repoRoot,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+
+    const [code] = await once(child, "exit");
+
+    expect(code).toBe(1);
+    expect(stderr).toContain("Invalid --route");
+    expect(stderr).not.toContain("TypeError");
+  });
+
+  it("rejects --route values that omit the backend URL", async () => {
+    const child = spawn(process.execPath, [ingressScript, "--route", "/api"], {
+      cwd: repoRoot,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let stderr = "";
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk.toString();
+    });
+
+    const [code] = await once(child, "exit");
+
+    expect(code).toBe(1);
+    expect(stderr).toContain("Invalid --route");
+    expect(stderr).not.toContain("/api → undefined");
+  });
 });
 
 describe("ingress proxy functionality", () => {
