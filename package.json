@@ -180,7 +180,7 @@
     "oxlint-plugin-query": "0.3.0",
     "oxlint-tsgolint": "7.1.2000",
     "png2icons": "2.0.1",
-    "postcss-prefix-selector": "2.2.1",
+    "postcss-prefix-selector": "2.3.0",
     "prettier": "3.10.3",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
