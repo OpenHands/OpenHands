@@ -6,6 +6,7 @@ import {
   type ReactionEvent,
 } from "@openhands/typescript-client";
 import userEvent from "@testing-library/user-event";
+import { compiledClassStyle } from "../../../utils/compiled-class-style";
 import {
   ConversationClient,
   SettingsClient,
@@ -15,7 +16,6 @@ import {
   MessageReactions,
   useMessageReactions,
 } from "#/components/features/chat/message-reactions";
-import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
 import { conversationReactionsService } from "#/api/conversation-reactions-service/conversation-reactions-service.api";
 import { useEventStore } from "#/stores/use-event-store";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
@@ -66,16 +66,6 @@ function Row({
   );
 }
 
-const featureState = (enabled: boolean) => [
-  {
-    key: "conversation_reactions",
-    label: "Conversation reactions",
-    description: "",
-    default: false,
-    enabled,
-  },
-];
-
 describe("MessageReactions", () => {
   beforeEach(() => {
     useEventStore.getState().clearEvents();
@@ -95,10 +85,8 @@ describe("MessageReactions", () => {
     vi.restoreAllMocks();
   });
 
-  it("isolates an enabled Local flag from Cloud and restores it on return", async () => {
-    const list = vi
-      .spyOn(SettingsClient.prototype, "listExperimentalFeatures")
-      .mockResolvedValue(featureState(true));
+  it("offers reactions on Local and Cloud alike, without asking for a switch", async () => {
+    const list = vi.spyOn(SettingsClient.prototype, "listExperimentalFeatures");
     setRegisteredBackends([
       {
         id: "local",
@@ -122,21 +110,13 @@ describe("MessageReactions", () => {
       </ActiveBackendProvider>,
     );
     expect(await screen.findByTestId("add-reaction")).toBeInTheDocument();
-    list.mockClear();
 
     act(() => setActiveSelection({ backendId: "cloud", orgId: "qa-org" }));
-    expect(screen.queryByTestId("add-reaction")).not.toBeInTheDocument();
-    expect(list).not.toHaveBeenCalled();
-
-    act(() => setActiveSelection({ backendId: "local", orgId: null }));
     expect(await screen.findByTestId("add-reaction")).toBeInTheDocument();
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("shows the agent's reaction on the user's message", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     useEventStore.getState().addEvents([reaction("a", "eyes", "agent")]);
 
     renderWithProviders(<Row author="user" />);
@@ -149,10 +129,6 @@ describe("MessageReactions", () => {
   });
 
   it("keeps the latest reaction per emoji and source, for one message", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(false));
     useEventStore
       .getState()
       .addEvents([
@@ -175,43 +151,14 @@ describe("MessageReactions", () => {
     expect(screen.queryByTestId("reaction-tada")).not.toBeInTheDocument();
   });
 
-  it("shows no row on the agent's message while the feature is off, and a picker once it is on", async () => {
-    const list = vi
-      .spyOn(experimentalFeaturesService, "listExperimentalFeatures")
-      .mockResolvedValue(featureState(false));
-
-    const off = renderWithProviders(<Row author="agent" />);
-    await waitFor(() => expect(list).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(screen.getByTestId("row")).toHaveAttribute(
-        "data-visible",
-        "false",
-      ),
-    );
-    expect(screen.queryByTestId("add-reaction")).not.toBeInTheDocument();
-    off.unmount();
-
-    list.mockResolvedValue(featureState(true));
-    renderWithProviders(<Row author="agent" />);
-    expect(await screen.findByTestId("add-reaction")).toBeInTheDocument();
-  });
-
   it("does not offer reactions on a planning agent's message", async () => {
-    const list = vi
-      .spyOn(experimentalFeaturesService, "listExperimentalFeatures")
-      .mockResolvedValue(featureState(true));
-
     renderWithProviders(<Row author="agent" isFromPlanningAgent />);
 
-    await waitFor(() => expect(list).toHaveBeenCalled());
     expect(screen.getByTestId("row")).toHaveAttribute("data-visible", "false");
+    expect(screen.queryByTestId("add-reaction")).not.toBeInTheDocument();
   });
 
   it("closes the picker on Escape and returns focus to its button", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     const user = userEvent.setup();
 
     renderWithProviders(<Row author="agent" />);
@@ -225,10 +172,6 @@ describe("MessageReactions", () => {
   });
 
   it("opens the picker above its button, inside the chat, when it would overflow a narrow screen", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(390);
     const box = (left: number, width: number) =>
       ({
@@ -257,14 +200,14 @@ describe("MessageReactions", () => {
     );
     // Right edge kept 8px inside the 390px window: 390 - 8 - 164 = 218.
     expect(picker.style.getPropertyValue("--picker-shift")).toBe("-8px");
+    expect(await compiledClassStyle(picker.className)).toMatchObject({
+      left: "var(--picker-shift)",
+      bottom: "100%",
+    });
     rect.mockRestore();
   });
 
   it("opens the picker beside its button when it fits", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     const user = userEvent.setup();
 
     renderWithProviders(<Row author="agent" />);
@@ -277,13 +220,9 @@ describe("MessageReactions", () => {
   });
 
   it("shows the server's reason when a reaction fails", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     vi.spyOn(conversationReactionsService, "react").mockRejectedValue(
-      new HttpError(409, "Conflict", {
-        detail: "Conversation reactions are turned off",
+      new HttpError(400, "Bad Request", {
+        detail: "There is no agent message to react to.",
       }),
     );
     const user = userEvent.setup();
@@ -293,22 +232,18 @@ describe("MessageReactions", () => {
     await user.click(await screen.findByTestId("add-reaction"));
     await user.click(screen.getByTestId("reaction-picker-heart"));
 
-    // The helper reads the server's `detail`, here "Conversation reactions
-    // are turned off", and falls back to the translated message.
+    // The helper reads the server's `detail`, here "There is no agent
+    // message to react to.", and falls back to the translated message.
     await waitFor(() =>
       expect(displayApiErrorToast).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 409 }),
+        expect.objectContaining({ status: 400 }),
         "CHAT_INTERFACE$REACTION_FAILED",
       ),
     );
     expect(screen.queryByTestId("reaction-heart")).not.toBeInTheDocument();
   });
 
-  it("lets the user react to the agent's message while the feature is on", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
+  it("lets the user react to the agent's message", async () => {
     const react = vi
       .spyOn(conversationReactionsService, "react")
       .mockImplementation(async ({ emoji, removed }) =>
@@ -343,10 +278,6 @@ describe("MessageReactions", () => {
   });
 
   it("keeps each pending reaction until the server's events agree with it", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     vi.spyOn(conversationReactionsService, "react")
       .mockResolvedValueOnce(reaction("a", "heart", "user"))
       .mockResolvedValueOnce(reaction("bb", "+1", "user"))
@@ -390,10 +321,6 @@ describe("MessageReactions", () => {
   });
 
   it("keeps keyboard focus on the add button while a reaction is saved", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     let finish: () => void = () => {};
     vi.spyOn(conversationReactionsService, "react").mockImplementation(
       () =>
@@ -420,10 +347,6 @@ describe("MessageReactions", () => {
   });
 
   it("takes the user's own reaction off when its chip is clicked", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     const react = vi
       .spyOn(conversationReactionsService, "react")
       .mockResolvedValue(reaction("bb", "heart", "user", true));
@@ -440,10 +363,6 @@ describe("MessageReactions", () => {
   });
 
   it("keeps other optimistic choices when one request is acknowledged", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     const heartAdded = reaction("a", "heart", "user");
     const thumbAdded = reaction("bb", "+1", "user");
     const heartRemoved = reaction("ccc", "heart", "user", true);
@@ -496,10 +415,6 @@ describe("MessageReactions", () => {
   });
 
   it("does not resurrect a removed reaction when its earlier add arrives late", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     const added = reaction("a", "heart", "user");
     const removed = reaction("bb", "heart", "user", true);
     vi.spyOn(ConversationClient.prototype, "react")
@@ -536,10 +451,6 @@ describe("MessageReactions", () => {
   });
 
   it("rolls back only the failed choice when another acknowledgement arrives during the request", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     const heartAdded = reaction("a", "heart", "user");
     let rejectThumb!: (error: Error) => void;
     vi.spyOn(ConversationClient.prototype, "react")
@@ -567,10 +478,6 @@ describe("MessageReactions", () => {
   });
 
   it("keeps keyboard focus at the trigger and prevents activation while saving", async () => {
-    vi.spyOn(
-      experimentalFeaturesService,
-      "listExperimentalFeatures",
-    ).mockResolvedValue(featureState(true));
     let resolveReaction!: (event: ReactionEvent) => void;
     const react = vi
       .spyOn(ConversationClient.prototype, "react")

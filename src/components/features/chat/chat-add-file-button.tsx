@@ -88,13 +88,6 @@ export interface ChatAddFileButtonProps {
   handleFileIconClick: () => void;
   disabled?: boolean;
   /**
-   * Offer the "Switch agent profile" submenu. Computed by ChatInputActions:
-   * only while starting a new conversation (home or a blank conversation) and
-   * only when the backend has agent profiles (OSS-5735 — once a conversation
-   * starts, the agent profile is locked).
-   */
-  showAgentProfileSwitch?: boolean;
-  /**
    * Caller-owned actions appended to the menu's footer (e.g. Home's Plugins).
    * They stay reachable while `disabled`; the caller gates them itself.
    */
@@ -104,7 +97,6 @@ export interface ChatAddFileButtonProps {
 export function ChatAddFileButton({
   handleFileIconClick,
   disabled = false,
-  showAgentProfileSwitch = false,
   extraActions = [],
 }: ChatAddFileButtonProps) {
   const { t } = useTranslation("openhands");
@@ -218,7 +210,6 @@ export function ChatAddFileButton({
       {menuOpen && !onlyExtraActions && (
         <ToolsContextMenu
           onClose={() => setMenuOpen(false)}
-          showAgentProfileSwitch={showAgentProfileSwitch}
           onShowSkills={handleShowSkills}
           onShowPlugins={handleShowPlugins}
           onShowHooks={handleShowHooks}

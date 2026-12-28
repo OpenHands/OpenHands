@@ -282,7 +282,7 @@ export function MarsSessionPanel({ backend }: MarsSessionPanelProps) {
       data-testid="mars-session-panel"
       className="flex h-full min-h-0 w-full flex-col"
     >
-      <div className="-ml-2.5 box-border w-[calc(100%+0.625rem)] max-w-none">
+      <div className="-ml-2.5 box-border sidebar-section-bleed-width max-w-none">
         <div className="flex min-w-0 flex-nowrap items-center gap-x-1 py-2 pl-2.5 pr-2.5">
           <div ref={menuRef} className="relative min-w-0 flex-1">
             <button
@@ -319,7 +319,7 @@ export function MarsSessionPanel({ backend }: MarsSessionPanelProps) {
                 </p>
                 <div
                   className={cn(
-                    "max-h-[40vh] overflow-y-auto",
+                    "managed-agent-menu-height overflow-y-auto",
                     dropdownMenuListClassName,
                   )}
                 >

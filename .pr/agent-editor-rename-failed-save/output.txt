@@ -1,3 +1,0 @@
-## after: this branch (rename + switch on B + Save in the running app)
-assert body.profile.available_llm_profile_refs == ["A","B"]  <- api GET /api/agent-profiles/my-agent-renamed
-  hold: actual ["A","B"]

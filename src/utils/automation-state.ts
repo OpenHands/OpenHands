@@ -26,12 +26,15 @@ export const CONTINUE_CONVERSATION_DESTINATION = "continue_conversation";
 /**
  * The service keeps the sandbox of a `continue_conversation` automation alive
  * regardless of `keep_alive`, because the next event resumes its conversation.
+ * It does the same while All Hands Mode is on, because members follow up on
+ * the conversation after its run ended.
  */
 export function isKeepAliveForced(
-  automation: Pick<Automation, "trigger">,
+  automation: Pick<Automation, "trigger" | "all_hands_mode">,
 ): boolean {
   return (
-    automation.trigger.type === "event" &&
-    automation.trigger.destination === CONTINUE_CONVERSATION_DESTINATION
+    automation.all_hands_mode === true ||
+    (automation.trigger.type === "event" &&
+      automation.trigger.destination === CONTINUE_CONVERSATION_DESTINATION)
   );
 }

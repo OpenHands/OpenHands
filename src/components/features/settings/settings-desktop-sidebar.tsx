@@ -33,7 +33,7 @@ export function SettingsDesktopSidebar({
         "lg:sticky lg:top-8 lg:self-start lg:pl-8",
       )}
     >
-      <Typography.Text className="px-2 text-sm font-normal text-contrast">
+      <Typography.Text size="sm" className="px-2 text-contrast">
         {t(I18nKey.SETTINGS$TITLE)}
       </Typography.Text>
       <SettingsNavigationLinks navigationItems={navigationItems} />

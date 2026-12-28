@@ -170,4 +170,28 @@ describe("handleAutomationFormUpdateAction", () => {
     expect(result).toMatchObject(expectedResult);
     expect(getAutomationFormSession("conv-1")?.form?.name).toBe(expectedName);
   });
+
+  it("never lets the agent set a run budget", () => {
+    // Arrange
+    initializeAutomationFormSession("conv-1", {
+      prompt: "Review PRs",
+      kind: "prompt",
+      form: { runBudgetUsd: "5" },
+    });
+
+    // Act
+    const result = handleAutomationFormUpdateAction(
+      {
+        kind: AUTOMATION_FORM_UPDATE_ACTION_KIND,
+        fields: { name: "Reviewer", runBudgetUsd: "500" },
+        overwrite_user_edits: true,
+      },
+      "conv-1",
+      "event-1",
+    );
+
+    // Assert
+    expect(result.applied).toEqual(["name"]);
+    expect(getAutomationFormSession("conv-1")?.form?.runBudgetUsd).toBe("5");
+  });
 });

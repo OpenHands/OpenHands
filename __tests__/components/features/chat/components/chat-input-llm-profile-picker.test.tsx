@@ -1,23 +1,18 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderWithProviders } from "test-utils";
 
 const useChatInputLlmProfileStateMock = vi.fn();
-const useChatInputProfileStateMock = vi.fn();
-const useOptionalConversationIdMock = vi.fn();
 
 vi.mock("#/hooks/use-chat-input-llm-profile-state", () => ({
   useChatInputLlmProfileState: () => useChatInputLlmProfileStateMock(),
 }));
 vi.mock("#/hooks/use-chat-input-profile-state", () => ({
-  useChatInputProfileState: () => useChatInputProfileStateMock(),
-}));
-vi.mock("#/hooks/use-conversation-id", () => ({
-  useOptionalConversationId: () => useOptionalConversationIdMock(),
+  useChatInputProfileState: () => ({ isAvailable: true }),
 }));
 
 import { useFreeModelsStore } from "#/stores/free-models-store";
-import { ChatInputLlmProfilePicker } from "#/components/features/chat/components/chat-input-llm-profile-picker";
+import { ChatInputLlmProfileMenuContent } from "#/components/features/chat/components/chat-input-llm-profile-picker";
 
 const PROFILES = [
   {
@@ -35,7 +30,7 @@ const PROFILES = [
 ];
 
 const selectProfile = vi.fn();
-const selectAgentProfile = vi.fn();
+const onClose = vi.fn();
 
 function state(overrides = {}) {
   return {
@@ -50,42 +45,28 @@ function state(overrides = {}) {
   };
 }
 
-describe("ChatInputLlmProfilePicker", () => {
+// The menu renders <li> children for the <ul> its callers provide.
+const renderMenu = (onAddProfileToConversation?: () => void) =>
+  renderWithProviders(
+    <ul>
+      <ChatInputLlmProfileMenuContent
+        onClose={onClose}
+        onAddProfileToConversation={onAddProfileToConversation}
+      />
+    </ul>,
+  );
+
+describe("ChatInputLlmProfileMenuContent", () => {
   beforeEach(() => {
     selectProfile.mockReset();
-    selectAgentProfile.mockReset();
+    onClose.mockReset();
     useChatInputLlmProfileStateMock.mockReset();
     useChatInputLlmProfileStateMock.mockReturnValue(state());
-    useChatInputProfileStateMock.mockReset();
-    useChatInputProfileStateMock.mockReturnValue({
-      profiles: [
-        { id: "agent-default", name: "default", agent_kind: "openhands" },
-        { id: "agent-reviewer", name: "reviewer", agent_kind: "openhands" },
-      ],
-      currentProfileId: "agent-default",
-      currentProfileName: "default",
-      isInConversation: false,
-      isLoading: false,
-      isSwitching: false,
-      isAvailable: true,
-      selectProfile: selectAgentProfile,
-    });
-    useOptionalConversationIdMock.mockReset();
-    useOptionalConversationIdMock.mockReturnValue({ conversationId: "c1" });
     useFreeModelsStore.setState({
       freeModels: new Set(),
       defaultModel: null,
       defaultModelReady: false,
     });
-  });
-
-  it("renders nothing while loading or when there are no profiles", () => {
-    useChatInputLlmProfileStateMock.mockReturnValue(
-      state({ profiles: [], isLoading: false }),
-    );
-
-    const { container } = renderWithProviders(<ChatInputLlmProfilePicker />);
-    expect(container).toBeEmptyDOMElement();
   });
 
   it("renders the add action when no profiles are routed yet", () => {
@@ -98,12 +79,7 @@ describe("ChatInputLlmProfilePicker", () => {
       }),
     );
 
-    renderWithProviders(
-      <ChatInputLlmProfilePicker
-        onAddProfileToConversation={onAddProfileToConversation}
-      />,
-    );
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    renderMenu(onAddProfileToConversation);
     fireEvent.click(
       screen.getByTestId("chat-input-add-llm-profile-to-conversation"),
     );
@@ -112,10 +88,7 @@ describe("ChatInputLlmProfilePicker", () => {
   });
 
   it("hides the settings link when conversation add flow is available", () => {
-    const { container } = renderWithProviders(
-      <ChatInputLlmProfilePicker onAddProfileToConversation={() => {}} />,
-    );
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    const { container } = renderMenu(() => {});
 
     expect(
       screen.getByTestId("chat-input-add-llm-profile-to-conversation"),
@@ -125,64 +98,16 @@ describe("ChatInputLlmProfilePicker", () => {
     ).toBeNull();
   });
 
-  it("labels the pill with the current profile name", () => {
-    renderWithProviders(<ChatInputLlmProfilePicker />);
-    expect(screen.getByTestId("chat-input-llm-profile")).toHaveTextContent(
-      "Fast",
-    );
-  });
-
-  it("fits the upward menu above its trigger and follows scrolling", () => {
-    renderWithProviders(<ChatInputLlmProfilePicker />);
-    const trigger = screen.getByTestId("chat-input-llm-profile");
-    const rect = vi.spyOn(trigger, "getBoundingClientRect");
-    rect.mockReturnValue({ top: 200 } as DOMRect);
-    fireEvent.click(trigger);
-    const menu = screen.getByTestId("chat-input-llm-profile-popover");
-    expect(menu.style.getPropertyValue("--llm-profile-menu-max-height")).toBe(
-      "184px",
-    );
-
-    rect.mockReturnValue({ top: 100 } as DOMRect);
-    act(() => window.dispatchEvent(new Event("scroll")));
-    expect(menu.style.getPropertyValue("--llm-profile-menu-max-height")).toBe(
-      "84px",
-    );
-    rect.mockRestore();
-  });
-
   it("live-switches to the picked profile", () => {
-    renderWithProviders(<ChatInputLlmProfilePicker />);
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    renderMenu();
     fireEvent.click(screen.getByTestId("chat-input-llm-profile-option-Smart"));
 
     expect(selectProfile).toHaveBeenCalledWith("Smart");
+    expect(onClose).toHaveBeenCalled();
   });
 
-  it.each(["pill", "option"])(
-    "closes on Escape with focus on the %s and returns focus to the pill",
-    (focusTarget) => {
-      renderWithProviders(<ChatInputLlmProfilePicker />);
-      const pill = screen.getByTestId("chat-input-llm-profile");
-      pill.focus();
-      fireEvent.click(pill);
-      const option = screen.getByTestId("chat-input-llm-profile-option-Smart");
-      const focused = focusTarget === "option" ? option : pill;
-      focused.focus();
-      fireEvent.keyDown(focused, { key: "Escape" });
-
-      expect(
-        screen.queryByTestId("chat-input-llm-profile-popover"),
-      ).not.toBeInTheDocument();
-      expect(pill).toHaveAttribute("aria-expanded", "false");
-      expect(pill).toHaveFocus();
-      expect(selectProfile).not.toHaveBeenCalled();
-    },
-  );
-
   it("does not switch when the current profile is re-selected", () => {
-    renderWithProviders(<ChatInputLlmProfilePicker />);
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    renderMenu();
     fireEvent.click(screen.getByTestId("chat-input-llm-profile-option-Fast"));
 
     expect(selectProfile).not.toHaveBeenCalled();
@@ -193,8 +118,7 @@ describe("ChatInputLlmProfilePicker", () => {
       state({ canSwitchProfile: false }),
     );
 
-    renderWithProviders(<ChatInputLlmProfilePicker />);
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    renderMenu();
 
     expect(
       screen.getByTestId("chat-input-llm-profile-current"),
@@ -224,8 +148,7 @@ describe("ChatInputLlmProfilePicker", () => {
       }),
     );
 
-    renderWithProviders(<ChatInputLlmProfilePicker />);
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    renderMenu();
 
     expect(
       screen.getByText("OpenHands DeepSeek V4 Flash (free)"),
@@ -244,8 +167,7 @@ describe("ChatInputLlmProfilePicker", () => {
       }),
     );
 
-    renderWithProviders(<ChatInputLlmProfilePicker />);
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    renderMenu();
 
     expect(
       screen.getByTestId("chat-input-llm-profile-current"),
@@ -254,78 +176,20 @@ describe("ChatInputLlmProfilePicker", () => {
 
   it("calls the add-to-conversation action from the profile menu", () => {
     const onAddProfileToConversation = vi.fn();
-    renderWithProviders(
-      <ChatInputLlmProfilePicker
-        onAddProfileToConversation={onAddProfileToConversation}
-      />,
-    );
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    renderMenu(onAddProfileToConversation);
     fireEvent.click(
       screen.getByTestId("chat-input-add-llm-profile-to-conversation"),
     );
 
     expect(onAddProfileToConversation).toHaveBeenCalledTimes(1);
-    expect(
-      screen.queryByTestId("chat-input-llm-profile-popover"),
-    ).not.toBeInTheDocument();
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("links to the agent settings page", () => {
-    const { container } = renderWithProviders(<ChatInputLlmProfilePicker />);
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
+    const { container } = renderMenu();
 
     const link = container.ownerDocument.querySelector('a[href="/agents"]');
     expect(link).not.toBeNull();
     expect(link).toHaveTextContent("DO_AGENTS$MANAGE");
-  });
-
-  it("shows agent and scoped LLM choices together on the home page", () => {
-    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-
-    const { container } = renderWithProviders(<ChatInputLlmProfilePicker />);
-    expect(screen.getByTestId("chat-input-llm-profile")).toHaveTextContent(
-      "Fast",
-    );
-    expect(screen.getByTestId("chat-input-home-agent-icon")).toHaveTextContent(
-      "D",
-    );
-
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
-
-    expect(
-      screen.getByTestId("chat-input-home-agent-profile-option-default"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId("chat-input-home-agent-profile-option-reviewer"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId("chat-input-llm-profile-option-Fast"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId("chat-input-llm-profile-option-Smart"),
-    ).toBeInTheDocument();
-    expect(
-      container.ownerDocument.querySelectorAll('a[href="/agents"]'),
-    ).toHaveLength(1);
-    expect(
-      container.ownerDocument.querySelector('a[href="/settings/llm"]'),
-    ).toBeNull();
-  });
-
-  it("switches agent profiles from the home combined menu", () => {
-    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
-
-    renderWithProviders(<ChatInputLlmProfilePicker />);
-    fireEvent.click(screen.getByTestId("chat-input-llm-profile"));
-    fireEvent.click(
-      screen.getByTestId("chat-input-home-agent-profile-option-reviewer"),
-    );
-
-    expect(selectAgentProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "reviewer" }),
-    );
-    expect(
-      screen.queryByTestId("chat-input-llm-profile-popover"),
-    ).not.toBeInTheDocument();
   });
 });

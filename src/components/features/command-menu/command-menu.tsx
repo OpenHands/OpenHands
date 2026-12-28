@@ -15,6 +15,7 @@ import { useCommandMenuStore } from "#/stores/command-menu-store";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useTurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-project";
 import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
+import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
 import { useSidebarStore } from "#/stores/sidebar-store";
 import { cn } from "#/utils/utils";
 import { buildAgentCanvasPath } from "#/utils/base-path";
@@ -99,7 +100,7 @@ export function CommandMenu() {
 function CommandMenuDialog() {
   const { t } = useTranslation("openhands");
   const { navigate } = useNavigation();
-  const { backend } = useActiveBackend();
+  const { backend, orgId } = useActiveBackend();
   const close = useCommandMenuStore((state) => state.close);
   const [query, setQuery] = React.useState(EMPTY_QUERY);
   const [activeIndex, setActiveIndex] = React.useState(0);
@@ -123,6 +124,10 @@ function CommandMenuDialog() {
   const { data: activeConversation } = useActiveConversation();
   const turnIntoProject = useTurnIntoProjectCommand(activeConversation);
   const agentProfilesAvailable = useUnifiedAgentProfilesAvailability();
+  const canManageOrgProfiles = useCanManageOrgProfiles();
+  const providerConnectionsAvailable =
+    canManageOrgProfiles &&
+    (backend.kind === "local" || (backend.kind === "cloud" && !!orgId));
 
   const items = React.useMemo(
     () =>
@@ -132,11 +137,13 @@ function CommandMenuDialog() {
         includeDesktopSidebarToggle: !isSidebarRailHidden,
         turnIntoProject,
         agentProfilesAvailable,
+        providerConnectionsAvailable,
       }),
     [
       agentProfilesAvailable,
       backend.kind,
       isSidebarRailHidden,
+      providerConnectionsAvailable,
       turnIntoProject,
     ],
   );

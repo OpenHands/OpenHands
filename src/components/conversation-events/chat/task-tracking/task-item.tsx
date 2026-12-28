@@ -38,12 +38,13 @@ export function TaskItem({ task }: TaskItemProps) {
       <div className="shrink-0">{icon}</div>
       <div className="flex flex-col items-start justify-center leading-5 text-nowrap whitespace-pre font-normal">
         <Typography.Text
-          className={cn("text-xs text-contrast", isDoneStatus && "text-muted")}
+          size="xs"
+          className={cn("text-contrast", isDoneStatus && "text-muted")}
         >
           {task.title}
         </Typography.Text>
         {task.notes && (
-          <Typography.Text className="text-3xs text-muted">
+          <Typography.Text size="3xs" className="text-muted">
             {t(I18nKey.TASK_TRACKING_OBSERVATION$TASK_NOTES)}: {task.notes}
           </Typography.Text>
         )}

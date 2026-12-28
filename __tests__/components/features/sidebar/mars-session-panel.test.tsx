@@ -1,3 +1,4 @@
+import { compiledClassStyle } from "../../../utils/compiled-class-style";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -173,6 +174,22 @@ describe("MarsSessionPanel", () => {
     expect(
       screen.getByTestId("mars-session-panel-agent-menu"),
     ).toBeInTheDocument();
+    const panel = screen.getByTestId("mars-session-panel");
+    const header = panel.firstElementChild!;
+    expect(
+      (await compiledClassStyle(header.getAttribute("class")!)).width.replace(
+        /\s/g,
+        "",
+      ),
+    ).toBe("calc(100%+0.625rem)");
+    const menu = screen.getByTestId("mars-session-panel-agent-menu");
+    const list =
+      menu.querySelector('[role="menu"]') ??
+      menu.querySelector(".overflow-y-auto");
+    expect(list).not.toBeNull();
+    expect(
+      (await compiledClassStyle(list!.getAttribute("class")!))["max-height"],
+    ).toBe("40vh");
     await userEvent.keyboard("{Escape}");
     expect(
       screen.queryByTestId("mars-session-panel-agent-menu"),

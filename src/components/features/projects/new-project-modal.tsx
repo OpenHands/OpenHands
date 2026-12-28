@@ -22,6 +22,9 @@ import {
   formControlMultilineFieldClassName,
 } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
+import { FolderBrowserModal } from "#/components/features/home/workspace-dropdown/folder-browser-modal";
+import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useConversationWorkspace } from "#/hooks/query/use-conversation-workspace";
 import { useLocalWorkspaces } from "#/hooks/query/use-local-workspaces";
 import { resolveNewConversationWorkspace } from "#/api/conversation-workspace";
 import { buildConversationLaunchPolicies } from "#/api/agent-server-adapter";
@@ -47,7 +50,23 @@ interface NewProjectModalProps {
  * the project begins like Turn into project: the coordinator's first
  * message names that conversation, and the dialog lands on the coordinator.
  */
-export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
+export function NewProjectModal(props: NewProjectModalProps) {
+  const { backend, orgId } = useActiveBackend();
+  // Folders, profiles and source conversations belong to this backend only.
+  return (
+    <NewProjectForm
+      key={JSON.stringify([
+        backend.id,
+        backend.host,
+        backend.connectionRevision,
+        orgId,
+      ])}
+      {...props}
+    />
+  );
+}
+
+function NewProjectForm({ onClose, onCreated }: NewProjectModalProps) {
   const { t } = useTranslation("openhands");
   const queryClient = useQueryClient();
   const { data: profiles } = useAgentProfiles();
@@ -55,7 +74,11 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
   const [name, setName] = React.useState("");
   const [goal, setGoal] = React.useState("");
   const [workerProfileId, setWorkerProfileId] = React.useState("");
-  const [workspace, setWorkspace] = React.useState("");
+  const [selectedWorkspace, setWorkspace] = React.useState("");
+  const [browsing, setBrowsing] = React.useState(false);
+  const { isolated, unsupportedMessage, serverInfoLoading } =
+    useConversationWorkspace();
+  const workspace = isolated ? "" : selectedWorkspace;
   const { data: workspaces } = useLocalWorkspaces();
   const [source, setSource] = React.useState<TurnIntoProjectSource | null>(
     null,
@@ -88,7 +111,7 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
       });
     }
   };
-  // The source's folder may not be among the listed workspaces.
+  // A browsed or source-conversation folder may not be registered.
   const workspaceOptions = (workspaces?.workspaces ?? []).map((w) => ({
     path: w.path,
     name: w.name,
@@ -153,14 +176,17 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
       displayApiErrorToast(error, t(I18nKey.PROJECTS$CREATE_FAILED)),
   });
 
-  const canCreate = name.trim().length > 0 && !isPending;
+  const canCreate = name.trim().length > 0 && !isPending && !serverInfoLoading;
 
-  return (
+  const form = (
     <ModalBackdrop onClose={onClose} aria-label={t(I18nKey.PROJECTS$NEW)}>
       <ModalBody
         width="md"
         testID="new-project-modal"
-        className={cn("items-stretch", MODAL_MAX_WIDTH_VIEWPORT)}
+        className={cn(
+          "items-stretch max-h-dvh overflow-y-auto",
+          MODAL_MAX_WIDTH_VIEWPORT,
+        )}
       >
         <form
           className="flex flex-col gap-4"
@@ -247,16 +273,33 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
               data-testid="new-project-workspace"
               className={formControlFieldClassName}
               value={workspace}
-              onChange={(event) => setWorkspace(event.target.value)}
+              disabled={isolated || serverInfoLoading || isPending}
+              onChange={(event) => {
+                sourceId.current = undefined;
+                pickedFolder.current = undefined;
+                setWorkspace(event.target.value);
+              }}
             >
               <option value="">{t(I18nKey.PROJECTS$WORKSPACE_NEW)}</option>
-              {workspaceOptions.map((w) => (
-                <option key={w.path} value={w.path} title={w.path}>
-                  {w.name}
-                </option>
-              ))}
+              {!isolated &&
+                workspaceOptions.map((w) => (
+                  <option key={w.path} value={w.path} title={w.path}>
+                    {w.name}
+                  </option>
+                ))}
             </select>
           </label>
+          <BrandButton
+            type="button"
+            variant="secondary"
+            isDisabled={isolated || serverInfoLoading || isPending}
+            onClick={() => setBrowsing(true)}
+          >
+            {t(I18nKey.PROJECTS$BROWSE_SERVER_FOLDERS)}
+          </BrandButton>
+          {unsupportedMessage && (
+            <p className="text-xs text-muted">{unsupportedMessage}</p>
+          )}
           <p className="text-xs text-muted">
             {t(I18nKey.PROJECTS$COORDINATOR_CREATED_HINT)}
           </p>
@@ -277,5 +320,25 @@ export function NewProjectModal({ onClose, onCreated }: NewProjectModalProps) {
         </form>
       </ModalBody>
     </ModalBackdrop>
+  );
+
+  return (
+    <>
+      {(!browsing || isolated) && form}
+      {!isolated && !serverInfoLoading && (
+        <FolderBrowserModal
+          isOpen={browsing}
+          title={t(I18nKey.PROJECTS$BROWSE_SERVER_FOLDERS)}
+          confirmLabel={t(I18nKey.PROJECTS$USE_FOLDER)}
+          onClose={() => setBrowsing(false)}
+          onAdd={([folder]) => {
+            if (!folder) return;
+            sourceId.current = undefined;
+            pickedFolder.current = undefined;
+            setWorkspace(folder.path);
+          }}
+        />
+      )}
+    </>
   );
 }

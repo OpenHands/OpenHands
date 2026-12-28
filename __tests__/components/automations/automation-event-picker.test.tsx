@@ -1,6 +1,10 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
+import { parse } from "postcss";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AutomationEventPicker } from "#/components/features/automations/setup/automation-event-picker";
 
@@ -32,7 +36,58 @@ function Editor({ initial = "" }: { initial?: string }) {
   );
 }
 
+afterEach(() => vi.restoreAllMocks());
+
 describe("automation event picker", () => {
+  it("keeps the measured list cap in pixels across resize, scroll and reopening", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Editor />);
+    const input = screen.getByRole("combobox");
+    const control = input.parentElement!;
+    let bottom = window.innerHeight - 216;
+    vi.spyOn(control, "getBoundingClientRect").mockImplementation(
+      () => ({ bottom }) as DOMRect,
+    );
+    await user.click(input);
+    const menu = screen.getByRole("listbox");
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const selectors = new Set(
+      [...menu.classList].map(
+        (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+      ),
+    );
+    let maxHeight: string | undefined;
+    parse(compiler.build([...menu.classList])).walkRules((rule) => {
+      if (!selectors.has(rule.selector)) return;
+      rule.walkDecls("max-height", (decl) => {
+        maxHeight = decl.value;
+      });
+    });
+    expect(maxHeight).toMatch(/^var\(--[\w-]+\)$/);
+    const measuredHeight = () =>
+      menu.style.getPropertyValue(maxHeight!.slice(4, -1));
+    expect(measuredHeight()).toBe("200px");
+    expect(menu.style.maxHeight).toBe("");
+
+    bottom = window.innerHeight - 80;
+    fireEvent.resize(window);
+    expect(measuredHeight()).toBe("120px");
+    bottom = 0;
+    fireEvent.scroll(window);
+    expect(measuredHeight()).toBe("288px");
+
+    await user.keyboard("{Escape}");
+    bottom = window.innerHeight - 256;
+    fireEvent.scroll(window);
+    expect(measuredHeight()).toBe("288px");
+    await user.click(input);
+    expect(measuredHeight()).toBe("240px");
+    unmount();
+  });
+
   it("gives the event list toggle a distinct accessible name", async () => {
     const user = userEvent.setup();
     render(<Editor />);
