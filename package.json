@@ -142,7 +142,7 @@
     "@playwright/test": "1.66.1",
     "@react-router/dev": "8.5.5",
     "@shadcn/lint": "0.2.5",
-    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/core": "10.2.0",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/node": "4.3.5",
     "@tailwindcss/typography": "0.5.20",
