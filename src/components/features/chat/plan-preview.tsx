@@ -71,7 +71,12 @@ export function PlanPreview({
       {/* Header */}
       <div className="border-b border-border flex h-10.25 items-center px-2 gap-1">
         <LessonPlanIcon width={18} height={18} color="var(--oh-muted)" />
-        <Typography.Text className="font-normal text-2xs text-contrast tracking-metadata leading-4">
+        <Typography.Text
+          size="2xs"
+          tracking="metadata"
+          leading="4"
+          className="text-contrast"
+        >
           {t(I18nKey.COMMON$PLAN_MD)}
         </Typography.Text>
         <div className="flex-1" />
@@ -81,7 +86,12 @@ export function PlanPreview({
           className="flex items-center gap-1 hover:opacity-80 transition-opacity cursor-pointer"
           data-testid="plan-preview-view-button"
         >
-          <Typography.Text className="font-normal text-2xs text-contrast tracking-metadata leading-4">
+          <Typography.Text
+            size="2xs"
+            tracking="metadata"
+            leading="4"
+            className="text-contrast"
+          >
             {t(I18nKey.COMMON$VIEW)}
           </Typography.Text>
           <ArrowUpRight className="text-contrast" size={18} />
@@ -129,9 +139,13 @@ export function PlanPreview({
           )}
           data-testid="plan-preview-build-button"
         >
-          <Typography.Text className="font-normal text-sm text-contrast-foreground leading-5">
+          <Typography.Text
+            size="sm"
+            leading="5"
+            className="text-contrast-foreground"
+          >
             {t(I18nKey.COMMON$BUILD)}{" "}
-            <Typography.Text className="font-normal text-contrast-foreground">
+            <Typography.Text className="text-contrast-foreground">
               ⌘↩
             </Typography.Text>
           </Typography.Text>

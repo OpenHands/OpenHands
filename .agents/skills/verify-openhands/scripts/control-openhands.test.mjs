@@ -51,6 +51,7 @@ import {
   unnamedControls,
 } from "./lib/testids.mjs";
 import { tmuxPathFor } from "./lib/tmux-path.mjs";
+import { runPins } from "./lib/run-pins.mjs";
 import { browserCallLimit } from "./lib/call-limit.mjs";
 import { HeldKeys, keyDownArguments } from "./lib/held-keys.mjs";
 import { agentProfileRepoint } from "./lib/agent-profile-repoint.mjs";
@@ -408,6 +409,15 @@ test("launch pins backend versions by flag and fixtures cover tarballs", () => {
     encoding: "utf8",
   });
   assert.match(fixture.stdout, /fixture tarball/);
+});
+
+test("run pins record the backend a launch flag chose", () => {
+  const versions = { agentServer: "1.73.1", agentCanvas: "1.57.0", automation: "2.1.0" };
+  assert.deepEqual(runPins(versions, {}), versions);
+  assert.equal(runPins(versions, { OH_AUTOMATION_VERSION: "1.43.1" }).automation, "1.43.1");
+  assert.equal(runPins(versions, { OH_AGENT_SERVER_GIT_REF: "main" }).agentServer, "ref:main");
+  assert.equal(runPins(versions, { OH_AUTOMATION_LOCAL_PATH: "/src/automation" }).automation, "path:/src/automation");
+  assert.equal(runPins(versions, { OH_AUTOMATION_VERSION: "1.43.1" }).agentServer, "1.73.1");
 });
 
 test("restart takes machine settings from the current shell, run settings from the saved env", () => {

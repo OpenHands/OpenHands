@@ -19,6 +19,8 @@ export interface AutomationSetupFormValues {
   factoryId: string;
   /** Who can see the automation; absent means the whole organization. */
   visibility?: AutomationVisibility;
+  /** All Hands Mode, for an automation that runs as a service account; absent means off. */
+  allHandsMode?: boolean;
   prompt: string;
   repository: string;
   pluginSource: string;
@@ -43,6 +45,8 @@ export interface AutomationSetupFormValues {
   agentProfileId: string;
   showTimeout: boolean;
   timeoutSeconds: string;
+  /** Run budget in USD as typed; empty means none. */
+  runBudgetUsd: string;
 }
 
 export type AutomationSetupField = keyof AutomationSetupFormValues;
@@ -94,10 +98,20 @@ export interface AutomationSetupDraft {
    */
   existingVisibility?: AutomationVisibility;
   /**
+   * The edited automation's saved run budget: `null` for none. Absent when the
+   * service did not report one, so the form neither shows nor sends it.
+   */
+  existingMaxBudgetPerRun?: number | null;
+  /**
    * The form's event key is the GitHub default the setup form generated,
    * not one a person or the agent chose or a saved event trigger stored.
    */
   generatedEventKey?: boolean;
+  /**
+   * The edited automation's All Hands Mode. Set only when it can be changed:
+   * the automation runs as a service account and the service reports it.
+   */
+  existingAllHandsMode?: boolean;
   form?: AutomationSetupFormPatch;
   fieldMetadata?: Partial<
     Record<AutomationSetupField, AutomationSetupFieldMetadata>

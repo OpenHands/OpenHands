@@ -12,18 +12,24 @@ export function SkillContent({ content }: SkillContentProps) {
 
   return (
     <div className="mt-2">
-      <Typography.Text className="text-sm font-semibold text-text-tertiary mb-2">
+      <Typography.Text
+        size="sm"
+        weight="semibold"
+        className="text-text-tertiary mb-2"
+      >
         {t(I18nKey.COMMON$CONTENT)}
       </Typography.Text>
       <Pre
         size="small"
+        background="dark"
+        textColor="light"
         font="mono"
         lineHeight="relaxed"
         padding="medium"
         borderRadius="medium"
         maxHeight="small"
         overflow="auto"
-        className="mt-2 border border-border bg-canvas-base text-text-tertiary"
+        className="mt-2 border border-border"
       >
         {content || t(I18nKey.SKILLS_MODAL$NO_CONTENT)}
       </Pre>

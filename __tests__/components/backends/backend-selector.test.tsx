@@ -162,7 +162,7 @@ beforeEach(() => {
   vi.mocked(ServerClient).mockReset();
   vi.mocked(ServerClient).mockImplementation(function ServerClientMock() {
     return {
-      getServerInfo: vi.fn().mockResolvedValue({ version: "1.70.0" }),
+      getServerInfo: vi.fn().mockResolvedValue({ version: "1.71.1" }),
     } as unknown as ServerClient;
   });
   vi.mocked(SettingsClient).mockReset();

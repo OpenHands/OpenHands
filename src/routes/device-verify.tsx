@@ -116,7 +116,7 @@ export default function DeviceVerify() {
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+                className="px-4 py-2 bg-primary rounded-md hover:bg-primary/90"
               >
                 {t(I18nKey.DEVICE$TRY_AGAIN)}
               </button>
@@ -145,7 +145,7 @@ export default function DeviceVerify() {
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <div className="flex flex-col items-center gap-6 w-full max-w-md">
           <div className="flex-1 min-w-0 max-w-md w-full mx-auto p-6 bg-surface-raised rounded-2xl shadow-lg border border-border-subtle">
-            <H1 className="text-2xl mb-4 text-center">
+            <H1 size="compact" className="mb-4 text-center">
               {t(I18nKey.DEVICE$AUTHORIZATION_REQUEST)}
             </H1>
             <div className="mb-6 p-4 bg-canvas-base rounded-lg border border-border-subtle">
@@ -193,7 +193,7 @@ export default function DeviceVerify() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="max-w-md w-full mx-auto p-6 bg-surface-raised rounded-lg shadow-lg">
-          <H1 className="text-2xl mb-4 text-center">
+          <H1 size="compact" className="mb-4 text-center">
             {t(I18nKey.DEVICE$AUTHORIZATION_TITLE)}
           </H1>
           <p className="text-muted mb-6 text-center">
@@ -218,7 +218,7 @@ export default function DeviceVerify() {
             </div>
             <button
               type="submit"
-              className="w-full px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+              className="w-full px-4 py-2 bg-primary rounded-md hover:bg-primary/90"
             >
               {t(I18nKey.DEVICE$CONTINUE)}
             </button>
@@ -242,7 +242,9 @@ export default function DeviceVerify() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">
       <div className="max-w-md w-full mx-auto p-6 bg-surface-raised rounded-lg shadow-lg text-center">
-        <H1 className="text-2xl mb-4">{t(I18nKey.DEVICE$AUTH_REQUIRED)}</H1>
+        <H1 size="compact" className="mb-4">
+          {t(I18nKey.DEVICE$AUTH_REQUIRED)}
+        </H1>
         <p className="text-muted">{t(I18nKey.DEVICE$SIGN_IN_PROMPT)}</p>
       </div>
     </div>

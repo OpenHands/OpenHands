@@ -171,7 +171,8 @@ vi.mock("#/utils/custom-toast-handlers", () => ({
   displayErrorToast: mocks.errorToast,
 }));
 
-vi.mock("#/utils/automation-export", () => ({
+vi.mock("#/utils/automation-export", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#/utils/automation-export")>()),
   serializeAutomation: mocks.serializeAutomation,
   parseAutomationFile: mocks.parseAutomationFile,
   getAutomationExportFilename: mocks.exportFilename,

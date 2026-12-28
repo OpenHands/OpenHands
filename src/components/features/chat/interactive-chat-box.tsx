@@ -17,6 +17,7 @@ import { isTaskPolling } from "#/utils/utils";
 import { setConversationState } from "#/utils/conversation-local-storage";
 
 interface InteractiveChatBoxProps {
+  inputRef?: React.RefObject<HTMLDivElement | null>;
   onSubmit: (message: string, images: File[], files: File[]) => void;
   disabled?: boolean;
   hasStartedConversation?: boolean;
@@ -28,6 +29,7 @@ interface InteractiveChatBoxProps {
 
 export function InteractiveChatBox({
   onSubmit,
+  inputRef,
   disabled = false,
   hasStartedConversation,
   showGitControlBar = true,
@@ -100,6 +102,7 @@ export function InteractiveChatBox({
   return (
     <div data-testid="interactive-chat-box">
       <CustomChatInput
+        inputRef={inputRef}
         disabled={isDisabled}
         isNewConversationPending={disabled}
         hasStartedConversation={hasStartedConversation}

@@ -15,7 +15,6 @@ import toast from "react-hot-toast";
 import { HomeChatLauncher } from "#/components/features/home/home-chat-launcher";
 import { ConversationLaunchView } from "#/components/features/chat/conversation-launch-view";
 import { useGitLabRelayHandoffStore } from "#/stores/gitlab-relay-handoff-store";
-import type { WorkspaceMode } from "#/api/conversation-metadata-store";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import AutomationService from "#/api/automation-service/automation-service.api";
 import * as CloudGitProvidersService from "#/api/cloud/git-providers-service.api";
@@ -330,72 +329,6 @@ vi.mock("#/components/features/home/open-repository-dialog", () => ({
         confirm
       </button>
     ) : null,
-}));
-
-// HomeGitControlBarPreview pulls in settings + provider hooks we don't care
-// about for these tests. It's purely presentational once a selection is
-// confirmed, so a thin stub is sufficient.
-vi.mock("#/components/features/home/home-git-control-bar-preview", () => ({
-  HomeGitControlBarPreview: ({
-    workspaceMode,
-    workspaceModes,
-    backendKind,
-    onRepoClick,
-    repository,
-    onClear,
-    onWorkspaceModeChange,
-  }: {
-    workspaceMode: WorkspaceMode;
-    workspaceModes: WorkspaceMode[];
-    backendKind: "local" | "cloud";
-    onRepoClick: () => void;
-    repository?: { full_name: string } | null;
-    onClear: () => void;
-    onWorkspaceModeChange: (mode: WorkspaceMode) => void;
-  }) => (
-    <div data-testid="stub-git-control-bar-preview">
-      <button
-        type="button"
-        data-testid="stub-preview-repo-click"
-        onClick={onRepoClick}
-      />
-      <span data-testid="stub-preview-repository">
-        {repository?.full_name ?? "none"}
-      </span>
-      <button
-        type="button"
-        data-testid="stub-clear-selection"
-        onClick={onClear}
-      >
-        Clear
-      </button>
-      <span data-testid="stub-workspace-mode">
-        {backendKind}:{workspaceMode}
-      </span>
-      <span data-testid="stub-workspace-modes">{workspaceModes.join(",")}</span>
-      <button
-        type="button"
-        data-testid="stub-workspace-mode-docker-container"
-        onClick={() => onWorkspaceModeChange("docker_container")}
-      >
-        Docker
-      </button>
-      <button
-        type="button"
-        data-testid="stub-workspace-mode-new-worktree"
-        onClick={() => onWorkspaceModeChange("new_worktree")}
-      >
-        Worktree
-      </button>
-      <button
-        type="button"
-        data-testid="stub-workspace-mode-local-repo"
-        onClick={() => onWorkspaceModeChange("local_repo")}
-      >
-        Local
-      </button>
-    </div>
-  ),
 }));
 
 // Stub the picker modal: pressing it selects one plugin then closes, mirroring
@@ -1333,6 +1266,13 @@ describe("HomeChatLauncher", () => {
 
       await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
       expect(createSpy.mock.lastCall?.[0]?.llmProfile).toBe(expected);
+      // Submission precedes plugin bookkeeping and the launch's global cleanup.
+      // Finish that work before the next test seeds a new home selection.
+      await waitFor(() =>
+        expect(
+          Object.values(useConversationLaunchStore.getState().launches),
+        ).toEqual([expect.objectContaining({ targetId: "conv-abc" })]),
+      );
     },
   );
 

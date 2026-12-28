@@ -15,7 +15,11 @@ export function SkillTriggers({ triggers }: SkillTriggersProps) {
 
   return (
     <div className="mt-2 mb-3">
-      <Typography.Text className="text-sm font-semibold text-text-tertiary mb-2">
+      <Typography.Text
+        size="sm"
+        weight="semibold"
+        className="text-text-tertiary mb-2"
+      >
         {t(I18nKey.COMMON$TRIGGERS)}
       </Typography.Text>
       <div className="mt-2 flex flex-wrap gap-1">

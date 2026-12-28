@@ -21,6 +21,7 @@ export const usePaginatedConversations = (
   const hasConversationScope =
     active.backend.kind !== "cloud" || !!active.orgId;
 
+  // eslint-disable-next-line query/exhaustive-deps -- The key holds the backend's id, not the Backend object and its API key; queryFn reads that backend.
   return useInfiniteQuery({
     // Include the active backend identity so each (backend, org) pair
     // maintains its own paginated cache. Switching backends naturally
@@ -31,14 +32,13 @@ export const usePaginatedConversations = (
       active.backend.id,
       active.orgId,
     ),
-    queryFn: async ({ pageParam }) => {
-      const result = await AgentServerConversationService.searchConversations(
-        limit,
-        pageParam,
-      );
-
-      return result;
-    },
+    // Every page, including each page of a later refetch, reads from the
+    // scope this cache entry was created for, even after a switch.
+    queryFn: ({ pageParam }) =>
+      AgentServerConversationService.searchConversations(limit, pageParam, {
+        backend: active.backend,
+        orgId: active.orgId,
+      }),
     enabled: !!userIsAuthenticated && hasBackend && hasConversationScope,
     getNextPageParam: (lastPage: AppConversationPage) => lastPage.next_page_id,
     initialPageParam: undefined as string | undefined,

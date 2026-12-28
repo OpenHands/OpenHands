@@ -6,6 +6,7 @@ import { ensureDefaultAgentProfileMigrated } from "#/hooks/use-migrate-default-a
 import { useTranslation } from "react-i18next";
 import { AgentProfilesManager } from "./agent-profiles-manager";
 import { ProfileChoiceList } from "./profile-choice-list";
+import { ProviderConnectionsSection } from "./provider-connections-section";
 import { mergeAgentProfileSaveInput } from "./merge-agent-profile-save-input";
 import { newProfileSeed } from "./new-profile-seed";
 import { ProfileNameInput } from "#/components/features/settings/llm-profiles/profile-name-input";
@@ -580,6 +581,7 @@ export function AgentProfilesLocalView() {
           onAddProfile={handleAddProfile}
           onEditProfile={handleEditProfile}
         />
+        <ProviderConnectionsSection />
       </div>
     );
   }
@@ -706,7 +708,10 @@ export function AgentProfilesLocalView() {
                   >
                     {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_ALL)}
                   </SettingsSwitch>
-                  <Typography.Text className="block pl-11 pt-1 text-xs text-tertiary-alt">
+                  <Typography.Text
+                    size="xs"
+                    className="block pl-11 pt-1 text-tertiary-alt"
+                  >
                     {t(
                       I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_ALL_DESCRIPTION,
                     )}
@@ -809,7 +814,7 @@ export function AgentProfilesLocalView() {
                 })}
               </div>
             </div>
-            <Typography.Text className="mt-2 block text-xs text-tertiary-alt">
+            <Typography.Text size="xs" className="mt-2 block text-tertiary-alt">
               {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_DESCRIPTION)}
             </Typography.Text>
           </fieldset>
@@ -852,7 +857,7 @@ export function AgentProfilesLocalView() {
                 <p className="text-sm font-medium text-foreground">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_LABEL)}
                 </p>
-                <Typography.Text className="text-xs text-tertiary-alt">
+                <Typography.Text size="xs" className="text-tertiary-alt">
                   {t(I18nKey.SETTINGS$AGENT_PROFILE_AVAILABLE_LLM_DESCRIPTION)}
                 </Typography.Text>
               </div>
@@ -886,7 +891,10 @@ export function AgentProfilesLocalView() {
                         <span className="font-mono">{profile.name}</span>
                       </SettingsSwitch>
                       {profile.model ? (
-                        <Typography.Text className="pl-11 text-xs text-tertiary-alt">
+                        <Typography.Text
+                          size="xs"
+                          className="pl-11 text-tertiary-alt"
+                        >
                           {profile.model}
                         </Typography.Text>
                       ) : null}

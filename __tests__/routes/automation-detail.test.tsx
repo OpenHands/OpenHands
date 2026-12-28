@@ -13,6 +13,7 @@ import AutomationService from "#/api/automation-service/automation-service.api";
 import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
 import {
   getCloudOrganizationMember,
+  getCloudOrganizations,
   listCloudServiceAccounts,
 } from "#/api/cloud/organization-service.api";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
@@ -90,13 +91,15 @@ vi.mock("#/hooks/use-automation-permissions", () => ({
   useIsAutomationOwner: () => permissionMocks.isOwner,
 }));
 
-// Mock only the member lookup the "Automation Runs As" field depends on; the
-// rest of the cloud organization service keeps its real implementation.
+// Mock only the member lookup the "Automation Runs As" field depends on and
+// the org list that holds the org's All Hands Mode setting; the rest of the
+// cloud organization service keeps its real implementation.
 vi.mock("#/api/cloud/organization-service.api", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("#/api/cloud/organization-service.api")
   >()),
   getCloudOrganizationMember: vi.fn(),
+  getCloudOrganizations: vi.fn(),
   listCloudServiceAccounts: vi.fn(),
 }));
 
@@ -112,6 +115,7 @@ vi.mock("#/api/cloud/settings-service.api", async (importOriginal) => ({
 function mockServiceAccountsEnabled(
   isServiceAccountsEnabled: boolean,
   isFactoriesEnabled = false,
+  isAllHandsModeEnabled = false,
 ) {
   const config: CloudIntegrationsConfig = {
     providersConfigured: [],
@@ -126,6 +130,7 @@ function mockServiceAccountsEnabled(
     isOauthV2LoginEnabled: false,
     isModelRouterEnabled: false,
     isFactoriesEnabled,
+    isAllHandsModeEnabled,
   };
   vi.mocked(fetchCloudIntegrationsConfig).mockResolvedValue(config);
 }
@@ -1000,6 +1005,7 @@ describe("AutomationDetail — runs as a service account", () => {
     permissionMocks.isOwner = false;
     setActiveSelection({ backendId: cloudBackend.id, orgId });
     vi.mocked(getCloudOrganizationMember).mockReset();
+    vi.mocked(getCloudOrganizations).mockReset();
     vi.mocked(listCloudServiceAccounts).mockReset();
     vi.mocked(listCloudServiceAccounts).mockResolvedValue([
       { id: saId, org_id: orgId, name: "ci-bot", is_disabled: false },
@@ -1081,6 +1087,50 @@ describe("AutomationDetail — runs as a service account", () => {
       saId,
       expect.anything(),
     );
+  });
+
+  it("shows the automation's All Hands Mode while its organization has the mode on", async () => {
+    // Arrange
+    mockServiceAccountsEnabled(true, false, true);
+    vi.mocked(getCloudOrganizations).mockResolvedValue({
+      items: [{ id: orgId, name: "Acme", enable_all_hands_mode: true }],
+      currentOrgId: orgId,
+    });
+    vi.mocked(AutomationService.getAutomation).mockResolvedValue({
+      ...serviceAutomation,
+      all_hands_mode: true,
+    });
+
+    // Act
+    renderDetail();
+
+    // Assert
+    expect(
+      await screen.findByTestId("automation-all-hands-mode"),
+    ).toHaveTextContent(I18nKey.AUTOMATIONS$GIT_SYNC$ENABLED);
+  });
+
+  it("leaves the automation's All Hands Mode out while its organization has the mode off", async () => {
+    // Arrange
+    mockServiceAccountsEnabled(true, false, true);
+    vi.mocked(getCloudOrganizations).mockResolvedValue({
+      items: [{ id: orgId, name: "Acme", enable_all_hands_mode: false }],
+      currentOrgId: orgId,
+    });
+    vi.mocked(AutomationService.getAutomation).mockResolvedValue({
+      ...serviceAutomation,
+      all_hands_mode: true,
+    });
+
+    // Act
+    renderDetail();
+    await screen.findByText("ci-bot");
+    await waitFor(() => expect(getCloudOrganizations).toHaveBeenCalled());
+
+    // Assert
+    expect(
+      screen.queryByTestId("automation-all-hands-mode"),
+    ).not.toBeInTheDocument();
   });
 
   it("falls back to the raw id when the service account list is unavailable", async () => {
@@ -1742,6 +1792,10 @@ describe("AutomationDetail — keep sandbox alive", () => {
           destination: "continue_conversation" as const,
         },
       },
+    },
+    {
+      reason: "All Hands Mode, which keeps the sandbox",
+      overrides: { keep_alive: true, all_hands_mode: true },
     },
     { reason: "a service without the field", overrides: {} },
   ])(

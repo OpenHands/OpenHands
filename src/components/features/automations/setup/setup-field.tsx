@@ -3,7 +3,7 @@ import { formControlTransitionClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
 
 export const streamingFieldHighlightClassName =
-  "rounded-xl ring-2 ring-[#D5C76B]/80 ring-offset-2 ring-offset-base shadow-[0_0_24px_rgba(213,199,107,0.24)]";
+  "rounded-xl ring-2 ring-automation-streaming/80 ring-offset-2 shadow-automation-streaming";
 
 /** The ring a field wears while the setup agent is typing into it. */
 export function streamingHighlightClassName(isStreaming: boolean) {

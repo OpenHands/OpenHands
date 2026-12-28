@@ -1231,16 +1231,13 @@ export const Messages: React.FC<MessagesProps> = React.memo(
         <div
           ref={shellRef}
           data-testid="virtualized-message-list"
-          style={{
-            height: rowVirtualizer.getTotalSize(),
-            width: "100%",
-            position: "relative",
-            // The rows are absolutely positioned, so this container has no
-            // in-flow content and `min-height: auto` collapses to 0 — as a
-            // flex child of the scrolling column it would then be shrunk back
-            // to the viewport and the list could never scroll.
-            flexShrink: 0,
-          }}
+          // Absolute rows need a non-shrinking shell to preserve full scroll height.
+          className="relative w-full shrink-0 h-(--virtual-message-list-height)"
+          style={
+            {
+              "--virtual-message-list-height": `${rowVirtualizer.getTotalSize()}px`,
+            } as React.CSSProperties
+          }
         >
           {rowVirtualizer.getVirtualItems().map((virtualRow) => {
             const item = renderedItems[virtualRow.index];
@@ -1268,19 +1265,16 @@ export const Messages: React.FC<MessagesProps> = React.memo(
                 // `display: contents`, so a row's siblings are spaced by the
                 // column).
                 className={cn(
-                  "flex flex-col gap-2",
+                  "absolute top-0 left-0 w-full flex flex-col gap-2 transform-(--virtual-message-row-transform)",
                   trimsFollowingText && "[&>article]:mt-2",
                 )}
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  width: "100%",
-                  // `virtualRow.start` is measured from the scroll element
-                  // and so includes the scroll margin; subtract it to place
-                  // rows relative to this container.
-                  transform: `translateY(${virtualRow.start - scrollMargin}px)`,
-                }}
+                style={
+                  {
+                    // Measured from the scroll element; subtract its margin
+                    // so the translation remains relative to this shell.
+                    "--virtual-message-row-transform": `translateY(${virtualRow.start - scrollMargin}px)`,
+                  } as React.CSSProperties
+                }
               >
                 {/* Remounted rows read their expansion state back from the
                     store instead of starting collapsed. */}

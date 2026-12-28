@@ -16,14 +16,14 @@ vi.mock("#/contexts/active-backend-context", () => ({
   useActiveBackend: () => ({ backend: active.backend, orgId: null }),
 }));
 
-const reactions = (enabled: boolean) => ({
-  key: "conversation_reactions",
-  label: "Conversation reactions",
-  description: "Reactions.",
+const messageEdits = (enabled: boolean) => ({
+  key: "message_edits",
+  label: "Message edits",
+  description: "The agent can edit its earlier messages.",
   enabled,
 });
 
-type Feature = ReturnType<typeof reactions>;
+type Feature = ReturnType<typeof messageEdits>;
 
 const deferred = <T,>() => {
   let resolve: (value: T) => void = () => {};
@@ -39,7 +39,7 @@ const setup = () => {
   });
   for (const backend of [backends.a, backends.b]) {
     queryClient.setQueryData(experimentalFeaturesQueryKey(backend), [
-      reactions(false),
+      messageEdits(false),
     ]);
   }
   const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -64,18 +64,18 @@ describe("useUpdateExperimentalFeature", () => {
       experimentalFeaturesService,
       "listExperimentalFeatures",
     ).mockImplementation(async (backend) => [
-      reactions(backend.id === "backend-a"),
+      messageEdits(backend.id === "backend-a"),
     ]);
     const { queryClient, result, rerender } = setup();
 
     act(() => {
-      result.current.mutate({ key: "conversation_reactions", enabled: true });
+      result.current.mutate({ key: "message_edits", enabled: true });
     });
     // The user switches to backend B before A answers.
     active.backend = backends.b;
     rerender();
     await act(async () => {
-      answer.resolve(reactions(true));
+      answer.resolve(messageEdits(true));
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -85,10 +85,10 @@ describe("useUpdateExperimentalFeature", () => {
     );
     expect(
       queryClient.getQueryData(experimentalFeaturesQueryKey(backends.a)),
-    ).toEqual([reactions(true)]);
+    ).toEqual([messageEdits(true)]);
     expect(
       queryClient.getQueryData(experimentalFeaturesQueryKey(backends.b)),
-    ).toEqual([reactions(false)]);
+    ).toEqual([messageEdits(false)]);
   });
 
   it("does not let an older read undo the switch", async () => {
@@ -100,11 +100,11 @@ describe("useUpdateExperimentalFeature", () => {
     vi.spyOn(
       experimentalFeaturesService,
       "listExperimentalFeatures",
-    ).mockResolvedValue([reactions(true)]);
+    ).mockResolvedValue([messageEdits(true)]);
     vi.spyOn(
       experimentalFeaturesService,
       "updateExperimentalFeature",
-    ).mockResolvedValue(reactions(true));
+    ).mockResolvedValue(messageEdits(true));
     const { queryClient, result } = setup();
     const key = experimentalFeaturesQueryKey(backends.a);
     // A read that started before the switch and answers after it.
@@ -119,15 +119,15 @@ describe("useUpdateExperimentalFeature", () => {
       .catch(() => {});
 
     await act(async () => {
-      result.current.mutate({ key: "conversation_reactions", enabled: true });
+      result.current.mutate({ key: "message_edits", enabled: true });
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     await act(async () => {
-      staleRead.resolve([reactions(false)]);
+      staleRead.resolve([messageEdits(false)]);
     });
 
     await waitFor(() =>
-      expect(queryClient.getQueryData(key)).toEqual([reactions(true)]),
+      expect(queryClient.getQueryData(key)).toEqual([messageEdits(true)]),
     );
   });
 });

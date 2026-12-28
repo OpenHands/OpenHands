@@ -21,7 +21,7 @@ const mergeTailwindClasses = extendTailwindMerge({
         "facet-control",
         "sparkline-bar",
       ],
-      text: ["4xs", "xs-plus", "sm-plus", "title"],
+      text: ["4xs", "xs-plus", "sm-plus", "title", "composer"],
       tracking: [
         "metadata",
         "label",
@@ -45,6 +45,24 @@ const mergeTailwindClasses = extendTailwindMerge({
         "shadow-badge-inset",
         "shadow-reorder-before",
         "shadow-reorder-after",
+        "shadow-automation-streaming",
+        "shadow-session-ready",
+      ],
+      "bg-image": ["bg-automation-pending"],
+      w: [
+        {
+          "w-chat-skeleton": [
+            "25",
+            "60",
+            "45",
+            "65",
+            "35",
+            "50",
+            "30",
+            "75",
+            "55",
+          ],
+        },
       ],
     },
   },

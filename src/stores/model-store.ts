@@ -43,8 +43,8 @@ interface ModelState {
    */
   activeProfileByConversation: Record<string, string>;
   /**
-   * A cloud member's home-page pick, sent with the next home launch instead of
-   * activating the profile org-wide (which needs org-admin permission).
+   * A cloud home-page pick, sent with the next home launch instead of
+   * activating the profile org-wide (which a member has no permission to do).
    */
   homeLlmProfile: string | null;
   /**

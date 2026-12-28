@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
+import { parse } from "postcss";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +29,47 @@ vi.mock("#/hooks/use-is-creating-conversation", () => ({
 describe("SayHelloStep", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("ships a fixed 16px font on the rendered input", async () => {
+    renderWithProviders(
+      <SayHelloStep onBack={vi.fn()} onClose={vi.fn()} onLaunched={vi.fn()} />,
+    );
+    const input = screen.getByTestId("onboarding-hello-input");
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      { base: resolve("src"), onDependency: () => {} },
+    );
+    const sizes: string[] = [];
+    parse(compiler.build(Array.from(input.classList))).walkRules((rule) => {
+      if (
+        !Array.from(input.classList).some(
+          (name) => rule.selector === `.${name}`,
+        )
+      )
+        return;
+      rule.walkDecls("font-size", (decl) => {
+        sizes.push(decl.value);
+      });
+    });
+    expect(sizes).toEqual(["16px"]);
+  });
+
+  it("blocks blank input and submits the trimmed edited message with Enter", async () => {
+    renderWithProviders(
+      <SayHelloStep onBack={vi.fn()} onClose={vi.fn()} onLaunched={vi.fn()} />,
+    );
+    const input = screen.getByTestId("onboarding-hello-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "   {Enter}");
+    expect(screen.getByTestId("submit-button")).toBeDisabled();
+    expect(createConversation).not.toHaveBeenCalled();
+    await userEvent.type(input, "hello from keyboard   {Enter}");
+    expect(createConversation).toHaveBeenCalledWith(
+      { query: "hello from keyboard", entryPoint: "onboarding_say_hello" },
+      expect.any(Object),
+    );
+    expect(input).toBeDisabled();
   });
 
   it("reports pending immediately, blocks duplicate sends, and navigates only on success", async () => {

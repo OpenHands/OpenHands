@@ -40,7 +40,7 @@ function SkillReadyItemRow({ item }: { item: SkillReadyItem }) {
         <Typography.Text className="text-text-tertiary">
           {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </Typography.Text>
-        <Typography.Text className="font-normal text-foreground text-sm">
+        <Typography.Text size="sm" className="text-foreground">
           {item.name}
         </Typography.Text>
       </button>
@@ -63,7 +63,11 @@ export function SkillReadyContentList({
 
   return (
     <div className="flex flex-col gap-1 mt-1">
-      <Typography.Text className="font-bold text-foreground text-sm px-2 py-1">
+      <Typography.Text
+        size="sm"
+        weight="bold"
+        className="text-foreground px-2 py-1"
+      >
         {t(titleKey)}
       </Typography.Text>
       {items.map((item) => (

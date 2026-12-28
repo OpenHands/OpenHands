@@ -24,7 +24,7 @@ vi.mock("../backend-registry/active-store", () => ({
   getActiveBackend: getActiveBackendMock,
 }));
 
-import { callCloudProxy } from "./proxy";
+import { callCloudProxy, callCloudProxyStream } from "./proxy";
 
 const cloudBackend: Backend = {
   id: "locked-cloud",
@@ -89,6 +89,38 @@ describe("callCloudProxy", () => {
 
     expect(requestMock).toHaveBeenCalledWith(
       expect.objectContaining({ headers: undefined }),
+    );
+  });
+
+  it("streams direct Cloud responses with auth and org headers", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response("event: card\ndata: {}\n\n", {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await callCloudProxyStream({
+      backend: { ...cloudBackend, apiKey: "cloud-key" },
+      method: "POST",
+      path: "/api/automation/v1/factories/factory-1/pages/default/reads",
+      body: { cards: [{ card_id: "merged-prs" }] },
+      headers: { Accept: "text/event-stream" },
+    });
+
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://cloud.example.test/api/automation/v1/factories/factory-1/pages/default/reads",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Accept: "text/event-stream",
+          Authorization: "Bearer cloud-key",
+          "X-Org-Id": "org-1",
+        }),
+        body: JSON.stringify({ cards: [{ card_id: "merged-prs" }] }),
+      }),
     );
   });
 });

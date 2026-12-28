@@ -12,6 +12,7 @@ export type LicenseState =
 export interface LicenseFeatures {
   sso?: boolean;
   worklogs?: boolean;
+  factory_dashboards?: boolean;
 }
 
 export interface LicenseStatus {
