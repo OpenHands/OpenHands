@@ -85,8 +85,8 @@ export function mapAutomationRunToExportRow(
   const end = isInvalidTimestamp(run.completed_at) ? null : run.completed_at;
   let duration_seconds: number | null = null;
   if (start && end) {
-    duration_seconds =
-      (new Date(end).getTime() - new Date(start).getTime()) / 1000;
+    const elapsedMs = new Date(end).getTime() - new Date(start).getTime();
+    if (elapsedMs >= 0) duration_seconds = elapsedMs / 1000;
   }
 
   return {

@@ -129,6 +129,27 @@ describe("automation-activity-log-export", () => {
     },
   );
 
+  it("omits a negative duration but keeps the reported timestamps", () => {
+    const run = sampleRun({ completed_at: "2026-01-01T08:59:59Z" });
+    const row = mapAutomationRunToExportRow(run, automation);
+
+    expect(row).toMatchObject({
+      start_time: run.started_at,
+      end_time: run.completed_at,
+      duration_seconds: null,
+    });
+    expect(serializeActivityLogRowsCsv([row])).toContain(
+      "2026-01-01T08:59:59Z,,FAILED",
+    );
+  });
+
+  it("keeps a zero duration for the same instant in different offsets", () => {
+    const run = sampleRun({ completed_at: "2026-01-01T10:00:00+01:00" });
+    expect(mapAutomationRunToExportRow(run, automation).duration_seconds).toBe(
+      0,
+    );
+  });
+
   it("carries the run's accumulated cost into the export row", () => {
     // Arrange
     const run = sampleRun({ cost: 0.4213 });
