@@ -144,7 +144,11 @@ export function providerForAddress(
 ): Provider | undefined {
   let address: string;
   try {
-    const parsed = new URL(url);
+    // Compare git@host:path against the connected HTTPS base. Keep the
+    // original SSH address for cloning and the encoded path for matching.
+    const parsed = new URL(
+      url.replace(/^git@([a-z0-9.-]+):(.+)$/i, "https://$1/$2"),
+    );
     address = `${parsed.origin}${parsed.pathname}`;
   } catch {
     return undefined;

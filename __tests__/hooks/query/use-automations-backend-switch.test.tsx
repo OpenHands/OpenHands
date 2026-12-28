@@ -714,6 +714,7 @@ describe("useImportAutomation — factories", () => {
 
   it.each([
     ["https://gitlab.example.com/acme/tools", "gitlab"],
+    ["git@gitlab.example.com:acme/tools.git", "gitlab"],
     ["https://other.example.com/acme/tools", undefined],
   ])(
     "imports %s outside a factory using only connected hosts",
