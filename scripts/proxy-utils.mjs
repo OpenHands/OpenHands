@@ -94,6 +94,12 @@ function writeInvalidBackendUrlResponse(req, res) {
   }
 }
 
+function isHttpsTarget(target) {
+  const protocol =
+    typeof target === "string" ? target.slice(0, 6) : target?.protocol;
+  return typeof protocol === "string" && protocol.toLowerCase() === "https:";
+}
+
 export function isServerInfoRequest(req) {
   const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
   return pathname === SERVER_INFO_PATH;
@@ -396,6 +402,17 @@ export function createProxyHandlers({
     };
 
     const options = { target, headers };
+    if (!isHttpsTarget(target)) {
+      // One upstream connection per request for plain-HTTP backends (the
+      // local Agent Server, automation, static server). httpxy's default
+      // keep-alive agent hands a pooled socket to the next request even when
+      // the backend is about to close it: uvicorn closes the connection a few
+      // ms after an unhandled-exception 500 that said `Connection:
+      // keep-alive`, and the request after it failed with ECONNRESET, which
+      // the client saw as a 502 (#20784). HTTPS backends (Cloud) keep the
+      // pool, where a new connection costs a TLS handshake.
+      options.agent = false;
+    }
     if (onResponse) {
       responseHandlers.set(req, onResponse);
       options.selfHandleResponse = true;

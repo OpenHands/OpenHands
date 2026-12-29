@@ -877,11 +877,11 @@ code .token {
     0 7px 16px 0 rgba(0, 0, 0, 0.05);
 }
 
-/* An open bucket on a factory card's chart: the period has not ended yet. */
+/* An open bucket on a factory card's chart: the period has not ended yet. Hatched in the bar's own text color. */
 @utility metric-bar-partial {
   background-image: repeating-linear-gradient(
     -45deg,
-    var(--oh-color-content-2) 0 2px,
+    currentColor 0 2px,
     transparent 2px 6px
   );
 }

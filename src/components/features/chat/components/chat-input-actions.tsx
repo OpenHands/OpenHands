@@ -12,6 +12,7 @@ import {
   type ChatPlusMenuAction,
 } from "../chat-add-file-button";
 import { ChatSendButton } from "../chat-send-button";
+import { ChatSendControl } from "../chat-send-control";
 import { ChatDictationButton } from "../chat-dictation-button";
 import { ContextWindowMeter } from "./context-window-meter";
 import CarretRightFillIcon from "#/icons/carret-right-fill.svg?react";
@@ -631,7 +632,7 @@ export function ChatInputActions({
           />
         )}
         {showButton && (
-          <ChatSendButton
+          <ChatSendControl
             buttonClassName={buttonClassName}
             handleSubmit={handleSubmit}
             disabled={disabled || !canSubmit}
