@@ -87,7 +87,7 @@ export const MOCK_FACTORIES: Factory[] = [
         },
         display: { format: "number", unit: "PRs" },
         default_view: {
-          chart: "bars",
+          chart: "sparkline",
           window: "24h",
           group_by: "hour",
           size: "large",
