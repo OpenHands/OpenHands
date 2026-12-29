@@ -1,7 +1,11 @@
 name: release ready
 
+# Plain pull_request: GitHub blocks pull_request_target in public repositories
+# by default since 2026-12-02. Release PRs come from release-please branches in
+# this repository, where pull_request runs get the repository's secrets; the
+# reusable workflow refuses fork PRs.
 on:
-  pull_request_target:
+  pull_request:
     types: [ready_for_review]
 
 jobs:

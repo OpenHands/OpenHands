@@ -308,15 +308,16 @@ export function ConversationTagChips({ tags }: ConversationTagChipsProps) {
             role="dialog"
             data-testid="conversation-card-tag-overflow-popover"
             className={cn(
-              "z-9999 conversation-tag-popover-width",
+              "z-9999 conversation-tag-popover-width fixed top-(--overflow-popover-top) left-(--overflow-popover-left)",
               "rounded-md border border-border-subtle",
               "bg-surface p-2 shadow-lg",
             )}
-            style={{
-              position: "fixed",
-              top: popoverBox.top,
-              left: popoverBox.left,
-            }}
+            style={
+              {
+                "--overflow-popover-top": `${popoverBox.top}px`,
+                "--overflow-popover-left": `${popoverBox.left}px`,
+              } as React.CSSProperties
+            }
             onMouseDown={stopCardNavigation}
             onClick={(event) => {
               event.preventDefault();

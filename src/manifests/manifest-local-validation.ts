@@ -122,17 +122,9 @@ export function resolveFieldOverrides(
       });
   }
 
-  if (capabilities?.eventSources?.length) {
-    const options = capabilities.eventSources.map((source) => ({
-      value: source,
-      label: source,
-    }));
-    Object.entries(fields)
-      .filter(([, field]) => field.type === "event-source")
-      .forEach(([name]) => {
-        overrides[name] = { options };
-      });
-  }
+  // An `event-source` field is not held to the reported sources: a template
+  // may name a custom webhook source that is registered after the automation
+  // is created, and the service accepts it. The field suggests them instead.
 
   if (capabilities?.eventTypes?.length) {
     const options = capabilities.eventTypes.map((type) => ({

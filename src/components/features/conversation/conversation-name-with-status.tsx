@@ -132,7 +132,7 @@ export function ConversationNameWithStatus() {
             )}
           >
             <DebugStackframeDot
-              className="ml-[3.5px] w-6 h-6 cursor-pointer"
+              className="conversation-status-dot-inset w-6 h-6 cursor-pointer"
               color={statusColor}
               aria-hidden
             />

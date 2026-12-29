@@ -13,7 +13,7 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 export function useSharedConversationDiscovery(): boolean {
   const { backend, orgId } = useActiveBackend();
 
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   const { data, isError } = useQuery({
     queryKey: [
       "shared-conversation-discovery",

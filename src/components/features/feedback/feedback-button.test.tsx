@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FeedbackButton } from "./feedback-button";
 import {
@@ -19,6 +25,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
   configureTelemetry({});
   localStorage.removeItem("openhands-telemetry-consent");
+  delete (window as unknown as Record<string, unknown>)
+    .__AGENT_CANVAS_DO_NOT_TRACK__;
 });
 
 const getEmailInput = () =>
@@ -320,43 +328,42 @@ describe("FeedbackButton", () => {
     expect(input).toHaveValue("A draft");
   });
 
-  it("does not send feedback when no survey is configured", async () => {
-    vi.stubEnv("VITE_POSTHOG_SURVEY_ID", "");
+  it.each([
+    ["no survey is configured", () => vi.stubEnv("VITE_POSTHOG_SURVEY_ID", "")],
+    ["the embedding host disables telemetry", () => configureTelemetry(false)],
+    [
+      "the deployment injects do-not-track",
+      () => {
+        (
+          window as unknown as Record<string, unknown>
+        ).__AGENT_CANVAS_DO_NOT_TRACK__ = true;
+      },
+    ],
+    [
+      "the build sets VITE_DO_NOT_TRACK",
+      () => vi.stubEnv("VITE_DO_NOT_TRACK", "1"),
+    ],
+    ["DO_NOT_TRACK is set", () => vi.stubEnv("DO_NOT_TRACK", "1")],
+  ])("hides Feedback and sends nothing when %s", async (_, disable) => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
+    disable();
     render(<FeedbackButton />);
-    fireEvent.click(screen.getByRole("button", { name: "FEEDBACK$TITLE" }));
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "FEEDBACK$QUESTION" }),
-      {
-        target: { value: "A draft" },
-      },
-    );
-    fireEvent.change(getEmailInput(), {
-      target: { value: "person@example.com" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "FEEDBACK$SEND" }));
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "FEEDBACK$TITLE" }),
+    ).not.toBeInTheDocument();
+    await expect(submitPrivateFeedback("A draft")).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not send feedback when the embedding host disables telemetry", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    configureTelemetry(false);
+  it("hides Feedback when the embedding host disables telemetry after it rendered", () => {
     render(<FeedbackButton />);
-    fireEvent.click(screen.getByRole("button", { name: "FEEDBACK$TITLE" }));
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "FEEDBACK$QUESTION" }),
-      {
-        target: { value: "A draft" },
-      },
-    );
-    fireEvent.change(getEmailInput(), {
-      target: { value: "person@example.com" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "FEEDBACK$SEND" }));
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "FEEDBACK$TITLE" }),
+    ).toBeInTheDocument();
+    act(() => configureTelemetry(false));
+    expect(
+      screen.queryByRole("button", { name: "FEEDBACK$TITLE" }),
+    ).not.toBeInTheDocument();
   });
 });

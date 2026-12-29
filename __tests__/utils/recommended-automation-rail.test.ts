@@ -50,7 +50,6 @@ describe("recommended automation rail", () => {
 
     expect(groups.suggested.map((entry) => entry.id)).toEqual([
       "cve-remediation-factory",
-      "custom-automation",
       "github-issue-to-pr",
       "slack-channel-monitor",
       "github-agents-md-maintainer",
@@ -94,7 +93,6 @@ describe("recommended automation rail", () => {
     expect(groups.suggested.map((entry) => entry.id)).toEqual([
       "cve-remediation-factory",
       "github-pr-reviewer",
-      "custom-automation",
       "github-issue-to-pr",
       "slack-channel-monitor",
       "github-agents-md-maintainer",

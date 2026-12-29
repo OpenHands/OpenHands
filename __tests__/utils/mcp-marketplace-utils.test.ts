@@ -13,6 +13,7 @@ import {
   getMcpMarketplaceCatalog,
   getMcpOAuthAuthenticationConfig,
   installedServerMatchesQuery,
+  isIntegrationCatalogEntry,
   marketplaceEntryMatchesQuery,
   urlsMatch,
 } from "#/utils/mcp-marketplace-utils";
@@ -819,5 +820,124 @@ describe("marketplace catalog ordering and lookup", () => {
     const entry = { ...slackEntry, keywords: undefined };
     expect(marketplaceEntryMatchesQuery(entry, entry.id)).toBe(true);
     expect(marketplaceEntryMatchesQuery(entry, "Stryker was here")).toBe(false);
+  });
+});
+
+describe("isIntegrationCatalogEntry", () => {
+  it("accepts every entry of the bundled catalog", () => {
+    expect(MCP_MARKETPLACE.every(isIntegrationCatalogEntry)).toBe(true);
+  });
+
+  const valid = {
+    id: "x",
+    name: "X",
+    connectionOptions: [
+      {
+        provider: "mcp",
+        transport: { kind: "shttp", url: "https://mcp.example.com" },
+        auth: { strategy: "none" },
+      },
+    ],
+  };
+
+  it.each<[string, unknown]>([
+    ["null", null],
+    ["a string", "github"],
+    ["an array", [valid]],
+    ["no id", { ...valid, id: undefined }],
+    ["a numeric name", { ...valid, name: 1 }],
+    ["no connectionOptions", { id: "x", name: "X" }],
+    ["connectionOptions as an object", { ...valid, connectionOptions: {} }],
+    ["a null option", { ...valid, connectionOptions: [null] }],
+    ["an option without provider", { ...valid, connectionOptions: [{}] }],
+    [
+      "a transport without kind",
+      { ...valid, connectionOptions: [{ provider: "mcp", transport: {} }] },
+    ],
+    [
+      "a string transport",
+      { ...valid, connectionOptions: [{ provider: "mcp", transport: "http" }] },
+    ],
+    [
+      "an unknown transport kind",
+      {
+        ...valid,
+        connectionOptions: [{ provider: "mcp", transport: { kind: "http" } }],
+      },
+    ],
+    [
+      "an HTTP transport without url",
+      {
+        ...valid,
+        connectionOptions: [{ provider: "mcp", transport: { kind: "shttp" } }],
+      },
+    ],
+    [
+      "a stdio transport without args",
+      {
+        ...valid,
+        connectionOptions: [
+          { provider: "mcp", transport: { kind: "stdio", command: "npx" } },
+        ],
+      },
+    ],
+    [
+      "stdio args that are not strings",
+      {
+        ...valid,
+        connectionOptions: [
+          {
+            provider: "mcp",
+            transport: { kind: "stdio", command: "npx", args: [1] },
+          },
+        ],
+      },
+    ],
+    [
+      "env fields without keys",
+      {
+        ...valid,
+        connectionOptions: [
+          {
+            provider: "mcp",
+            transport: {
+              kind: "stdio",
+              command: "npx",
+              args: [],
+              envFields: [{}],
+            },
+          },
+        ],
+      },
+    ],
+    [
+      "a string auth",
+      { ...valid, connectionOptions: [{ provider: "mcp", auth: "oauth2" }] },
+    ],
+    [
+      "an MCP option without auth",
+      {
+        ...valid,
+        connectionOptions: [{ ...valid.connectionOptions[0], auth: undefined }],
+      },
+    ],
+    [
+      "an MCP auth without a strategy",
+      {
+        ...valid,
+        connectionOptions: [{ ...valid.connectionOptions[0], auth: {} }],
+      },
+    ],
+  ])("rejects %s from an added marketplace", (_label, value) => {
+    expect(isIntegrationCatalogEntry(value)).toBe(false);
+  });
+
+  it("accepts options without transport or auth", () => {
+    expect(
+      isIntegrationCatalogEntry({
+        ...valid,
+        connectionOptions: [{ provider: "http" }],
+      }),
+    ).toBe(true);
   });
 });

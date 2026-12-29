@@ -76,6 +76,7 @@ import type {
   AutomationSpec,
 } from "#/types/automation";
 import {
+  AutomationImportRunBudgetError,
   getAutomationExportFilename,
   parseAutomationFile,
   serializeAutomation,
@@ -318,11 +319,14 @@ interface AutomationsDashboardProps {
   factoryId?: string;
   /** Render without the sub-page shell, for a page that supplies its own. */
   embedded?: boolean;
+  /** Offers adding existing automations to the factory from the Add menu. */
+  onAddExisting?: () => void;
 }
 
 export function AutomationsDashboard({
   factoryId,
   embedded = false,
+  onAddExisting,
 }: AutomationsDashboardProps) {
   const { t } = useTranslation("openhands");
   const interfaceCopy = getInterfaceCopy();
@@ -719,7 +723,9 @@ export function AutomationsDashboard({
         },
         onError: (error) => {
           displayErrorToast(
-            getApiErrorMessage(error, t(I18nKey.ERROR$GENERIC)),
+            error instanceof AutomationImportRunBudgetError
+              ? t(I18nKey.AUTOMATIONS$IMPORT_RUN_BUDGET_UNSUPPORTED)
+              : getApiErrorMessage(error, t(I18nKey.ERROR$GENERIC)),
           );
         },
       },
@@ -911,6 +917,7 @@ export function AutomationsDashboard({
             <AddAutomationMenu
               onAdd={startSetup}
               onImport={() => setIsImportOpen(true)}
+              onAddExisting={onAddExisting}
             />
           )}
         </div>

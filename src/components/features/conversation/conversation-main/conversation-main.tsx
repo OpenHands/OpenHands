@@ -5,6 +5,7 @@ import {
   useMemo,
   useState,
   type ReactNode,
+  type CSSProperties,
 } from "react";
 import { FileText, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -89,7 +90,7 @@ function AutomationSetupDockedComposer({
 function getDesktopTabPanelClass(isRightPanelShown: boolean) {
   return isRightPanelShown
     ? "translate-x-0 opacity-100"
-    : "w-0 translate-x-full opacity-0";
+    : "translate-x-full opacity-0";
 }
 
 export function ConversationMain({ children }: { children?: ReactNode } = {}) {
@@ -305,14 +306,13 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
         ref={containerRef}
         className={cn(
           "flex flex-1 overflow-hidden",
-          isMobile ? "flex-col" : "transition-all duration-300 ease-in-out",
+          isMobile
+            ? "flex-col"
+            : cn(
+                "duration-300 ease-in-out",
+                isDragging ? "transition-none" : "transition-all",
+              ),
         )}
-        // transition toggled at runtime based on drag state
-        style={
-          !isMobile
-            ? { transitionProperty: isDragging ? "none" : "all" }
-            : undefined
-        }
       >
         {/* Chat Panel - always mounted, styled differently for mobile/desktop.
             Owns its own header (name + status) and gets bottom padding so the
@@ -329,27 +329,27 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
             isMobile
               ? cn("flex-1", showMobileAutomationForm && "hidden")
               : cn(
-                  "min-w-0",
+                  "min-w-0 w-(--conversation-chat-width)",
+                  isDragging || isSecondaryDrawerOpen
+                    ? "transition-none"
+                    : "transition-panel-width",
                   isAutomationSetupMode &&
                     isAutomationAgentHidden &&
                     "pointer-events-none opacity-0",
-                  !isSecondaryDrawerOpen &&
-                    "transition-panel-width duration-300 ease-in-out",
+                  !isSecondaryDrawerOpen && "duration-300 ease-in-out",
                 ),
           )}
-          // panel width computed at runtime by resize hook; transition toggled by drag state
+          // Resize percentages stay runtime data; transition state belongs to classes.
           style={
             !isMobile
-              ? {
-                  width:
+              ? ({
+                  "--conversation-chat-width":
                     isAutomationSetupMode && isAutomationAgentHidden
                       ? "0%"
                       : isRightPanelShown
                         ? `${leftWidth}%`
                         : "100%",
-                  transitionProperty:
-                    isDragging || isSecondaryDrawerOpen ? "none" : "width",
-                }
+                } as CSSProperties)
               : undefined
           }
         >
@@ -430,17 +430,19 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
           <div
             data-testid="conversation-right-panel"
             className={cn(
-              "transition-all duration-300 ease-in-out overflow-hidden",
+              "duration-300 ease-in-out overflow-hidden w-(--conversation-tools-width)",
+              isDragging ? "transition-panel-reveal" : "transition-all",
               getDesktopTabPanelClass(isRightPanelShown),
             )}
-            style={{
-              width: isRightPanelShown
-                ? isAutomationSetupMode && isAutomationAgentHidden
-                  ? "100%"
-                  : `${rightWidth}%`
-                : "0%",
-              transitionProperty: isDragging ? "opacity, transform" : "all",
-            }}
+            style={
+              {
+                "--conversation-tools-width": isRightPanelShown
+                  ? isAutomationSetupMode && isAutomationAgentHidden
+                    ? "100%"
+                    : `${rightWidth}%`
+                  : "0%",
+              } as CSSProperties
+            }
           >
             <div className="flex h-full w-full flex-col">
               <div

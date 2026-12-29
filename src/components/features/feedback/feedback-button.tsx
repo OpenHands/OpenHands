@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Info, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ModalBackdrop } from "#/components/shared/modals/modal-backdrop";
@@ -11,10 +11,19 @@ import { StyledTooltip } from "#/components/shared/buttons/styled-tooltip";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { OptionalTag } from "#/components/features/settings/optional-tag";
 import { I18nKey } from "#/i18n/declaration";
-import { submitPrivateFeedback } from "#/services/telemetry";
+import {
+  isPrivateFeedbackAvailable,
+  submitPrivateFeedback,
+  subscribeTelemetryConsent,
+} from "#/services/telemetry";
 
 export function FeedbackButton() {
   const { t } = useTranslation("openhands");
+  // An embedding host can turn telemetry off after the first render.
+  const available = useSyncExternalStore(
+    subscribeTelemetryConsent,
+    isPrivateFeedbackAvailable,
+  );
   const [open, setOpen] = useState(false);
   const [showDisclosure, setShowDisclosure] = useState(false);
   const [message, setMessage] = useState("");
@@ -48,6 +57,8 @@ export function FeedbackButton() {
       setStatus("error");
     }
   };
+
+  if (!available) return null;
 
   return (
     <>

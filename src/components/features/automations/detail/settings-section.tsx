@@ -1,4 +1,4 @@
-import { Factory } from "lucide-react";
+import { CircleDollarSign, Factory, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import type { Automation } from "#/types/automation";
@@ -12,6 +12,7 @@ import { formatCompactDuration } from "#/manifests/automation-insights";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import { factoryPath } from "#/constants/factories";
 import { formatDate } from "#/utils/format-relative-time";
+import { formatRunBudgetUsd } from "#/utils/automation-run-budget";
 import { SectionCard } from "./section-card";
 import { ConfigField } from "./config-field";
 
@@ -45,6 +46,11 @@ interface SettingsSectionProps {
     isLoading?: boolean;
     onChange?: () => void;
   };
+  /**
+   * The organization has All Hands Mode on. Omitted/false hides the field,
+   * whatever the automation's own setting says.
+   */
+  isAllHandsModeEnabled?: boolean;
 }
 
 /** How the automation runs, rather than what it does or when. */
@@ -54,6 +60,7 @@ export function SettingsSection({
   runsAsServiceAccount = false,
   createdBy,
   factory,
+  isAllHandsModeEnabled = false,
 }: SettingsSectionProps) {
   const { t, i18n } = useTranslation("openhands");
 
@@ -143,12 +150,40 @@ export function SettingsSection({
           </ConfigField>
         ) : null}
 
+        {/* Only an automation that runs as a service account has the setting,
+            and only while its organization has All Hands Mode on. */}
+        {isAllHandsModeEnabled &&
+        automation.run_as_kind === "service" &&
+        automation.all_hands_mode !== undefined ? (
+          <ConfigField
+            icon={<Users className="size-3.5" aria-hidden />}
+            label={t(I18nKey.AUTOMATION_SETUP$ALL_HANDS_MODE)}
+          >
+            <span data-testid="automation-all-hands-mode">
+              {t(
+                automation.all_hands_mode
+                  ? I18nKey.AUTOMATIONS$GIT_SYNC$ENABLED
+                  : I18nKey.AUTOMATIONS$GIT_SYNC$DISABLED,
+              )}
+            </span>
+          </ConfigField>
+        ) : null}
+
         {automation.timeout ? (
           <ConfigField
             icon={<ClockIcon className="size-3.5" />}
             label={t(I18nKey.AUTOMATIONS$DETAIL$TIMEOUT)}
           >
             {formatCompactDuration(automation.timeout * 1000)}
+          </ConfigField>
+        ) : null}
+
+        {typeof automation.max_budget_per_run === "number" ? (
+          <ConfigField
+            icon={<CircleDollarSign className="size-3.5" aria-hidden />}
+            label={t(I18nKey.AUTOMATIONS$DETAIL$RUN_BUDGET)}
+          >
+            {formatRunBudgetUsd(automation.max_budget_per_run)}
           </ConfigField>
         ) : null}
 

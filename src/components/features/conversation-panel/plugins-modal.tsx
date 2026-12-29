@@ -45,7 +45,7 @@ export function PluginsModal({ onClose }: PluginsModalProps) {
         <ModalCloseButton onClose={onClose} testId="close-plugins-modal" />
         <div className="flex w-full flex-col gap-2 pr-10">
           <BaseModalTitle title={t(I18nKey.PLUGINS_MODAL$TITLE)} />
-          <Typography.Text className="text-sm text-muted">
+          <Typography.Text size="sm" className="text-muted">
             {t(I18nKey.PLUGINS_MODAL$DESCRIPTION)}
           </Typography.Text>
         </div>
@@ -65,10 +65,10 @@ export function PluginsModal({ onClose }: PluginsModalProps) {
                   data-testid={`active-plugin-${getPluginDisplayName(plugin)}`}
                   className="flex flex-col gap-1 p-4"
                 >
-                  <Typography.Text className="font-semibold text-contrast">
+                  <Typography.Text weight="semibold" className="text-contrast">
                     {getPluginDisplayName(plugin)}
                   </Typography.Text>
-                  <Typography.Text className="text-xs text-tertiary-alt">
+                  <Typography.Text size="xs" className="text-tertiary-alt">
                     {isLocalPluginSource(plugin)
                       ? t(I18nKey.PLUGINS_MODAL$SOURCE_LOCAL)
                       : getPluginSourceLabel(plugin)}

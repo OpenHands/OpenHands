@@ -7,7 +7,7 @@ import {
   HttpError,
 } from "@openhands/typescript-client";
 import type {
-  ACPEffortOption,
+  ConversationInfo,
   ACPModelInfo,
   ConversationRuntimeInfo,
   HookConfig,
@@ -37,6 +37,7 @@ import { getEffectiveLocalBackend } from "./backend-registry/active-store";
 import { buildAuthHeaders } from "./backend-registry/auth";
 import {
   GetHooksResponse,
+  LlmReasoningEffort,
   PluginSpec,
   AppConversation,
   AppConversationPage,
@@ -146,8 +147,8 @@ export interface DirectConversationInfo {
   current_model_id?: string | null;
   current_model_name?: string | null;
   available_models?: ACPModelInfo[] | null;
-  current_effort?: string | null;
-  available_efforts?: ACPEffortOption[] | null;
+  current_effort?: ConversationInfo["current_effort"];
+  available_efforts?: ConversationInfo["available_efforts"] | null;
   workspace?: {
     working_dir?: string | null;
   } | null;
@@ -165,6 +166,10 @@ export interface DirectConversationInfo {
     revision: number;
     secret_refs?: string[] | null;
   } | null;
+  secret_registry?: {
+    secret_sources?: Record<string, unknown> | null;
+  } | null;
+
   /**
    * Server-owned, derived from the catalog's ``parent_conversation_id`` link
    * (agent-server >= 1.37.1, SDK #4188) — a conversation started with a
@@ -188,6 +193,18 @@ const DEFAULT_MAX_ITERATIONS = 500;
 
 function resolveMaxIterations(value: unknown): number {
   return typeof value === "number" ? value : DEFAULT_MAX_ITERATIONS;
+}
+
+// `conversation_settings.max_budget_per_run` (USD). Unset means no limit, and
+// the field is then left out so the request is unchanged.
+function resolveMaxBudgetPerRun(value: unknown): number | undefined {
+  return typeof value === "number" && value > 0 ? value : undefined;
+}
+
+function budgetOption(maxBudgetPerRun: number | undefined) {
+  return maxBudgetPerRun === undefined
+    ? {}
+    : { max_budget_per_run: maxBudgetPerRun };
 }
 
 /**
@@ -467,6 +484,10 @@ export function toAppConversation(
     acp_available_efforts: isAcp
       ? toAcpEffortChoices(info.available_efforts)
       : null,
+    llm_current_effort: isAcp ? null : (info.current_effort ?? null),
+    llm_available_efforts: isAcp
+      ? null
+      : toAcpEffortChoices(info.available_efforts),
     tags: info.tags ?? null,
     launched_agent_profile: info.launched_agent_profile ?? null,
     // Chip path: omit ``providerDefault`` so that when no concrete model
@@ -598,6 +619,13 @@ export function buildWorkspaceTags(
 // the agent-server's `^[a-z0-9]+$`.
 export const REPOSITORY_TAG_KEY = "repository";
 export const SELECTED_BRANCH_TAG_KEY = "selectedbranch";
+
+/**
+ * Set on a conversation turned into a project: the project's id. It does not
+ * make the conversation a member; Canvas reads it to offer "Open project"
+ * instead of turning the conversation into a second project.
+ */
+export const TURNED_INTO_PROJECT_TAG_KEY = "turnedintoproject";
 export const GIT_PROVIDER_TAG_KEY = "gitprovider";
 
 export const AUTOMATION_TRIGGER_TAG_KEY = "automationtrigger";
@@ -681,6 +709,9 @@ export const RESERVED_CONVERSATION_TAG_KEYS: ReadonlySet<string> = new Set([
   "ask",
   "resolvenote",
   "prs",
+  // The project a conversation was turned into: its menus offer "Open
+  // project", so it is not a chip, a tag group or an editable tag.
+  TURNED_INTO_PROJECT_TAG_KEY,
 ]);
 
 /**
@@ -712,6 +743,45 @@ export function getEditableConversationTags(
 ): Array<[string, string]> {
   return getDisplayConversationTags(tags).filter(
     ([key]) => !PROJECT_BOARD_TAG_KEYS.has(key.trim().toLowerCase()),
+  );
+}
+
+/**
+ * The Cloud merge patch for a tag-editor save: `nextTags` is the complete map
+ * the editor confirmed and `currentTags` the map it was opened with. Only keys
+ * the editor controls are sent: a changed or added key with its value, and an
+ * editable key the user removed as `null`. Reserved, provenance and
+ * server-owned keys are never sent, and keys missing from `currentTags`
+ * (written by someone else since it was read) are left as the server has them.
+ */
+export function buildConversationTagEditPatch(
+  currentTags: Record<string, string> | null | undefined,
+  nextTags: Record<string, string>,
+): Record<string, string | null> {
+  const patch: Record<string, string | null> = {};
+  // Own keys only: a valid tag key such as `constructor` is also inherited.
+  for (const [key, value] of Object.entries(nextTags)) {
+    if (!Object.hasOwn(currentTags ?? {}, key) || currentTags?.[key] !== value)
+      patch[key] = value;
+  }
+  for (const [key] of getEditableConversationTags(currentTags)) {
+    if (!Object.hasOwn(nextTags, key)) patch[key] = null;
+  }
+  return patch;
+}
+
+/**
+ * Whether `tags` holds every value `patch` sets and none of the keys it
+ * deletes. A `null` map holds no tags.
+ */
+export function isConversationTagPatchApplied(
+  tags: Record<string, string> | null,
+  patch: Record<string, string | null>,
+): boolean {
+  return Object.entries(patch).every(([key, value]) =>
+    value === null
+      ? !Object.prototype.hasOwnProperty.call(tags ?? {}, key)
+      : tags?.[key] === value,
   );
 }
 
@@ -1102,6 +1172,7 @@ type StartConversationPayloadBase = Record<string, unknown> & {
   security_analyzer?: SettingsRecord;
   initial_message?: InitialMessagePayload;
   max_iterations: number;
+  max_budget_per_run?: number;
   stuck_detection: true;
   autotitle: boolean;
   title_llm_profile?: string;
@@ -1121,7 +1192,9 @@ type ProfileStartConversationPayload = StartConversationPayloadBase & {
     // Appended to the profile-resolved agent's system-message suffix.
     system_message_suffix_append?: string;
     // Runs the profile with this LLM profile instead of its own.
-    llm_profile_ref?: string;
+    selected_llm_profile_ref?: string;
+    // Applied to the resolved LLM for this launch only (OpenHands profiles only).
+    selected_reasoning_effort?: LlmReasoningEffort;
     // Merged into the profile-resolved agent's skills by name.
     skills?: BundledSkill[];
   };
@@ -1167,6 +1240,8 @@ export interface StartConversationOptions {
   agentProfileKind?: AgentKind;
   /** LLM profile the agent profile runs with instead of its own. */
   llmProfileOverride?: string;
+  /** Launch-only reasoning effort override for OpenHands agent profiles. */
+  selectedReasoningEffort?: LlmReasoningEffort;
   /** The profile carries a Model Router, so router-at-start can apply. */
   profileHasRouter?: boolean;
   /**
@@ -1252,7 +1327,10 @@ export function buildStartConversationRequest(
   const launchAdditions = {
     ...(launchSuffix ? { system_message_suffix_append: launchSuffix } : {}),
     ...(options.llmProfileOverride
-      ? { llm_profile_ref: options.llmProfileOverride }
+      ? { selected_llm_profile_ref: options.llmProfileOverride }
+      : {}),
+    ...(options.selectedReasoningEffort && options.agentProfileKind !== "acp"
+      ? { selected_reasoning_effort: options.selectedReasoningEffort }
       : {}),
     ...(launchSkills.length > 0 ? { skills: launchSkills } : {}),
   };
@@ -1306,6 +1384,9 @@ export function buildStartConversationRequest(
     confirmation_policy:
       getConversationConfirmationPolicy(conversationSettings),
     max_iterations: resolveMaxIterations(conversationSettings.max_iterations),
+    ...budgetOption(
+      resolveMaxBudgetPerRun(conversationSettings.max_budget_per_run),
+    ),
     stuck_detection: true,
     autotitle: true,
     ...(options.titleLlmProfile
@@ -1390,6 +1471,8 @@ export function buildStartPlanningConversationRequest(options: {
   customSecrets?: CustomSecretInput[];
   /** Mirrors the parent's configured `conversation_settings.max_iterations` — see DEFAULT_MAX_ITERATIONS. */
   maxIterations?: number;
+  /** Mirrors the parent's configured `conversation_settings.max_budget_per_run`. */
+  maxBudgetPerRun?: number;
   /** The skills the parent's agent profile selects. */
   skillEnablement?: SkillEnablement;
   /** Mirrors the main conversation's workspace selection — see buildConfiguredConversationSettings. */
@@ -1474,6 +1557,7 @@ export function buildStartPlanningConversationRequest(options: {
     client_tools: [],
     confirmation_policy: { kind: "NeverConfirm" },
     max_iterations: options.maxIterations ?? DEFAULT_MAX_ITERATIONS,
+    ...budgetOption(options.maxBudgetPerRun),
     stuck_detection: true,
     autotitle: false,
     worktree: false,
@@ -1664,6 +1748,9 @@ export async function buildStartPlanningConversationRequestWithEncryptedSettings
     secretsEncrypted: settingsResult.secretsEncrypted,
     customSecrets,
     maxIterations,
+    maxBudgetPerRun: resolveMaxBudgetPerRun(
+      settingsResult.conversationSettings.max_budget_per_run,
+    ),
     skillEnablement: profileSkillSelection ?? settingsResult.skillEnablement,
   });
 }
@@ -1707,6 +1794,7 @@ export async function buildStartConversationRequestWithEncryptedSettings(options
   agentProfileId: string;
   agentProfileKind?: AgentKind;
   llmProfileOverride?: string;
+  selectedReasoningEffort?: LlmReasoningEffort;
   profileHasRouter?: boolean;
   suppressRouterAtStart?: boolean;
   acpServer?: string;

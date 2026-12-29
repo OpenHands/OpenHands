@@ -39,6 +39,7 @@ import { CanvasExtensionsRuntimeProvider } from "#/components/features/canvas-ex
 import { isMacDesktopShell } from "#/utils/desktop-shell";
 import { useDesktopFullScreen } from "#/hooks/use-desktop-full-screen";
 import { cn } from "#/utils/utils";
+import { NewProjectDialogHost } from "#/components/features/projects/new-project-dialog-host";
 
 const EnvironmentSwitchOverlay = React.lazy(
   () => import("#/components/features/backends/environment-switch-overlay"),
@@ -245,6 +246,7 @@ function MainAppContent() {
           <React.Suspense fallback={null}>
             <SuperAdminSetupGuide />
           </React.Suspense>
+          <NewProjectDialogHost />
           {showOnboardingPreview ? <OnboardingHost /> : null}
         </SidebarMobileNavProvider>
       </CanvasExtensionsRuntimeProvider>

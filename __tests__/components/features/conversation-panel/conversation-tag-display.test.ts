@@ -275,6 +275,15 @@ describe("getDisplayConversationTags — launched agent profile tags", () => {
 });
 
 describe("mergeConversationTagEdits", () => {
+  it("keeps the project a conversation was turned into out of the editor and in the saved map", () => {
+    expect(
+      getEditableConversationTags({ turnedintoproject: "p1", team: "web" }),
+    ).toEqual([["team", "web"]]);
+    expect(
+      mergeConversationTagEdits({ turnedintoproject: "p1", team: "web" }, []),
+    ).toEqual({ turnedintoproject: "p1" });
+  });
+
   it("keeps internal tags but never sends the Projects tags the server owns", () => {
     expect(
       mergeConversationTagEdits(

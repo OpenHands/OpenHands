@@ -129,17 +129,24 @@ test.describe("onboarding recent regressions", () => {
     const providerInput = page.locator('input[name="llm-provider-input"]');
     const modelInput = page.locator('input[name="llm-model-input"]');
 
-    await expect(
-      providerInput,
-      "first-run onboarding should default to the OpenAI provider",
-    ).toHaveValue("OpenAI", { timeout: 10_000 });
-    // The model input displays the model ID without the provider prefix.
-    await expect(
-      modelInput,
-      "first-run onboarding should default to GPT-5.6 Sol",
-    ).toHaveValue("gpt-5.6-sol", {
-      timeout: 10_000,
-    });
+    if ((await providerInput.count()) > 0) {
+      await expect(
+        providerInput,
+        "first-run onboarding should default to the OpenAI provider",
+      ).toHaveValue("OpenAI", { timeout: 10_000 });
+      // The model input displays the model ID without the provider prefix.
+      await expect(
+        modelInput,
+        "first-run onboarding should default to GPT-5.6 Sol",
+      ).toHaveValue("gpt-5.6-sol", {
+        timeout: 10_000,
+      });
+    } else {
+      await expect(
+        page.getByRole("textbox", { name: "Custom Model" }),
+        "advanced/all mode should still default to OpenAI GPT-5.6 Sol",
+      ).toHaveValue("openai/gpt-5.6-sol", { timeout: 10_000 });
+    }
     await expect(
       page.getByTestId("openhands-account-help"),
       "OpenHands account helper should be hidden for OpenAI defaults",

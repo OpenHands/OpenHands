@@ -266,7 +266,7 @@ export function GitRepoDropdown({
     index: number,
     itemHighlightedIndex: number,
     itemSelectedItem: GitRepository | null,
-    itemGetItemProps: any, // eslint-disable-line @typescript-eslint/no-explicit-any
+    itemGetItemProps: any, // oxlint-disable-line typescript/no-explicit-any
   ) => (
     <DropdownItem
       key={item.id}
@@ -296,7 +296,12 @@ export function GitRepoDropdown({
 
     return (
       <div>
-        <Typography.Text className="text-xs text-content-2 font-semibold leading-4 pl-2">
+        <Typography.Text
+          size="xs"
+          weight="semibold"
+          leading="4"
+          className="text-content-2 pl-2"
+        >
           {t(I18nKey.COMMON$MOST_RECENT)}
         </Typography.Text>
       </div>

@@ -12,7 +12,7 @@ function cloudOrgMemberQuery(
   orgId: string | null | undefined,
   userId: string | undefined,
 ) {
-  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  // eslint-disable-next-line query/exhaustive-deps
   return {
     queryKey: [
       "cloud-org-member",

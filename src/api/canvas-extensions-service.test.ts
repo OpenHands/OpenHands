@@ -2,11 +2,14 @@ import {
   AgentServerClient,
   CanvasExtensionsClient,
   CloudClient,
+  FileClient,
 } from "@openhands/typescript-client/clients";
+import { HttpError } from "@openhands/typescript-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CanvasExtensionsService, {
   CanvasExtensionsUnsupportedError,
 } from "#/api/canvas-extensions-service";
+import { clearAgentServerHomeDirCache } from "#/api/agent-server-home";
 import {
   __resetActiveStoreForTests,
   setActiveSelection,
@@ -14,11 +17,13 @@ import {
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
 import type { InstalledCanvasExtensionInfo } from "#/types/canvas-extension";
+import { packTarGzip } from "#/utils/tar-gzip";
 
 vi.mock("@openhands/typescript-client/clients", () => ({
   AgentServerClient: vi.fn(),
   CanvasExtensionsClient: vi.fn(),
   CloudClient: vi.fn(),
+  FileClient: vi.fn(),
 }));
 
 const getBackendStatus = vi.fn();
@@ -34,6 +39,10 @@ const createAppBackendSession = vi.fn();
 const revokeAppBackendSession = vi.fn();
 const closeAppBackendClient = vi.fn();
 const cloudRequest = vi.fn();
+const getHome = vi.fn();
+const downloadTextFile = vi.fn();
+const uploadTextFile = vi.fn();
+const downloadArchiveBuffer = vi.fn();
 
 const localBackend: Backend = {
   id: "local",
@@ -74,6 +83,7 @@ const extension: InstalledCanvasExtensionInfo = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearAgentServerHomeDirCache();
   __resetActiveStoreForTests();
   setRegisteredBackends([localBackend]);
   setActiveSelection({ backendId: localBackend.id });
@@ -86,6 +96,12 @@ beforeEach(() => {
         delete: remove,
         request,
         server: { getServerInfo },
+        files: {
+          getHome,
+          downloadTextFile,
+          uploadTextFile,
+          downloadArchiveBuffer,
+        },
         canvasExtensions: {
           getBackendStatus,
           revokeBackendSecrets,
@@ -107,6 +123,9 @@ beforeEach(() => {
   vi.mocked(CloudClient).mockImplementation(function MockCloudClient() {
     return { request: cloudRequest };
   } as unknown as typeof CloudClient);
+  vi.mocked(FileClient).mockImplementation(function MockFileClient() {
+    return { getHome };
+  } as unknown as typeof FileClient);
 });
 
 afterEach(() => {
@@ -477,6 +496,67 @@ describe("CanvasExtensionsService on a cloud backend with an organization select
     expect(AgentServerClient).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "Agent Canvas Apps are not turned on for this organization.",
+    "Agent Canvas Apps are turned off on this instance.",
+  ])(
+    "reports Apps as not turned on when the backend says %j",
+    async (detail) => {
+      // Arrange
+      cloudRequest.mockRejectedValue(
+        new HttpError(403, "Forbidden", { detail }),
+      );
+
+      // Act
+      const result = CanvasExtensionsService.listInstalled();
+
+      // Assert
+      await expect(result).resolves.toBeNull();
+    },
+  );
+
+  it.each([{ detail: "Organization is suspended" }, undefined])(
+    "passes any other 403 from the organization's list through, here %j",
+    async (body) => {
+      // Arrange
+      const error = new HttpError(403, "Forbidden", body);
+      cloudRequest.mockRejectedValue(error);
+
+      // Act
+      const result = CanvasExtensionsService.listInstalled();
+
+      // Assert
+      await expect(result).rejects.toBe(error);
+    },
+  );
+
+  it.each([401, 404, 500])(
+    "passes a %s from the organization's list through unchanged",
+    async (status) => {
+      // Arrange
+      const error = new HttpError(status, "Error");
+      cloudRequest.mockRejectedValue(error);
+
+      // Act
+      const result = CanvasExtensionsService.listInstalled();
+
+      // Assert
+      await expect(result).rejects.toBe(error);
+    },
+  );
+
+  it("does not treat a 403 on another Apps request as the organization being off", async () => {
+    // Arrange
+    const error = new HttpError(403, "Forbidden");
+    cloudRequest.mockRejectedValue(error);
+
+    // Act
+    const result = CanvasExtensionsService.uninstall(extension.name);
+
+    // Assert
+    await expect(result).rejects.toBe(error);
+  });
+
   it("sends an App's coordinates as given and allows for the backend's clone", async () => {
     // Arrange
     const coordinates = {
@@ -542,7 +622,7 @@ describe("CanvasExtensionsService on a cloud backend with an organization select
     );
   });
 
-  it("fetches the bundle the organization's backend stored", async () => {
+  it("fetches the bundle the organization's backend stored, allowing a slow download", async () => {
     // Arrange
     cloudRequest.mockResolvedValue("export const activate = () => {};");
 
@@ -558,7 +638,478 @@ describe("CanvasExtensionsService on a cloud backend with an organization select
       expect.objectContaining({
         method: "GET",
         path: `${appsPath}/installed/demo-extension/bundle`,
+        timeoutSeconds: 120,
       }),
     );
+  });
+});
+
+function httpError(status: number) {
+  return Object.assign(new Error(`HTTP ${status}`), {
+    name: "HttpError",
+    status,
+  });
+}
+
+describe("App storage on a cloud backend", () => {
+  const storagePath =
+    "/api/organizations/org-1/canvas-extensions/installed/demo-extension/storage";
+
+  beforeEach(() => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+  });
+
+  function cloudStorage() {
+    return CanvasExtensionsService.createAppStorage(
+      extension.name,
+      cloudBackend,
+      "org-1",
+    );
+  }
+
+  it("reads a key from the organization's App storage", async () => {
+    // Arrange
+    cloudRequest.mockResolvedValue({ value: { columns: 3 } });
+
+    // Act
+    const value = await cloudStorage().get("boards/main", { scope: "org" });
+
+    // Assert
+    expect(value).toEqual({ columns: 3 });
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "GET",
+        path: `${storagePath}/boards/main?scope=org`,
+        headers: { "X-Org-Id": "org-1" },
+      }),
+    );
+    expect(AgentServerClient).not.toHaveBeenCalled();
+  });
+
+  it("reads an absent key as null", async () => {
+    // Arrange
+    cloudRequest.mockRejectedValue(httpError(404));
+
+    // Act
+    const value = await cloudStorage().get("missing");
+
+    // Assert
+    expect(value).toBeNull();
+  });
+
+  it("writes a value for the current user by default", async () => {
+    // Arrange
+    cloudRequest.mockResolvedValue({ key: "prefs" });
+
+    // Act
+    await cloudStorage().set("prefs", { theme: "dark" });
+
+    // Assert
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "PUT",
+        path: `${storagePath}/prefs?scope=user`,
+        body: { value: { theme: "dark" } },
+      }),
+    );
+  });
+
+  it("writes the value as it was when set was called", async () => {
+    // Arrange
+    cloudRequest.mockResolvedValue({ key: "prefs" });
+    const value = { count: 1 };
+
+    // Act
+    const write = cloudStorage().set("prefs", value);
+    value.count = 2;
+    await write;
+
+    // Assert
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ body: { value: { count: 1 } } }),
+    );
+  });
+
+  it.each([
+    ["a stored key", () => Promise.resolve({ key: "prefs" })],
+    ["an absent key", () => Promise.reject(httpError(404))],
+  ])("deletes %s", async (_label, response) => {
+    // Arrange
+    cloudRequest.mockImplementation(response);
+
+    // Act
+    await cloudStorage().delete("prefs");
+
+    // Assert
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: "DELETE",
+        path: `${storagePath}/prefs?scope=user`,
+      }),
+    );
+  });
+
+  it.each([
+    [undefined, `${storagePath}?scope=user`],
+    ["boards/", `${storagePath}?scope=user&prefix=boards%2F`],
+  ])("lists keys under prefix %s", async (prefix, path) => {
+    // Arrange
+    cloudRequest.mockResolvedValue({ keys: ["boards/main"] });
+
+    // Act
+    const keys = await cloudStorage().list(prefix);
+
+    // Assert
+    expect(keys).toEqual(["boards/main"]);
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ method: "GET", path }),
+    );
+  });
+
+  it("stays on the organization the App was activated for", async () => {
+    // Arrange
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
+    cloudRequest.mockResolvedValue({ keys: [] });
+
+    // Act
+    await cloudStorage().list();
+
+    // Assert
+    expect(cloudRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: `${storagePath}?scope=user`,
+        headers: { "X-Org-Id": "org-1" },
+      }),
+    );
+  });
+
+  it("propagates other backend errors", async () => {
+    // Arrange
+    const error = httpError(413);
+    cloudRequest.mockRejectedValue(error);
+
+    // Act
+    const write = cloudStorage().set("prefs", 1);
+
+    // Assert
+    await expect(write).rejects.toBe(error);
+  });
+});
+
+describe("App storage on a local backend", () => {
+  const appDir = "/home/me/.openhands/canvas-extensions/storage/demo-extension";
+
+  beforeEach(() => {
+    getHome.mockResolvedValue({ home: "/home/me/" });
+    uploadTextFile.mockResolvedValue({ success: true });
+  });
+
+  function localAppStorage() {
+    return CanvasExtensionsService.createAppStorage(
+      extension.name,
+      localBackend,
+      null,
+    );
+  }
+
+  it("writes each key as a JSON file under the App's scope directory", async () => {
+    // Arrange
+    const storage = localAppStorage();
+
+    // Act
+    await storage.set("boards/main", { columns: 3 }, { scope: "org" });
+
+    // Assert
+    expect(uploadTextFile).toHaveBeenCalledWith(
+      '{"columns":3}',
+      `${appDir}/org/boards/main.json`,
+      "main.json",
+    );
+  });
+
+  it("reads a stored value back", async () => {
+    // Arrange
+    downloadTextFile.mockResolvedValue(JSON.stringify({ theme: "dark" }));
+
+    // Act
+    const value = await localAppStorage().get("prefs");
+
+    // Assert
+    expect(value).toEqual({ theme: "dark" });
+  });
+
+  it.each([
+    ["a missing file", () => Promise.reject(httpError(404))],
+    ["a deleted key", () => Promise.resolve("")],
+  ])("reads %s as null", async (_label, response) => {
+    // Arrange
+    downloadTextFile.mockImplementation(response);
+
+    // Act
+    const value = await localAppStorage().get("prefs");
+
+    // Assert
+    expect(value).toBeNull();
+  });
+
+  it("deletes a key by emptying its file, since the file API cannot delete", async () => {
+    // Act
+    await localAppStorage().delete("prefs");
+
+    // Assert
+    expect(uploadTextFile).toHaveBeenCalledWith(
+      "",
+      `${appDir}/user/prefs.json`,
+      "prefs.json",
+    );
+  });
+
+  it("lists the scope's stored keys from an archive of the App directory", async () => {
+    // Arrange
+    downloadArchiveBuffer.mockResolvedValue(
+      (
+        await packTarGzip([
+          { name: "demo-extension/user/prefs.json", content: "1" },
+          { name: "demo-extension/user/boards/main.json", content: "{}" },
+          { name: "demo-extension/user/boards/old.json", content: "" },
+          { name: "demo-extension/user/notes.txt", content: "x" },
+          { name: "demo-extension/org/shared.json", content: "1" },
+          { name: "demo-extension/archive_manifest.json", content: "{}" },
+        ])
+      ).buffer,
+    );
+    const storage = localAppStorage();
+
+    // Act
+    const all = await storage.list();
+    const boards = await storage.list("boards/");
+
+    // Assert
+    expect(all).toEqual(["boards/main", "prefs"]);
+    expect(boards).toEqual(["boards/main"]);
+    expect(downloadArchiveBuffer).toHaveBeenCalledWith(appDir, {
+      format: "tar.gz",
+      useDefaultExcludes: false,
+      exclude: ["org/*"],
+    });
+  });
+
+  it("does not mistake a failed home lookup for a missing key", async () => {
+    // Arrange
+    const error = httpError(404);
+    getHome.mockRejectedValue(error);
+
+    // Act
+    const read = localAppStorage().get("prefs");
+
+    // Assert
+    await expect(read).rejects.toBe(error);
+    expect(downloadTextFile).not.toHaveBeenCalled();
+  });
+
+  it("lists no keys before the App stored anything", async () => {
+    // Arrange
+    downloadArchiveBuffer.mockRejectedValue(httpError(404));
+
+    // Act
+    const keys = await localAppStorage().list(undefined, {
+      scope: "org",
+    });
+
+    // Assert
+    expect(keys).toEqual([]);
+  });
+
+  it("propagates backend errors without poisoning later writes to the key", async () => {
+    // Arrange
+    const error = httpError(500);
+    uploadTextFile.mockRejectedValueOnce(error);
+    const storage = localAppStorage();
+
+    // Act
+    const failed = storage.set("prefs", 1);
+    const next = storage.set("prefs", 2);
+
+    // Assert
+    await expect(failed).rejects.toBe(error);
+    await expect(next).resolves.toBeUndefined();
+    expect(uploadTextFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs calls on one key in the order the App made them", async () => {
+    // Arrange
+    let finishFirstWrite!: () => void;
+    uploadTextFile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishFirstWrite = () => resolve({ success: true });
+        }),
+    );
+    const storage = localAppStorage();
+    const writtenPaths = () =>
+      uploadTextFile.mock.calls.map(([, path]) =>
+        String(path).split("/").pop(),
+      );
+
+    // Act
+    const first = storage.set("board", 1);
+    const second = storage.set("board", 2);
+    await storage.set("other", 3);
+
+    // Assert
+    expect(writtenPaths()).toEqual(["board.json", "other.json"]);
+    finishFirstWrite();
+    await Promise.all([first, second]);
+    expect(writtenPaths()).toEqual(["board.json", "other.json", "board.json"]);
+    expect(uploadTextFile.mock.calls[2][0]).toBe("2");
+  });
+
+  it("lets a re-activated App read the save its earlier activation was still making", async () => {
+    // Arrange
+    let stored = "";
+    let finishSave!: () => void;
+    uploadTextFile.mockImplementationOnce(
+      (text: string) =>
+        new Promise((resolve) => {
+          finishSave = () => {
+            stored = text;
+            resolve({ success: true });
+          };
+        }),
+    );
+    downloadTextFile.mockImplementation(async () => stored);
+    const save = localAppStorage().set("board", { columns: 3 });
+    await vi.waitFor(() => expect(uploadTextFile).toHaveBeenCalledTimes(1));
+
+    // Act
+    const read = localAppStorage().get("board");
+    // Give the read a chance to overtake the save.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    finishSave();
+
+    // Assert
+    await expect(save).resolves.toBeUndefined();
+    await expect(read).resolves.toEqual({ columns: 3 });
+  });
+});
+
+describe("App storage validation", () => {
+  const backends = [
+    ["local", localBackend, null],
+    ["cloud", cloudBackend, "org-1"],
+  ] as const;
+
+  function expectNoRequest() {
+    expect(AgentServerClient).not.toHaveBeenCalled();
+    expect(cloudRequest).not.toHaveBeenCalled();
+  }
+
+  describe.each(backends)("on a %s backend", (_kind, backend, orgId) => {
+    const storage = () =>
+      CanvasExtensionsService.createAppStorage(extension.name, backend, orgId);
+
+    it.each([
+      "",
+      "..",
+      "boards/../secrets",
+      "./prefs",
+      "/prefs",
+      "prefs/",
+      "boards//main",
+      "has space",
+      "ünïcode",
+      "a".repeat(257),
+      "a".repeat(251),
+      `b/${"a".repeat(251)}`,
+      "a.json/b",
+    ])("rejects the key %j before any request", async (key) => {
+      // Act
+      const results = [
+        storage().get(key),
+        storage().set(key, 1),
+        storage().delete(key),
+      ];
+
+      // Assert
+      for (const result of results) {
+        await expect(result).rejects.toThrow("App storage key");
+      }
+      expectNoRequest();
+    });
+
+    it("rejects an unknown scope before any request", async () => {
+      // Act
+      const read = storage().get("prefs", { scope: "team" as "org" });
+      const listing = storage().list("", { scope: "team" as "org" });
+
+      // Assert
+      await expect(read).rejects.toThrow('scope must be "user" or "org"');
+      await expect(listing).rejects.toThrow('scope must be "user" or "org"');
+      expectNoRequest();
+    });
+
+    it("rejects a prefix with characters no key can hold", async () => {
+      // Act
+      const listing = storage().list("has space");
+
+      // Assert
+      await expect(listing).rejects.toThrow("App storage prefix");
+      expectNoRequest();
+    });
+
+    it.each([
+      ["larger than 1 MiB once JSON-encoded", "x".repeat(1024 * 1024 - 1)],
+      ["undefined", undefined],
+      ["not JSON", 1n],
+    ])(
+      "rejects a value that is %s before any request",
+      async (_label, value) => {
+        // Act
+        const write = storage().set("prefs", value);
+
+        // Assert
+        await expect(write).rejects.toThrow("App storage values must");
+        expectNoRequest();
+      },
+    );
+  });
+
+  it.each(["a".repeat(250), `${"a".repeat(250)}/bcdef`, "a.json", "a/b.json"])(
+    "accepts the key %j, whose segments fit a file name",
+    async (key) => {
+      // Arrange
+      getHome.mockResolvedValue({ home: "/home/me" });
+      uploadTextFile.mockResolvedValue({ success: true });
+
+      // Act
+      const write = CanvasExtensionsService.createAppStorage(
+        extension.name,
+        localBackend,
+        null,
+      ).set(key, 1);
+
+      // Assert
+      await expect(write).resolves.toBeUndefined();
+    },
+  );
+
+  it("accepts a value of exactly 1 MiB once JSON-encoded", async () => {
+    // Arrange
+    getHome.mockResolvedValue({ home: "/home/me" });
+    uploadTextFile.mockResolvedValue({ success: true });
+    const value = "x".repeat(1024 * 1024 - 2);
+
+    // Act
+    const write = CanvasExtensionsService.createAppStorage(
+      extension.name,
+      localBackend,
+      null,
+    ).set("prefs", value);
+
+    // Assert
+    await expect(write).resolves.toBeUndefined();
   });
 });

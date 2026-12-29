@@ -2,9 +2,30 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AutomationAgentProfileSelector } from "./agent-profile-selector";
 
+const projects = vi.hoisted(() => ({ enabled: false }));
+vi.mock("#/hooks/query/use-experimental-features", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("#/hooks/query/use-experimental-features")
+  >()),
+  useExperimentalFeatures: () => ({
+    data: [{ key: "projects", enabled: projects.enabled }],
+  }),
+}));
+vi.mock("#/contexts/active-backend-context", () => ({
+  useActiveBackend: () => ({
+    backend: { id: "b1", kind: "local" },
+    orgId: null,
+  }),
+}));
 vi.mock("#/hooks/query/use-agent-profiles", () => ({
   useAgentProfiles: () => ({
-    data: { profiles: [{ id: "review-profile", name: "Reviewer" }] },
+    data: {
+      profiles: [
+        { id: "review-profile", name: "Reviewer" },
+        { id: "coordinator-profile", name: "project-coordinator" },
+        { id: "worker-profile", name: "project-worker" },
+      ],
+    },
     isLoading: false,
   }),
 }));
@@ -61,5 +82,33 @@ describe("automation agent profile selection", () => {
     expect(
       screen.getByText("Unavailable profile (deleted-profile)"),
     ).toBeInTheDocument();
+  });
+  it("lists a project's profiles only while Projects is off", () => {
+    const options = () =>
+      screen.getAllByRole("option").map((option) => option.textContent);
+    projects.enabled = false;
+    const { unmount } = render(
+      <AutomationAgentProfileSelector value={null} onChange={vi.fn()} />,
+    );
+    expect(options()).toContain("project-coordinator");
+    unmount();
+
+    projects.enabled = true;
+    render(<AutomationAgentProfileSelector value={null} onChange={vi.fn()} />);
+    expect(options()).not.toContain("project-coordinator");
+    expect(options()).not.toContain("project-worker");
+    expect(options()).toContain("Reviewer");
+    projects.enabled = false;
+  });
+  it("still shows a project's profile an automation already uses", () => {
+    projects.enabled = true;
+    render(
+      <AutomationAgentProfileSelector
+        value="worker-profile"
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("combobox")).toHaveValue("worker-profile");
+    projects.enabled = false;
   });
 });

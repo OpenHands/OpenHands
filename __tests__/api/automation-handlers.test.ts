@@ -8,7 +8,10 @@ import {
   AUTOMATION_HANDLERS,
   resetAutomationMockData,
 } from "#/mocks/automation-handlers";
-import { MOCK_AUTOMATIONS_RESPONSE } from "#/mocks/automations.mock";
+import {
+  MOCK_AUTOMATIONS_RESPONSE,
+  MOCK_METRICS_FACTORY_ID,
+} from "#/mocks/automations.mock";
 
 interface PreflightExchange {
   request: { method: string; path: string; body: unknown };
@@ -87,12 +90,33 @@ describe("Automation MSW Handlers", () => {
             ...(capabilitiesFixture.responses.supported.body.features ?? []),
             "automationDrafts",
             "repoUpdate",
+            "factories",
+            "factoryMetricCardReads",
+            "factoryPageCardDisplay",
+            "factoryPageCardOptions",
           ],
           // Newer than the pinned fixture as well: the providers whose
           // repositories a run clones.
           repoProviders: ["bitbucket", "github", "gitlab"],
           // And the built-in Data Center sources, with their own event keys.
           eventSources: ["bitbucket_data_center", "github", "jira_dc"],
+          eventOptionsBySource: {
+            github: expect.arrayContaining([
+              expect.objectContaining({
+                key: "pull_request.opened",
+                kind: "event",
+              }),
+            ]),
+            bitbucket_data_center: expect.arrayContaining([
+              expect.objectContaining({ key: "pr:opened", kind: "event" }),
+            ]),
+            jira_dc: expect.arrayContaining([
+              expect.objectContaining({
+                key: "jira:issue_created",
+                kind: "event",
+              }),
+            ]),
+          },
           eventTypesBySource: {
             github: capabilitiesFixture.responses.supported.body.eventTypes,
             bitbucket_data_center: expect.arrayContaining([
@@ -106,6 +130,50 @@ describe("Automation MSW Handlers", () => {
           },
         },
       });
+    });
+  });
+
+  describe("POST /api/automation/v1/factories/:id/pages/default/reads", () => {
+    it("answers a day series for a card with group_by, a table for a table card and a scalar otherwise", async () => {
+      // Act
+      const res = await fetch(
+        `/api/automation/v1/factories/${MOCK_METRICS_FACTORY_ID}/pages/default/reads`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            window: "7d",
+            cards: [
+              { card_id: "merged-prs" },
+              { card_id: "merged-prs-over-time" },
+              { card_id: "open-prs" },
+            ],
+          }),
+        },
+      );
+      const { cards } = await res.json();
+
+      // Assert
+      expect(res.status).toBe(200);
+      expect(cards[0].result).toMatchObject({ type: "scalar", value: 27 });
+      const series = cards[1].result;
+      expect(series).toMatchObject({ type: "time_series", group_by: "day" });
+      expect(series.points).toHaveLength(8);
+      expect(series.points.at(-1)).toMatchObject({
+        value: 7,
+        state: "partial",
+      });
+      expect(
+        series.points
+          .slice(0, -1)
+          .every((point: { state: string }) => point.state === "complete"),
+      ).toBe(true);
+      expect(cards[2].result).toMatchObject({
+        type: "table",
+        headline: 5,
+        total_rows: 5,
+      });
+      expect(cards[2].result.rows).toHaveLength(3);
     });
   });
 
@@ -130,9 +198,30 @@ describe("Automation MSW Handlers", () => {
     );
 
     it.each([
+      {
+        source: "github",
+        on: [
+          "pull_request.unlisted_action",
+          "issue?.opened",
+          "workflow_run.completed",
+        ],
+        errors: [],
+      },
+      { source: "jira_dc", on: "jira:issue_[cu]*", errors: [] },
+      { source: "custom-webhook", on: "anything.custom", errors: [] },
       { source: "bitbucket_data_center", on: "pr:*", errors: [] },
       { source: "bitbucket_data_center", on: "pr:opened", errors: [] },
       { source: "jira_dc", on: "jira:issue_updated", errors: [] },
+      { source: "jira_dc", on: [], errors: [] },
+      {
+        source: "jira_dc",
+        on: ["jira:issue_updated", "pr:opened", "bogus.key"],
+        errors: ["pr:opened", "bogus.key"].map((key) => ({
+          field: "trigger.on",
+          code: "event_type_not_delivered",
+          message: `This deployment cannot parse '${key}' events from Jira Data Center.`,
+        })),
+      },
       {
         source: "jira_dc",
         on: "pr:opened",
@@ -141,7 +230,7 @@ describe("Automation MSW Handlers", () => {
             field: "trigger.on",
             code: "event_type_not_delivered",
             message:
-              "No jira_dc webhook delivering pr:opened is registered for this organization.",
+              "This deployment cannot parse 'pr:opened' events from Jira Data Center.",
           },
         ],
       },

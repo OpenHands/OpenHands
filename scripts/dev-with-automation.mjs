@@ -78,6 +78,7 @@ import {
   uvicornLogLevel,
   buildNpmScriptCommand,
   buildRuntimeServicesInfo,
+  buildUvxConstraintsArgs,
   buildUvxPythonArgs,
   formatMissingUvxGuidance,
   resolveFrontendPort,
@@ -98,13 +99,14 @@ import {
   isLoopbackBind,
   resolveBindHost,
 } from "./bind-host.mjs";
+import { loadSharedDefaults } from "./shared-defaults.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, "..");
 
 // ── Centralized config (single source of truth for versions, ports, etc.) ───
-const SHARED_DEFAULTS = JSON.parse(
-  readFileSync(join(projectRoot, "config", "defaults.json"), "utf-8"),
+const SHARED_DEFAULTS = loadSharedDefaults(
+  join(projectRoot, "config", "defaults.json"),
 );
 
 const DEFAULT_AUTOMATION_REPO = "https://github.com/OpenHands/automation";
@@ -358,8 +360,11 @@ function validateLocalAutomationPath(localPath) {
  *
  * UV_PYTHON, when set, replaces the default interpreter request (the
  * python.uvxRequest range in config/defaults.json) given to uvx.
+ *
+ * Only the default release is held to config/python-constraints.txt; see
+ * buildUvxConstraintsArgs in dev-safe.mjs.
  */
-function buildAutomationCommand(env = process.env) {
+function buildAutomationCommand(env = process.env, uvVersion) {
   const localPath = env.OH_AUTOMATION_LOCAL_PATH;
   const gitRef = env.OH_AUTOMATION_GIT_REF;
   const version = env.OH_AUTOMATION_VERSION;
@@ -410,6 +415,7 @@ function buildAutomationCommand(env = process.env) {
   } else {
     // Default to released PyPI version
     uvxArgs.push(
+      ...buildUvxConstraintsArgs(env, uvVersion),
       "--from",
       `${DEFAULT_AUTOMATION_PACKAGE}==${DEFAULT_AUTOMATION_VERSION}`,
       "uvicorn",
@@ -698,6 +704,8 @@ function ensureDirectories(config) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 const processes = new Map();
+const expectedServiceExits = new WeakSet();
+let serviceStopGeneration = 0;
 const shutdownHooks = createShutdownHookRegistry((err) => {
   logService("cleanup", `Cleanup hook failed: ${err.message}`, c.yellow);
 });
@@ -780,12 +788,13 @@ function spawnService(name, command, args, options = {}) {
   });
 
   proc.on("exit", (code, signal) => {
-    if (code !== 0 && code !== null && !shuttingDown) {
+    const expectedExit = shuttingDown || expectedServiceExits.has(proc);
+    if (code !== 0 && code !== null && !expectedExit) {
       logService(name, `Exited with code ${code}`, c.red);
       emitServiceLog(name, `exited with code ${code}`, "error");
     }
     processes.delete(name);
-    if (code !== 0 && !shuttingDown) {
+    if (code !== 0 && !expectedExit) {
       options.onUnexpectedExit?.(code ?? `signal ${signal}`);
     }
   });
@@ -1359,6 +1368,10 @@ let shuttingDown = false;
 // Services run in their own process groups, so they outlive the launcher
 // unless it stops them: SIGTERM each tree, then SIGKILL what is still running.
 async function stopServices() {
+  // Invalidate pending restarts before signalling any child. Failure shutdown
+  // also uses this path without invoking the launcher's process-exit handler.
+  serviceStopGeneration += 1;
+  for (const proc of processes.values()) expectedServiceExits.add(proc);
   for (const [name, proc] of processes) {
     logService(name, "Stopping...", c.dim);
     signalProcessTree(proc, "SIGTERM");
@@ -1431,9 +1444,12 @@ export function superviseService(
   { onFailure, maxRestarts = 3, restartDelayMs = 1000 },
 ) {
   let restarts = 0;
-  const launch = () =>
+  const stopGeneration = serviceStopGeneration;
+  const launch = () => {
+    if (shuttingDown || stopGeneration !== serviceStopGeneration) return;
     start({
       onUnexpectedExit: async (reason) => {
+        if (shuttingDown || stopGeneration !== serviceStopGeneration) return;
         if (restarts < maxRestarts) {
           restarts += 1;
           logService(
@@ -1452,6 +1468,7 @@ export function superviseService(
         onFailure(new Error(message));
       },
     });
+  };
   launch();
 }
 
@@ -2074,7 +2091,9 @@ function startStaticFrontend(config, staticDir, { onUnexpectedExit } = {}) {
     host: config.bindHost,
     allowLanSessionKey: config.allowLanSessionKey,
     sessionApiKey:
-      config.launchAgentServer && !config.isPublic ? config.sessionApiKey : null,
+      config.launchAgentServer && !config.isPublic
+        ? config.sessionApiKey
+        : null,
     authRequired: Boolean(config.launchAgentServer && config.isPublic),
     warn: (msg) => logService("static", msg, c.yellow),
   });

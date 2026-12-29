@@ -25,6 +25,14 @@ const {
   migrate: vi.fn(),
 }));
 
+const projectsOn = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("#/hooks/query/use-experimental-features", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("#/hooks/query/use-experimental-features")
+  >()),
+  isExperimentalFeatureOn: projectsOn,
+}));
+
 vi.mock("#/hooks/use-migrate-default-agent-profile", () => ({
   ensureDefaultAgentProfileMigrated: migrate,
 }));
@@ -106,6 +114,51 @@ function launch(
     ...options,
   });
 }
+
+describe("a launch from a project's agent profile", () => {
+  const COORDINATOR = {
+    ...REVIEWER,
+    id: "profile-coord",
+    name: "project-coordinator",
+  };
+  const arrangeCoordinatorActive = () => {
+    arrange({ activeId: "profile-coord" });
+    listAgentProfiles.mockResolvedValue({
+      profiles: [REVIEWER, CLAUDE, DEFAULT, COORDINATOR],
+      active_agent_profile_id: "profile-coord",
+    });
+  };
+
+  afterEach(() => {
+    projectsOn.mockReset();
+    projectsOn.mockResolvedValue(false);
+  });
+
+  it("is refused for a normal chat while Projects is on", async () => {
+    arrangeCoordinatorActive();
+    projectsOn.mockResolvedValue(true);
+    await expect(launch()).rejects.toThrow(
+      "CONVERSATION$PROJECT_AGENT_PROFILE_RESERVED",
+    );
+  });
+
+  it("goes ahead while Projects is off", async () => {
+    arrangeCoordinatorActive();
+    projectsOn.mockResolvedValue(false);
+    await expect(launch()).resolves.toMatchObject({
+      agentProfileId: "profile-coord",
+    });
+  });
+
+  it("never asks about Projects for any other profile", async () => {
+    arrange({ activeId: "profile-1" });
+    projectsOn.mockResolvedValue(true);
+    await expect(launch()).resolves.toMatchObject({
+      agentProfileId: "profile-1",
+    });
+    expect(projectsOn).not.toHaveBeenCalled();
+  });
+});
 
 describe("resolveConversationLaunch", () => {
   afterEach(() => vi.resetAllMocks());

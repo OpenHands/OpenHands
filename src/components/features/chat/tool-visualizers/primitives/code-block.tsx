@@ -1,11 +1,8 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
-import { SyntaxHighlighter } from "../../../markdown/syntax-highlighter";
+import { ThemedSyntaxHighlighter } from "../../../markdown/themed-syntax-highlighter";
 import { CopyableContentWrapper } from "#/components/shared/buttons/copyable-content-wrapper";
 import { MAX_CONTENT_LENGTH } from "#/components/conversation-events/chat/event-content-helpers/shared";
-import { useColorTheme } from "#/hooks/use-color-theme";
 import { I18nKey } from "#/i18n/declaration";
-import { getSyntaxHighlighterTheme } from "#/themes/syntax-highlighter-themes";
 import { useEventExpansionKey } from "#/components/features/chat/row-expansion-context";
 import { usePersistentExpansion } from "#/stores/message-expansion-store";
 
@@ -45,7 +42,6 @@ export function CodeBlock({
   expansionKey = "code-block",
 }: CodeBlockProps) {
   const { t } = useTranslation("openhands");
-  const colorTheme = useColorTheme();
   const key = useEventExpansionKey(expansionKey);
   const [isExpanded, toggleExpanded] = usePersistentExpansion(key, false);
   const isTruncated = code.length > MAX_CONTENT_LENGTH;
@@ -60,9 +56,8 @@ export function CodeBlock({
     : t(I18nKey.BUTTON$EXPAND);
 
   const block = (
-    <SyntaxHighlighter
+    <ThemedSyntaxHighlighter
       className="rounded-lg text-xs"
-      style={getSyntaxHighlighterTheme(colorTheme)}
       language={language}
       PreTag="div"
       wrapLongLines={wrapLongLines}
@@ -83,7 +78,7 @@ export function CodeBlock({
       }}
     >
       {text}
-    </SyntaxHighlighter>
+    </ThemedSyntaxHighlighter>
   );
 
   return (

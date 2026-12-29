@@ -63,7 +63,7 @@ describe("useSetupAction for a bundle entry", () => {
     vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
       id: "automation-1",
     });
-    const { result } = renderHook(() => useSetupAction());
+    const { result } = renderHook(() => useSetupAction(ENTRY.setup.form.args));
 
     // Act
     await result.current(ENTRY, VALUES, PAYLOAD);
@@ -83,7 +83,7 @@ describe("useSetupAction for a bundle entry", () => {
     vi.mocked(AutomationService.createAutomationDraft)
       .mockRejectedValueOnce(new Error("Schedule is too frequent"))
       .mockResolvedValueOnce({ id: "automation-1" });
-    const { result } = renderHook(() => useSetupAction());
+    const { result } = renderHook(() => useSetupAction(ENTRY.setup.form.args));
 
     // Act
     await expect(result.current(ENTRY, VALUES, PAYLOAD)).rejects.toThrow();
@@ -99,7 +99,7 @@ describe("useSetupAction for a bundle entry", () => {
     vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
       id: "automation-1",
     });
-    const { result } = renderHook(() => useSetupAction());
+    const { result } = renderHook(() => useSetupAction(ENTRY.setup.form.args));
 
     // Act
     await result.current(ENTRY, VALUES, PAYLOAD);
@@ -112,6 +112,19 @@ describe("useSetupAction for a bundle entry", () => {
 });
 
 describe("useSetupAction for an assisted entry", () => {
+  it("passes visible answers to fallback help without uploading a bundle", async () => {
+    mocks.createConversation.mockResolvedValue({ conversation_id: "fallback" });
+    const { result } = renderHook(() => useSetupAction(ENTRY.setup.form.args));
+
+    await result.current(ENTRY, { ...VALUES, hidden: "unused-answer" }, null);
+
+    const { automationSetupContext } =
+      mocks.createConversation.mock.calls[0][0];
+    expect(automationSetupContext).toContain(VALUES.repository);
+    expect(automationSetupContext).not.toContain("unused-answer");
+    expect(mocks.packBundle).not.toHaveBeenCalled();
+  });
+
   it("opens an automation setup conversation that starts with the seed message", async () => {
     // Arrange
     mocks.createConversation.mockResolvedValue({ conversation_id: "conv-1" });
@@ -121,7 +134,7 @@ describe("useSetupAction for an assisted entry", () => {
         message: "Set it up for {{form.repository}}.",
       }),
     });
-    const { result } = renderHook(() => useSetupAction());
+    const { result } = renderHook(() => useSetupAction(entry.setup.form.args));
 
     // Act
     const { response } = await result.current(entry, VALUES, null);
@@ -132,6 +145,7 @@ describe("useSetupAction for an assisted entry", () => {
       expect.objectContaining({
         query: expect.stringContaining("Set it up for OpenHands/automation."),
         automationSetup: true,
+        automationSetupContext: expect.stringContaining(VALUES.repository),
         entryPoint: "automation_template",
       }),
     );

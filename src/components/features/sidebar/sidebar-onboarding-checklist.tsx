@@ -148,6 +148,7 @@ export function SidebarOnboardingChecklist({
     completedCount,
     isVisible,
     isMinimized,
+    isDismissedPending,
     dismiss,
     toggleMinimized,
     markJoinSlackComplete,
@@ -219,6 +220,7 @@ export function SidebarOnboardingChecklist({
             type="button"
             aria-label={t(I18nKey.SIDEBAR$ONBOARDING_CHECKLIST_DISMISS)}
             onClick={dismiss}
+            disabled={isDismissedPending}
             className={cn(
               "relative z-10 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted",
               "transition-opacity motion-reduce:transition-none hover:text-content",

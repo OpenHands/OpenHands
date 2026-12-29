@@ -13,7 +13,14 @@ export function SettingsNavHeader({ text, className }: SettingsNavHeaderProps) {
 
   return (
     <div className={cn("px-3.5", className)}>
-      <Typography.Text className="text-2xs font-medium text-text-dim uppercase tracking-wide leading-5">
+      <Typography.Text
+        size="2xs"
+        weight="medium"
+        casing="uppercase"
+        tracking="wide"
+        leading="5"
+        className="text-text-dim"
+      >
         {t(text)}
       </Typography.Text>
     </div>

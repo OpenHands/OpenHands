@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { AUTOMATION_EDITOR_PATH } from "#/manifests/automation-interface";
 import { I18nKey } from "#/i18n/declaration";
 import { getApiErrorMessage } from "#/utils/api-error-message";
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
@@ -51,7 +52,7 @@ export function useStartAutomationSetup({
         factoryId,
       });
     }
-    navigate?.(withFactoryContext("/automations/setup", factoryId));
+    navigate?.(withFactoryContext(AUTOMATION_EDITOR_PATH, factoryId));
   }, [active.backend.kind, factoryId, navigate, trackAutomationCreatedButton]);
 
   const startConversationFromPrompt = useCallback(

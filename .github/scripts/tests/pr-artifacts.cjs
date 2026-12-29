@@ -5,7 +5,7 @@ const { test } = require("node:test");
 
 // Execute the actual github-script body; only the GitHub REST transport is faked.
 const workflow = fs.readFileSync(
-  path.join(__dirname, "../../workflows/pr-artifacts.yml"), "utf8",
+  path.join(__dirname, "../../workflows/pr-artifacts-comment.yml"), "utf8",
 );
 const match = workflow.match(/^([ \t]*)script: \|\n([\s\S]*)$/m);
 assert.ok(match, "workflow must contain an inline github-script body");
@@ -17,17 +17,28 @@ const run = new (Object.getPrototypeOf(async function () {}).constructor)(
 const file = (filename, status = "modified", extra = {}) => ({ filename, status, ...extra });
 const marker = "<!-- pr-artifacts-notice -->";
 
-async function notice(files, comments = []) {
+async function notice(files, comments = [], { readOnly = false, warnings = [], pulls } = {}) {
   const writes = [];
+  const write = async (entry) => {
+    if (readOnly) throw Object.assign(new Error("Resource not accessible by integration"), { status: 403 });
+    writes.push(entry);
+  };
   const listFiles = Symbol("listFiles");
   const listComments = Symbol("listComments");
   const github = {
     rest: {
-      pulls: { listFiles },
+      pulls: {
+        listFiles,
+        list: async ({ head, state }) => {
+          assert.equal(head, "contributor:feature");
+          assert.equal(state, "open");
+          return { data: pulls ?? [{ number: 42, head: { sha: "abc" } }] };
+        },
+      },
       issues: {
         listComments,
-        createComment: async ({ issue_number, body }) => writes.push({ issue_number, body }),
-        updateComment: async ({ comment_id, body }) => writes.push({ comment_id, body }),
+        createComment: async ({ issue_number, body }) => write({ issue_number, body }),
+        updateComment: async ({ comment_id, body }) => write({ comment_id, body }),
       },
     },
     paginate: async (endpoint, params) => {
@@ -41,8 +52,12 @@ async function notice(files, comments = []) {
       return comments;
     },
   };
-  await run(github, { repo: { owner: "org", repo: "repo" }, issue: { number: 42 } }, {
-    warning: () => {},
+  const workflow_run = {
+    head_sha: "abc", head_branch: "feature", head_repository: { owner: { login: "contributor" } },
+  };
+  await run(github, { repo: { owner: "org", repo: "repo" }, payload: { workflow_run } }, {
+    info: () => {},
+    warning: (message) => warnings.push(message),
   });
   return writes;
 }
@@ -78,4 +93,16 @@ test("an existing notice is updated in place", async () => {
   assert.match(kept.body, /PR Artifacts Notice/);
   assert.equal(cleared.comment_id, 7);
   assert.match(cleared.body, /PR Artifacts Cleaned Up/);
+});
+
+test("a read-only token warns instead of failing", async () => {
+  const warnings = [];
+  const writes = await notice([file(".pr/notes.md", "added")], [], { readOnly: true, warnings });
+  assert.deepEqual(writes, []);
+  assert.ok(warnings.some((message) => /read-only/.test(message)));
+});
+
+test("a run whose commit is no longer an open PR's head posts nothing", async () => {
+  const pulls = [{ number: 42, head: { sha: "newer" } }];
+  assert.deepEqual(await notice([file(".pr/notes.md", "added")], [], { pulls }), []);
 });

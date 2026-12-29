@@ -36,6 +36,7 @@ import {
   networkEntryForOutput,
 } from "./lib/network-bodies.mjs";
 import { networkTiming, orderNetworkEntries } from "./lib/network-timing.mjs";
+import { discoverControls } from "./lib/browser-controls.mjs";
 import { buildLocator, toCss } from "./lib/selectors.mjs";
 import {
   RECORD_DEFAULTS,
@@ -985,6 +986,16 @@ const handlers = {
       snapshot: lines.slice(0, limit).join("\n"),
       saved,
     };
+  },
+  async controls() {
+    try {
+      return await discoverControls(activePage);
+    } catch {
+      // Locator errors can quote page text before discovery has masked it.
+      throw new Error(
+        "Could not read the current controls. Run browser controls again once the page settles.",
+      );
+    }
   },
   async testids({ selector, includeHidden }) {
     const items = await collectTestids(selector, Boolean(includeHidden));

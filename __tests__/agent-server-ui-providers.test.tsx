@@ -13,6 +13,9 @@ import {
   AGENT_SERVER_UI_SCOPE_SELECTOR,
   AgentServerUIRoot,
   AgentServerUIProviders,
+  FeaturePolicyProvider,
+  type FeaturePolicy,
+  useFeaturePolicy,
   OPENHANDS_I18N_NAMESPACE,
   getDefaultI18n,
   getDefaultQueryClient,
@@ -92,7 +95,20 @@ afterEach(() => {
   setQueryClient();
   setI18n();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
+
+function AddBackendAvailability({ onMount }: { onMount?: () => void }) {
+  const featurePolicy = useFeaturePolicy();
+  React.useEffect(() => {
+    onMount?.();
+  }, []);
+  return (
+    <span data-testid="add-backend-enabled">
+      {String(featurePolicy.isEnabled("backends.add"))}
+    </span>
+  );
+}
 
 describe("AgentServerUIProviders", () => {
   it("exports and uses the default query client and i18n instances when props are omitted", async () => {
@@ -208,6 +224,92 @@ describe("AgentServerUIProviders", () => {
           uiHost: analytics.uiHost,
         },
       }),
+    );
+  });
+
+  it("applies a host-supplied feature policy to its children", () => {
+    render(
+      <AgentServerUIProviders
+        featurePolicy={{ version: 1, disabled: ["backends.add"] }}
+      >
+        <AddBackendAvailability />
+      </AgentServerUIProviders>,
+    );
+
+    expect(screen.getByTestId("add-backend-enabled")).toHaveTextContent(
+      "false",
+    );
+  });
+
+  it("inherits its enclosing policy until the host supplies an override, without remounting", () => {
+    const onMount = vi.fn();
+    const host = (featurePolicy?: FeaturePolicy) => (
+      <FeaturePolicyProvider
+        policy={{ version: 1, disabled: ["backends.add"] }}
+      >
+        <AgentServerUIProviders featurePolicy={featurePolicy}>
+          <AddBackendAvailability onMount={onMount} />
+        </AgentServerUIProviders>
+      </FeaturePolicyProvider>
+    );
+
+    const { rerender } = render(host());
+    const availability = screen.getByTestId("add-backend-enabled");
+    expect(availability).toHaveTextContent("false");
+
+    rerender(host({ version: 1 }));
+    expect(availability).toHaveTextContent("true");
+
+    rerender(host());
+    expect(availability).toHaveTextContent("false");
+    expect(onMount).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { policy: { version: 1 }, enabled: true },
+    { policy: { version: 1, disabled: ["backend.add"] }, enabled: false },
+    { policy: { version: 1, disabled: [], disable: [] }, enabled: false },
+    { policy: false, enabled: false },
+  ])(
+    "reads the page policy $policy in standalone Canvas",
+    ({ policy, enabled }) => {
+      vi.stubGlobal("__AGENT_CANVAS_FEATURE_POLICY__", policy);
+      render(<AddBackendAvailability />);
+
+      expect(screen.getByTestId("add-backend-enabled")).toHaveTextContent(
+        String(enabled),
+      );
+    },
+  );
+
+  it("uses the page policy when an embedded host omits the prop", () => {
+    vi.stubGlobal("__AGENT_CANVAS_FEATURE_POLICY__", {
+      version: 1,
+      disabled: ["backends.add"],
+    });
+
+    render(
+      <AgentServerUIProviders>
+        <AddBackendAvailability />
+      </AgentServerUIProviders>,
+    );
+
+    expect(screen.getByTestId("add-backend-enabled")).toHaveTextContent(
+      "false",
+    );
+  });
+
+  it("turns off catalogued controls for a malformed JavaScript host prop", () => {
+    const hostPolicy = { version: 1, disabled: "backends.add" };
+    render(
+      // @ts-expect-error Plain JavaScript hosts can supply malformed values.
+      <AgentServerUIProviders featurePolicy={hostPolicy}>
+        <AddBackendAvailability />
+      </AgentServerUIProviders>,
+    );
+
+    expect(screen.getByTestId("add-backend-enabled")).toHaveTextContent(
+      "false",
     );
   });
 
