@@ -146,6 +146,7 @@ export const getActionEventTitleDescriptor = (
         values: { name: event.action.name },
       };
     case "AskUserAction":
+    case "AskUserForConversationAction":
       return {
         kind: "translation",
         key: "ACTION_MESSAGE$ASK_USER",

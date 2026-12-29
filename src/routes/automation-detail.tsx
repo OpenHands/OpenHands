@@ -24,7 +24,11 @@ import { useAutomationHealth } from "#/hooks/query/use-automation-health";
 import { useCloudOrgMember } from "#/hooks/query/use-cloud-org-member";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
+import { factoryPath, withFactoryContext } from "#/constants/factories";
+import { useFactory, useFactoriesSupported } from "#/hooks/query/use-factories";
+import { useFactoryContext } from "#/hooks/use-factory-context";
 import {
+  automationDetailPath,
   automationListPath,
   hasAutomationInterface,
 } from "#/manifests/automation-interface";
@@ -35,6 +39,7 @@ import { DescriptionSection } from "#/components/features/automations/detail/des
 import { TriggerSection } from "#/components/features/automations/detail/trigger-section";
 import { ActionSection } from "#/components/features/automations/detail/action-section";
 import { SettingsSection } from "#/components/features/automations/detail/settings-section";
+import { KvStoreModal } from "#/components/features/automations/detail/kv-store-modal";
 import { SectionConnector } from "#/components/features/automations/detail/section-connector";
 import { ActivityLogSection } from "#/components/features/automations/detail/activity-log-section";
 import { DetailSkeleton } from "#/components/features/automations/detail/detail-skeleton";
@@ -42,6 +47,7 @@ import { NotFoundState } from "#/components/features/automations/detail/not-foun
 import { ErrorState } from "#/components/features/automations/error-state";
 import { BackendNotConfigured } from "#/components/features/automations/backend-not-configured";
 import { DeleteConfirmationModal } from "#/components/features/automations/delete-confirmation-modal";
+import { ChangeAutomationFactoryModal } from "#/components/features/automations/change-automation-factory-modal";
 import { ChangeRunAsModal } from "#/components/features/automations/change-run-as-modal";
 import { useOpenAutomationEditor } from "#/hooks/use-open-automation-editor";
 import { useTracking } from "#/hooks/use-tracking";
@@ -65,6 +71,8 @@ import {
   serializeScriptAutomation,
 } from "#/utils/automation-export";
 import { downloadBlob } from "#/utils/utils";
+import { AUTOMATION_KV_FEATURE } from "#/constants/automation-kv";
+import { useDeploymentCapabilities } from "#/hooks/query/use-manifest-capabilities";
 
 /**
  * Placeholder automation used to keep `useIsAutomationOwner` hooked before
@@ -101,7 +109,15 @@ export default function AutomationDetail() {
   const { navigate } = useNavigation();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showChangeRunAsModal, setShowChangeRunAsModal] = useState(false);
+  const [showChangeFactoryModal, setShowChangeFactoryModal] = useState(false);
+  const [showKvModal, setShowKvModal] = useState(false);
+  const { data: capabilities } = useDeploymentCapabilities();
+  const hasKvStore = capabilities?.features.includes(AUTOMATION_KV_FEATURE);
   const { openEditor } = useOpenAutomationEditor();
+  const factoryContext = useFactoryContext();
+  const backPath = factoryContext
+    ? factoryPath(factoryContext)
+    : automationListPath();
 
   const {
     data: healthData,
@@ -139,6 +155,10 @@ export default function AutomationDetail() {
   const dispatchMutation = useDispatchAutomation();
   const keepAliveMutation = useUpdateAutomationKeepAlive();
   const changeRunAsMutation = useChangeRunAs();
+  const { isSupported: isFactoriesSupported } = useFactoriesSupported();
+  const factoryQuery = useFactory(automation?.factory_id ?? "", {
+    enabled: isFactoriesSupported,
+  });
   // Change Runs As and the service-account name need the service account list,
   // which only managers on a cloud team workspace with the capability can read.
   const serviceAccountRunAsEnabled = useServiceAccountRunAsEnabled();
@@ -228,7 +248,7 @@ export default function AutomationDetail() {
   const handleDelete = () => {
     deleteMutation.mutate(automation.id, {
       onSuccess: () => {
-        navigate?.(automationListPath());
+        navigate?.(backPath);
       },
     });
   };
@@ -261,6 +281,14 @@ export default function AutomationDetail() {
           );
         },
       },
+    );
+  };
+
+  // The page's factory context follows the automation.
+  const handleFactoryChanged = (nextFactoryId: string | null) => {
+    navigate?.(
+      withFactoryContext(automationDetailPath(automation.id), nextFactoryId),
+      { replace: true },
     );
   };
 
@@ -344,6 +372,9 @@ export default function AutomationDetail() {
   const runsAs = runsAsService ? serviceAccountName : person;
   const createdBy = runsAsService ? person : null;
   const canChangeRunAs = serviceAccountRunAsEnabled && !isDraft;
+  // A factory change needs manage_automations, even for the owner.
+  const canChangeFactory =
+    isFactoriesSupported && hasManagePermission && !isDraft;
   const canEditTags = canEdit && !isDraft;
 
   return (
@@ -355,11 +386,16 @@ export default function AutomationDetail() {
           canToggleKeepAlive ? handleToggleKeepAlive : undefined
         }
         isKeepAlivePending={keepAliveMutation.isPending}
+        backTo={backPath}
         onEdit={() => openEditor(automation)}
         onDelete={() => setShowDeleteModal(true)}
+        onChangeFactory={
+          canChangeFactory ? () => setShowChangeFactoryModal(true) : undefined
+        }
         onChangeRunAs={
           canChangeRunAs ? () => setShowChangeRunAsModal(true) : undefined
         }
+        onViewKvStore={hasKvStore ? () => setShowKvModal(true) : undefined}
         onExport={handleExport}
         onDownloadTarball={() =>
           AutomationService.downloadTarball(automation.id, automation.name)
@@ -409,11 +445,30 @@ export default function AutomationDetail() {
             runsAs={runsAs}
             runsAsServiceAccount={runsAsService}
             createdBy={createdBy}
+            factory={
+              isFactoriesSupported
+                ? {
+                    id: automation.factory_id ?? null,
+                    name: factoryQuery.data?.name,
+                    isLoading: factoryQuery.isLoading,
+                    onChange: canChangeFactory
+                      ? () => setShowChangeFactoryModal(true)
+                      : undefined,
+                  }
+                : undefined
+            }
           />
           <ActivityLogSection
             automation={automation}
             highlightedRunId={highlightedRunId}
           />
+          {showChangeFactoryModal ? (
+            <ChangeAutomationFactoryModal
+              automation={automation}
+              onClose={() => setShowChangeFactoryModal(false)}
+              onChanged={handleFactoryChanged}
+            />
+          ) : null}
           <ChangeRunAsModal
             automationName={automation.name}
             isOpen={showChangeRunAsModal}
@@ -426,6 +481,13 @@ export default function AutomationDetail() {
             onConfirm={handleChangeRunAs}
             onCancel={() => setShowChangeRunAsModal(false)}
           />
+          {showKvModal ? (
+            <KvStoreModal
+              automationId={automation.id}
+              canEdit={canManage}
+              onClose={() => setShowKvModal(false)}
+            />
+          ) : null}
           <DeleteConfirmationModal
             automationName={automation.name}
             isOpen={showDeleteModal}

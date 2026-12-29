@@ -544,4 +544,60 @@ describe("CustomServerEditor", () => {
       },
     });
   });
+
+  it("probes and saves an edited SHTTP timeout in milliseconds", async () => {
+    // The form shows seconds; everything past it carries FastMCP's
+    // milliseconds, and McpService converts once for the probe request.
+    const shttpServer: MCPServerConfig = {
+      id: "docs",
+      type: "shttp",
+      name: "docs",
+      url: "https://docs.example.com/mcp",
+      timeout: 30000,
+    };
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
+      buildSettingsWithMcp({
+        agent_settings: {
+          ...MOCK_DEFAULT_USER_SETTINGS.agent_settings,
+          mcp_config: {
+            docs: {
+              url: "https://docs.example.com/mcp",
+              transport: "http",
+              timeout: 30000,
+            },
+          },
+        },
+      }),
+    );
+    const saveSpy = vi
+      .spyOn(SettingsService, "saveSettings")
+      .mockResolvedValue(true);
+    function Editor() {
+      const { data } = useSettings();
+      if (!data) return null;
+      return (
+        <CustomServerEditor
+          server={shttpServer}
+          existingServers={[shttpServer]}
+          onClose={vi.fn()}
+        />
+      );
+    }
+    renderWith(<Editor />);
+    await screen.findByTestId("mcp-custom-editor");
+    expect(screen.getByTestId("timeout-input")).toHaveValue(30);
+
+    fireEvent.change(screen.getByTestId("timeout-input"), {
+      target: { value: "60" },
+    });
+    fireEvent.click(screen.getByTestId("submit-button"));
+
+    await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+    expect(McpService.testServer).toHaveBeenCalledWith(
+      expect.objectContaining({ timeout: 60000 }),
+    );
+    const sent = (saveSpy.mock.calls[0][0] as Record<string, unknown>)
+      .agent_settings_diff as { mcp_config: Record<string, unknown> };
+    expect(sent.mcp_config).toMatchObject({ docs: { timeout: 60000 } });
+  });
 });

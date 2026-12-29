@@ -7,6 +7,8 @@ import { getAutomationRunDisplay } from "#/utils/automation-run-display";
 import { KebabMenu } from "./kebab-menu";
 import { useAutomationAccess } from "#/hooks/use-automation-access";
 import { useNavigation } from "#/context/navigation-context";
+import { withFactoryContext } from "#/constants/factories";
+import { useFactoryContext } from "#/hooks/use-factory-context";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import PlayIcon from "#/icons/play.svg?react";
 import ClockIcon from "#/icons/clock.svg?react";
@@ -34,6 +36,7 @@ import {
 } from "#/components/features/home/featured-automations/automation-run-health";
 import type { AutomationInsightsProps } from "./automation-card";
 import { toLatestRunState } from "./to-latest-run-state";
+import { AutomationFactoryPill } from "./automation-factory-pill";
 import { AutomationTagPill } from "./automation-tag-pill";
 import { resolveAutomationImpactStatement } from "#/utils/automation-catalog";
 import { isDraftAutomation } from "#/utils/automation-state";
@@ -47,6 +50,8 @@ interface AutomationListRowProps {
   onDelete: (id: string) => void;
   onExport: (automation: Automation) => void;
   onEdit?: (id: string) => void;
+  /** When provided, the menu offers Change factory. */
+  onChangeFactory?: (id: string) => void;
   insights?: AutomationInsightsProps;
 }
 
@@ -58,15 +63,19 @@ export function AutomationListRow({
   onDelete,
   onExport,
   onEdit,
+  onChangeFactory,
   insights,
 }: AutomationListRowProps) {
   const { navigate } = useNavigation();
+  const factoryContext = useFactoryContext();
   const { t, i18n } = useTranslation("openhands");
   const { canManage, canEdit, canToggle } = useAutomationAccess(automation);
   const isDraft = isDraftAutomation(automation);
 
   const handleView = () => {
-    navigate?.(`/automations/${automation.id}`);
+    navigate?.(
+      withFactoryContext(`/automations/${automation.id}`, factoryContext),
+    );
   };
 
   const menuItems = buildAutomationMenuItems({
@@ -80,6 +89,7 @@ export function AutomationListRow({
     onView: handleView,
     onExport,
     onEdit,
+    onChangeFactory,
     onToggle,
     onDelete,
   });
@@ -113,7 +123,10 @@ export function AutomationListRow({
     : null;
   const hasMeta =
     hasTriggerMeta || Boolean(whenLabel) || Boolean(latestRun?.status);
-  const detailHref = `/automations/${encodeURIComponent(automation.id)}`;
+  const detailHref = withFactoryContext(
+    `/automations/${encodeURIComponent(automation.id)}`,
+    factoryContext,
+  );
   const statusLabelKey = getRunStatusLabelKey(runState);
   const disableAnimation = import.meta.env.MODE === "test";
   const showDraftBadge = isDraft;
@@ -153,6 +166,13 @@ export function AutomationListRow({
               </span>
               {showDraftBadge ? (
                 <ActiveStatusBadge automation={automation} compact />
+              ) : null}
+              {automation.factory_id &&
+              automation.factory_id !== factoryContext ? (
+                <AutomationFactoryPill
+                  factoryId={automation.factory_id}
+                  className="px-1.5 py-0 text-text-secondary"
+                />
               ) : null}
               {automation.tags?.length ? (
                 // Tags take only the room the name leaves (zero flex basis)

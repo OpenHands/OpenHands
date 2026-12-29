@@ -23,30 +23,22 @@ const slackEntry = mcpMarketplace.find((e) => e.id === "slack")!;
 const tavilyEntry = mcpMarketplace.find((e) => e.id === "tavily")!;
 const linearEntry = mcpMarketplace.find((e) => e.id === "linear")!;
 
-function optionTransport(entry: typeof slackEntry, optionId = "api") {
-  const transport = entry.connectionOptions.find(
-    (option) => option.id === optionId,
-  )?.transport;
-  if (!transport) throw new Error(`Missing ${optionId} transport`);
-  return transport;
-}
-
 describe("findInstalledMatch", () => {
   it("matches stdio servers by command and args", () => {
-    const result = findInstalledMatch(optionTransport(slackEntry), [
+    const result = findInstalledMatch(getDefaultMcpTransport(tavilyEntry)!, [
       {
         id: "stdio-0",
         type: "stdio",
-        name: "slack",
+        name: "tavily",
         command: "npx",
-        args: ["-y", "@zencoderai/slack-mcp-server"],
+        args: ["-y", "tavily-mcp"],
       },
     ]);
     expect(result).toEqual(expect.objectContaining({ id: "stdio-0" }));
   });
 
   it("does not match a stdio server running a different package", () => {
-    const result = findInstalledMatch(optionTransport(slackEntry), [
+    const result = findInstalledMatch(getDefaultMcpTransport(tavilyEntry)!, [
       {
         id: "stdio-0",
         type: "stdio",
@@ -97,11 +89,14 @@ describe("findInstalledMatch", () => {
 });
 
 describe("getInstallableMcpConnectionOption", () => {
-  it("prefers Slack's API fallback over the default OAuth option", () => {
+  it("uses Slack's hosted user-token option instead of provider OAuth", () => {
     const option = getInstallableMcpConnectionOption(slackEntry);
-    expect(option?.id).toBe("api");
-    expect(option?.auth.strategy).toBe("api_key");
-    expect(option?.transport.kind).toBe("stdio");
+    expect(option?.id).toBe("user-token");
+    expect(option?.auth.strategy).toBe("bearer");
+    expect(option?.transport).toMatchObject({
+      kind: "shttp",
+      url: "https://mcp.slack.com/mcp",
+    });
   });
 
   // @spec MCP-006 — Library installs never dead-end
@@ -223,7 +218,7 @@ describe("getInstallableMcpConnectionOptions", () => {
   it("keeps a single option for entries with one installable option", () => {
     expect(
       getInstallableMcpConnectionOptions(slackEntry).map((o) => o.id),
-    ).toEqual(["api"]);
+    ).toEqual(["user-token"]);
   });
 
   it("offers one OAuth fallback when no option is directly installable", () => {
@@ -383,14 +378,13 @@ describe("installedServerMatchesQuery", () => {
 });
 
 describe("findCatalogEntryForServer", () => {
-  it("finds the Slack catalog entry for an installed Slack stdio server", () => {
+  it("finds the Slack catalog entry for its hosted MCP server", () => {
     const match = findCatalogEntryForServer(
       {
-        id: "stdio-0",
-        type: "stdio",
+        id: "shttp-0",
+        type: "shttp",
         name: "slack",
-        command: "npx",
-        args: ["-y", "@zencoderai/slack-mcp-server"],
+        url: "https://mcp.slack.com/mcp",
       },
       mcpMarketplace,
     );
