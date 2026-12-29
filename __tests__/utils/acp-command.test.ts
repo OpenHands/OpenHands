@@ -91,6 +91,33 @@ describe("parseCommand", () => {
     expect(parseCommand("foo\\ bar")).toEqual(["foo bar"]);
     // An escaped quote becomes a literal quote in the token.
     expect(parseCommand('foo\\"bar')).toEqual(['foo"bar']);
+    expect(parseCommand("foo\\'bar")).toEqual(["foo'bar"]);
+  });
+
+  it("keeps unquoted Windows path backslashes literal", () => {
+    // Headline regression: an unquoted ``\`` used to swallow the next
+    // character, so ``C:\Users\me\agent.exe`` became ``C:Usersmeagent.exe``.
+    // Letters, digits, and another backslash stay literal.
+    expect(parseCommand(String.raw`C:\Users\me\agent.exe --flag`)).toEqual([
+      String.raw`C:\Users\me\agent.exe`,
+      "--flag",
+    ]);
+    expect(parseCommand(String.raw`\\server\share\agent.exe --flag`)).toEqual([
+      String.raw`\\server\share\agent.exe`,
+      "--flag",
+    ]);
+  });
+
+  it("parses Windows paths with escaped or quoted spaces", () => {
+    expect(
+      parseCommand(String.raw`C:\Program\ Files\agent.exe --flag`),
+    ).toEqual([String.raw`C:\Program Files\agent.exe`, "--flag"]);
+    expect(
+      parseCommand(String.raw`"C:\Program Files\agent.exe" --flag`),
+    ).toEqual([String.raw`C:\Program Files\agent.exe`, "--flag"]);
+    expect(
+      parseCommand(String.raw`'C:\Program Files\agent.exe' --flag`),
+    ).toEqual([String.raw`C:\Program Files\agent.exe`, "--flag"]);
   });
 
   it('honors ``\\\\`` and ``\\"`` inside double-quoted segments', () => {
@@ -183,6 +210,9 @@ describe("formatCommand", () => {
       // one quoted token rather than splitting into a second command.
       ["bash", "-c", "echo a\n{ b; } # c"],
       ["bash", "-c", "x\r\n$(id) `id`"],
+      // Windows argv tokens with backslashes (formatCommand quotes them).
+      [String.raw`C:\Users\me\agent.exe`, "--flag"],
+      [String.raw`C:\Program Files\agent.exe`, "--flag"],
     ];
     for (const argv of cases) {
       expect(parseCommand(formatCommand(argv))).toEqual(argv);
