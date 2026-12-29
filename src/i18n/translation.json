@@ -30942,7 +30942,7 @@
     "id": "Konfigurasikan tipe agen dan delegasi."
   },
   "COMMAND_MENU$AGENT_SETTINGS_KEYWORDS": {
-    "ar": "agent openhands acp sub agents delegation وكيل وكلاء فرعي تفويض",
+    "ar": "agent openhands acp sub agents delegation llm secrets mcp skills وكيل وكلاء فرعي تفويض",
     "ca": "agent openhands acp sub agents delegation llm secrets mcp skills",
     "de": "agent openhands acp sub agents delegation llm secrets mcp skills",
     "en": "agent openhands acp sub agents delegation llm secrets mcp skills",
