@@ -6,7 +6,10 @@ import {
 } from "#/api/backend-registry/active-store";
 import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, AutomationSpec } from "#/types/automation";
-import type { ScalarMetricCardReadRequest } from "#/types/factory-cards";
+import type {
+  MetricCardRead,
+  ScalarMetricCardReadRequest,
+} from "#/types/factory-cards";
 import type { GitSyncStatus } from "#/types/git-sync";
 import { AutomationImportRunBudgetError } from "#/utils/automation-export";
 import { bytesToBase64 } from "#/utils/base64";
@@ -1601,6 +1604,150 @@ describe("AutomationService factories", () => {
           }),
         }),
       );
+    });
+  });
+
+  describe("reads that compare with the previous window", () => {
+    const request = (
+      overrides: Partial<ScalarMetricCardReadRequest> = {},
+    ): ScalarMetricCardReadRequest => ({
+      cardId: "merged-prs",
+      placementId: "merged-prs",
+      key: { name: "merged_prs", kind: "flow", reporting: "events" },
+      operation: "sum",
+      window: "7d",
+      bucket: null,
+      headline: "window_total",
+      ...overrides,
+    });
+    const window = {
+      label: "7d",
+      since: "2026-12-11T00:00:00Z",
+      until: "2026-12-18T00:00:00Z",
+    };
+    const scalarEntry = (extra: Record<string, unknown> = {}) => ({
+      card_id: "merged-prs",
+      as_of: "2026-12-18T00:00:00Z",
+      result: { type: "scalar", value: 9, count: 3, window, ...extra },
+    });
+    const seriesEntry = (extra: Record<string, unknown> = {}) => ({
+      card_id: "merged-prs",
+      as_of: "2026-12-18T00:00:00Z",
+      result: {
+        type: "time_series",
+        group_by: "day",
+        window,
+        points: [
+          {
+            time: "2026-12-17T00:00:00Z",
+            value: 4,
+            count: 2,
+            state: "complete",
+          },
+        ],
+        ...extra,
+      },
+    });
+    const previousWindow = {
+      since: "2026-12-04T00:00:00Z",
+      until: "2026-12-11T00:00:00Z",
+    };
+
+    const viaRest = async (entry: unknown, view = request()) => {
+      localAxios.post.mockResolvedValueOnce({ data: { cards: [entry] } });
+      const [read] = await AutomationService.readFactoryPageCards("factory-1", [
+        view,
+      ]);
+      return read;
+    };
+    const viaStream = async (entry: unknown, view = request()) => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
+      const onCard = vi.fn();
+      callCloudProxyStream.mockResolvedValueOnce(
+        new Response(`event: card\ndata: ${JSON.stringify(entry)}\n\n`, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+      );
+      await AutomationService.streamFactoryPageCardReads("factory-1", [view], {
+        onCard,
+      });
+      return onCard.mock.calls[0][0] as MetricCardRead;
+    };
+
+    describe.each([
+      ["REST", viaRest],
+      ["SSE", viaStream],
+    ])("over %s", (_path, read) => {
+      it("carries a scalar read's previous value and window", async () => {
+        const result = await read(
+          scalarEntry({
+            previous: { value: 6, count: 2, window: previousWindow },
+          }),
+        );
+
+        expect(result).toMatchObject({
+          result: { value: 9, previous: { value: 6, window: previousWindow } },
+        });
+        expect(result).not.toHaveProperty("result.previous.count");
+      });
+
+      it("carries a series read's previous value and window", async () => {
+        const result = await read(
+          seriesEntry({
+            previous: { value: 5, count: 1, window: previousWindow },
+          }),
+        );
+
+        expect(result).toMatchObject({
+          result: { previous: { value: 5, window: previousWindow } },
+        });
+      });
+
+      it("keeps a previous window with no facts as a null value, with no window when the service sends none", async () => {
+        const result = await read(
+          scalarEntry({ previous: { value: null, count: 0 } }),
+        );
+
+        expect(result).toMatchObject({ result: { previous: { value: null } } });
+        expect(result).not.toHaveProperty("result.previous.window");
+      });
+
+      it.each([
+        ["scalar", scalarEntry],
+        ["series", seriesEntry],
+      ])(
+        "leaves previous out of a %s read that sent none",
+        async (_type, entry) => {
+          const result = await read(entry());
+          const nullPrevious = await read(entry({ previous: null }));
+
+          expect(result).not.toHaveProperty("result.previous");
+          expect(nullPrevious).not.toHaveProperty("result.previous");
+        },
+      );
+
+      it("leaves a table read untouched", async () => {
+        const result = await read(
+          {
+            card_id: "active-conversations",
+            as_of: "2026-12-18T00:00:00Z",
+            result: {
+              type: "table",
+              columns: [],
+              rows: [],
+              previous: { value: 1 },
+              window,
+            },
+          },
+          request({
+            cardId: "active-conversations",
+            placementId: "active-conversations",
+          }),
+        );
+
+        expect(result).not.toHaveProperty("result.previous");
+      });
     });
   });
 

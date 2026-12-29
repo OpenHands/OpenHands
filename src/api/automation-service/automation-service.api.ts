@@ -66,6 +66,7 @@ import type {
   MetricCardRead,
   MetricCardReadRequest,
   MetricOperation,
+  MetricPrevious,
   MetricResult,
   MetricWindow,
   ScalarMetricCardReadRequest,
@@ -247,6 +248,14 @@ interface FactoryPageCardReadWirePoint {
   expected?: number | null;
 }
 
+interface FactoryPageCardReadWirePrevious {
+  /** null: no facts in the previous window. */
+  value: number | null;
+  count?: number | null;
+  /** Absent over `all`, where no window comes before this one. */
+  window?: { since: string; until: string };
+}
+
 interface FactoryPageCardReadWireEntry {
   card_id: string;
   /** Absent from a service that predates placement ids: the card id stands in. */
@@ -257,6 +266,7 @@ interface FactoryPageCardReadWireEntry {
         type?: "scalar";
         value: number | null;
         count?: number | null;
+        previous?: FactoryPageCardReadWirePrevious | null;
         window?: { label?: string; since?: string; until?: string };
       }
     | {
@@ -265,6 +275,7 @@ interface FactoryPageCardReadWireEntry {
         points?: FactoryPageCardReadWirePoint[];
         /** A ratio's operand totals divided over the window; absent on older services. */
         window_value?: number | null;
+        previous?: FactoryPageCardReadWirePrevious | null;
         window?: { label?: string; since?: string; until?: string };
       }
     | {
@@ -362,6 +373,19 @@ function seriesResult(
   };
 }
 
+/** Only a read that asked to compare carries `previous`; absent stays absent. */
+const previousOf = (
+  previous: FactoryPageCardReadWirePrevious | null | undefined,
+): { previous: MetricPrevious } | undefined =>
+  previous
+    ? {
+        previous: {
+          value: previous.value ?? null,
+          ...(previous.window && { window: previous.window }),
+        },
+      }
+    : undefined;
+
 function toMetricCardRead(
   entry: FactoryPageCardReadWireEntry,
   request?: MetricCardReadRequest,
@@ -398,6 +422,7 @@ function toMetricCardRead(
           result.window_value,
         ),
         window,
+        ...previousOf(result.previous),
         ...(isMetricBucket(result.group_by) && {
           bucket: { type: "time" as const, unit: result.group_by },
         }),
@@ -437,6 +462,7 @@ function toMetricCardRead(
       headline: "window_total",
       window,
       total: result?.value ?? null,
+      ...previousOf(result?.previous),
     },
   };
 }

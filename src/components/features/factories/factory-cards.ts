@@ -287,6 +287,9 @@ function toMetricDeclaration(
       bucket,
       headline,
       footer,
+      ...(card.default_view?.compare === "previous_window" && {
+        compare: "previous_window" as const,
+      }),
     },
   };
 }

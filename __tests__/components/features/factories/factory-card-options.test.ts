@@ -410,6 +410,25 @@ describe("an installed metric card's options", () => {
     expect(offered(level).headline).toEqual(["latest"]);
   });
 
+  it("asks to compare with the previous window only when the spec declares it", () => {
+    // Arrange
+    const declared = installedFrom({}, { compare: "previous_window" });
+    const undeclared = installedFrom({}, {});
+    const unknown = installedFrom({}, { compare: "previous_year" });
+
+    // Act
+    const view = resolveCardView(declared, "tall", undefined);
+
+    // Assert
+    expect(declared.declaration.view.compare).toBe("previous_window");
+    expect(view.compare).toBe("previous_window");
+    expect(readRequest(declared.declaration, view, "extra")).toMatchObject({
+      compare: "previous_window",
+    });
+    expect(undeclared.declaration.view).not.toHaveProperty("compare");
+    expect(unknown.declaration.view).not.toHaveProperty("compare");
+  });
+
   it("offers only the buckets a weekly key can be read in, and reads it by week unless told otherwise", () => {
     // Arrange
     const weekly = installedFrom(

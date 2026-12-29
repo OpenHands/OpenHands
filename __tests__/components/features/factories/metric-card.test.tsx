@@ -6,8 +6,13 @@ import {
   readRequest,
   resolveView,
 } from "#/components/features/factories/factory-card-options";
+import {
+  factoryCardsFor,
+  findFactoryCard,
+} from "#/components/features/factories/factory-cards";
 import { MetricCard } from "#/components/features/factories/metric-card/metric-card";
 import { I18nKey } from "#/i18n/declaration";
+import type { Factory } from "#/types/automation";
 import type {
   MetricCardDeclaration,
   MetricCardRead,
@@ -436,6 +441,92 @@ describe("MetricCard", () => {
       // Assert
       expect(screen.queryByTestId("metric-card-change")).toBeNull();
       expect(screen.queryByTestId("metric-card-compare")).toBeNull();
+    });
+
+    describe("a card installed from a spec, read from the service", () => {
+      const installed = (defaultView: Record<string, string>) => {
+        const factory: Factory = {
+          id: "f-core",
+          name: "Core",
+          automation_count: 0,
+          created_at: "2026-12-01T00:00:00Z",
+          updated_at: "2026-12-01T00:00:00Z",
+          metric_cards: [
+            {
+              id: "merged-prs",
+              type: "metric",
+              title: "Merged PRs",
+              query: { key: "merged_prs", operation: "sum" },
+              default_view: defaultView,
+            },
+          ],
+          outcome_keys: { merged_prs: { kind: "flow" } },
+        };
+        const found = findFactoryCard("merged-prs", factoryCardsFor(factory));
+        if (found?.kind !== "metric") throw new Error("merged-prs");
+        return found.declaration;
+      };
+      const renderRead = (
+        card: MetricCardDeclaration,
+        previous: { value: number | null },
+      ) =>
+        render(
+          <MetricCard
+            declaration={card}
+            view={resolveView(card, "small", undefined)}
+            title={card.display.title}
+            testId="value"
+            state={{
+              status: "read",
+              read: {
+                cardId: card.id,
+                placementId: card.id,
+                asOf: "2026-12-18T00:00:00Z",
+                result: {
+                  value: 9,
+                  count: 3,
+                  headline: "window_total",
+                  window: { label: "7d", until: "2026-12-18T00:00:00Z" },
+                  total: 9,
+                  previous,
+                },
+              },
+            }}
+          />,
+        );
+
+      it("draws the chip, compared with the previous 7 days", () => {
+        // Act
+        renderRead(installed({ compare: "previous_window" }), { value: 6 });
+
+        // Assert
+        expect(screen.getByTestId("metric-card-change")).toHaveTextContent(
+          "\u25B2 3 \u00B7 +50%",
+        );
+        expect(screen.getByTestId("metric-card-compare")).toHaveTextContent(
+          I18nKey.FACTORY_CARDS$COMPARE_7D,
+        );
+      });
+
+      it("says there is no prior data, with no chip, when the previous window had no facts", () => {
+        // Act
+        renderRead(installed({ compare: "previous_window" }), { value: null });
+
+        // Assert
+        expect(screen.queryByTestId("metric-card-change")).toBeNull();
+        expect(screen.getByTestId("metric-card-compare")).toHaveTextContent(
+          I18nKey.FACTORY_CARDS$CHANGE_NO_PRIOR,
+        );
+      });
+
+      it("shows no chip for a card that does not declare compare, even when the read has a previous", () => {
+        // Act
+        renderRead(installed({}), { value: 6 });
+
+        // Assert
+        expect(screen.queryByTestId("metric-card-change")).toBeNull();
+        expect(screen.queryByTestId("metric-card-compare")).toBeNull();
+      });
     });
 
     it("keeps a small card's sparkline tall by putting the chip in the footer line", async () => {
