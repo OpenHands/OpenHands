@@ -743,6 +743,71 @@ describe("ingress socket-error resilience", () => {
   });
 });
 
+describe("ingress upstream connection reuse", () => {
+  // An upstream that answers and then closes the connection without having
+  // said `Connection: close` (uvicorn after an unhandled-exception 500). The
+  // request after it must reach the upstream, not get a 502 (#20784).
+  let upstream: Server;
+  let ingressProcess: ChildProcess;
+  let ingressPort: number;
+  const seen: string[] = [];
+
+  beforeAll(async () => {
+    upstream = createServer((req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      req.resume();
+      if (req.url === "/fail") {
+        res.writeHead(500, {
+          "Content-Type": "application/json",
+          Connection: "keep-alive",
+        });
+        res.end('{"detail":"Internal Server Error"}', () => {
+          setTimeout(() => req.socket.destroy(), 5);
+        });
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("ok");
+    });
+    const upstreamPort = await listenOnLoopback(upstream);
+    ingressPort = await getFreePort();
+    ingressProcess = spawn(
+      process.execPath,
+      [
+        ingressScript,
+        "--port",
+        ingressPort.toString(),
+        "--default",
+        originForPort(upstreamPort),
+      ],
+      { cwd: repoRoot, stdio: ["ignore", "ignore", "ignore"] },
+    );
+    await waitForPort(ingressPort, ingressProcess);
+  });
+
+  afterAll(async () => {
+    await stopChild(ingressProcess);
+    upstream.closeAllConnections();
+    await closeServer(upstream);
+  });
+
+  it("forwards the request after an upstream 500 that closed its connection", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      for (const path of ["/fail", "/next"]) {
+        const res = await fetch(`${originForPort(ingressPort)}${path}`, {
+          method: "POST",
+          body: "{}",
+        });
+        await res.text();
+        statuses.push(res.status);
+      }
+    }
+    expect(statuses).toEqual(Array(10).fill([500, 200]).flat());
+    expect(seen.filter((line) => line === "POST /next")).toHaveLength(10);
+  });
+});
+
 describe("ingress --no-referrer-prefix", () => {
   // The editor is advertised as `<origin><prefix>/?tkn=<token>`, and
   // agent-server derives that token from session_api_keys[0] — the same secret

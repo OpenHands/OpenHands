@@ -21,6 +21,7 @@ import {
   type DropPlace,
   type FactoryCard,
   type MetricFactoryCard,
+  type PlacedCard,
   type TableFactoryCard,
 } from "#/components/features/factories/factory-cards";
 import {
@@ -49,8 +50,18 @@ const HALF_GAP_PX = 8;
 type DropLine = "left" | "right" | "top" | "bottom";
 
 type PlacedMetricLikeCard =
-  | { kind: "metric"; card: MetricFactoryCard; view: MetricCardView }
-  | { kind: "table"; card: TableFactoryCard; view: TableCardView };
+  | {
+      kind: "metric";
+      card: MetricFactoryCard;
+      placementId: string;
+      view: MetricCardView;
+    }
+  | {
+      kind: "table";
+      card: TableFactoryCard;
+      placementId: string;
+      view: TableCardView;
+    };
 
 /** Where a card dropped at the pointer lands: next to the card there, or after the last one. */
 function findDrop(
@@ -140,39 +151,50 @@ export function FactoryRunOverview({
     [data?.automations],
   );
   const runSummaries = [...useAutomationRunSummaries(automations).values()];
-  const cardTitle = (card: FactoryCard) => {
-    const saved = layout.cards.find(({ id }) => id === card.id)?.view?.title;
-    if (saved) return saved;
-    return "key" in card.title ? t(card.title.key) : card.title.text;
-  };
+  const cardTitle = (card: FactoryCard, entry: PlacedCard) =>
+    entry.view?.title ??
+    ("key" in card.title ? t(card.title.key) : card.title.text);
   const placed = useMemo<PlacedMetricLikeCard[]>(
     () =>
-      layout.cards.flatMap(({ id, size, view }): PlacedMetricLikeCard[] => {
-        const card = findFactoryCard(id, cardsCatalog);
-        if (card?.kind === "metric") {
-          return [
-            { kind: "metric", card, view: resolveCardView(card, size, view) },
-          ];
-        }
-        if (card?.kind === "table") {
-          return [
-            {
-              kind: "table",
-              card,
-              view: resolveTableCardView(card.declaration, size, view),
-            },
-          ];
-        }
-        return [];
-      }),
+      layout.cards.flatMap(
+        ({ id, placementId, size, view }): PlacedMetricLikeCard[] => {
+          const card = findFactoryCard(id, cardsCatalog);
+          if (card?.kind === "metric") {
+            return [
+              {
+                kind: "metric",
+                card,
+                placementId,
+                view: resolveCardView(card, size, view),
+              },
+            ];
+          }
+          if (card?.kind === "table") {
+            return [
+              {
+                kind: "table",
+                card,
+                placementId,
+                view: resolveTableCardView(card.declaration, size, view),
+              },
+            ];
+          }
+          return [];
+        },
+      ),
     [cardsCatalog, layout.cards],
   );
+  const { savesCardOptions } = layout;
   const requests = useMemo<MetricCardReadRequest[]>(
     () =>
       placed
         .filter(({ card }) => card.source === "automation")
-        .map(({ card, view }) => readRequest(card.declaration, view)),
-    [placed],
+        .map(({ card, placementId, view }) =>
+          readRequest(card.declaration, view, placementId, {
+            savesCardOptions,
+          }),
+        ),
+    [placed, savesCardOptions],
   );
   const cardReads = useFactoryCardReads(factoryId, requests);
 
@@ -190,6 +212,7 @@ export function FactoryRunOverview({
 
   const stateOf = (
     card: MetricFactoryCard | TableFactoryCard,
+    placementId: string,
   ): MetricCardState => {
     if (card.source === "builtin") {
       const read = runReads.get(card.id);
@@ -197,13 +220,14 @@ export function FactoryRunOverview({
         ? { status: "loading" }
         : { status: "read", read };
     }
-    const read = cardReads.reads.get(card.id);
+    const read = cardReads.reads.get(placementId);
     if (read) return { status: "read", read };
     if (cardReads.isError) {
       return {
         status: "read",
         read: {
           cardId: card.id,
+          placementId,
           asOf: new Date().toISOString(),
           error: { code: "read_failed", message: "" },
         },
@@ -212,7 +236,11 @@ export function FactoryRunOverview({
     return { status: "loading" };
   };
 
-  const renderBody = (card: FactoryCard, title: string) => {
+  const renderBody = (
+    card: FactoryCard,
+    placementId: string,
+    title: string,
+  ) => {
     if (card.kind === "runs-per-day") {
       return (
         <FactoryRunsPerDay
@@ -221,7 +249,9 @@ export function FactoryRunOverview({
         />
       );
     }
-    const entry = placed.find((candidate) => candidate.card.id === card.id);
+    const entry = placed.find(
+      (candidate) => candidate.placementId === placementId,
+    );
     if (!entry) return null;
     if (entry.kind === "table") {
       return (
@@ -229,8 +259,8 @@ export function FactoryRunOverview({
           declaration={entry.card.declaration}
           size={entry.view.size}
           title={title}
-          state={stateOf(card)}
-          testId={`factory-card-value-${card.id}`}
+          state={stateOf(card as TableFactoryCard, placementId)}
+          testId={`factory-card-value-${placementId}`}
         />
       );
     }
@@ -239,12 +269,12 @@ export function FactoryRunOverview({
         declaration={entry.card.declaration}
         view={entry.view}
         title={title}
-        state={stateOf(card)}
+        state={stateOf(card, placementId)}
         isSample={isSampleCardId(card.id)}
         testId={
           card.source === "builtin"
             ? `factory-overview-${card.id.split(":")[1]}`
-            : `factory-card-value-${card.id}`
+            : `factory-card-value-${placementId}`
         }
       />
     );
@@ -267,7 +297,7 @@ export function FactoryRunOverview({
         ref={gridRef}
         data-testid="factory-overview-grid"
         onDragOver={(event) => {
-          if (!layout.draggedId) return;
+          if (!layout.dragged) return;
           event.preventDefault();
           setDrop(findDrop(event));
         }}
@@ -277,10 +307,13 @@ export function FactoryRunOverview({
           }
         }}
         onDrop={(event) => {
-          if (!layout.draggedId) return;
+          const { dragged } = layout;
+          if (!dragged) return;
           event.preventDefault();
-          layout.place(layout.draggedId, findDrop(event)?.place ?? null);
-          layout.setDraggedId(null);
+          const place = findDrop(event)?.place ?? null;
+          if (dragged.kind === "card") layout.add(dragged.cardId, place);
+          else layout.place(dragged.placementId, place);
+          layout.setDragged(null);
         }}
         className={cn(
           "grid auto-rows-factory-card grid-cols-1 gap-4 @sm:grid-cols-2 @2xl:grid-cols-4",
@@ -290,23 +323,25 @@ export function FactoryRunOverview({
       >
         {layout.cards.map((entry) => {
           const card = findFactoryCard(entry.id, cardsCatalog);
-          const { id } = entry;
+          const { placementId } = entry;
           return card ? (
             <FactoryCardFrame
-              key={id}
+              key={placementId}
               card={card}
               placed={entry}
-              title={cardTitle(card)}
+              title={cardTitle(card, entry)}
               layout={layout}
               dropLine={
-                layout.draggedId && drop?.place.id === id ? drop.line : null
+                layout.dragged && drop?.place.id === placementId
+                  ? drop.line
+                  : null
               }
-              onMoveWithKeyboard={(cardId, step) => {
-                refocusId.current = cardId;
-                layout.move(cardId, step);
+              onMoveWithKeyboard={(id, step) => {
+                refocusId.current = id;
+                layout.move(id, step);
               }}
             >
-              {renderBody(card, cardTitle(card))}
+              {renderBody(card, placementId, cardTitle(card, entry))}
             </FactoryCardFrame>
           ) : null;
         })}

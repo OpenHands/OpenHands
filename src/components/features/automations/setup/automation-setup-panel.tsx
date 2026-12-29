@@ -2253,9 +2253,14 @@ export function AutomationSetupPanel({
   const draftsSupported = AutomationService.supportsAutomationDrafts(
     deploymentCapabilities.data,
   );
+  // An agent update streams into the form field by field, so until its last
+  // field lands the form trails what the agent filled. Actions that send the
+  // form wait for it rather than persist a half-typed one.
+  const isAgentFillingForm = streamingField !== null;
   // Server drafts have to be saved before a test can run. Until then the
   // toolbar button stays visible and inactive.
   const canTestDraft =
+    !isAgentFillingForm &&
     !isEventSelectionMissing &&
     !runBudgetBlocked &&
     (!draftsSupported || (serverDraft !== null && !isDraftDirty));
@@ -2290,6 +2295,7 @@ export function AutomationSetupPanel({
             className={compactToolbarButtonClassName}
             isDisabled={
               isSubmitting ||
+              isAgentFillingForm ||
               isEventSelectionMissing ||
               runBudgetBlocked ||
               (!!existingPluginSpec &&
@@ -2319,7 +2325,10 @@ export function AutomationSetupPanel({
             testId="automation-setup-save-draft"
             className={compactToolbarButtonClassName}
             isDisabled={
-              isSubmitting || isEventSelectionMissing || runBudgetBlocked
+              isSubmitting ||
+              isAgentFillingForm ||
+              isEventSelectionMissing ||
+              runBudgetBlocked
             }
             onClick={handleSaveDraft}
           >
@@ -2346,6 +2355,7 @@ export function AutomationSetupPanel({
             className={compactToolbarButtonClassName}
             isDisabled={
               isSubmitting ||
+              isAgentFillingForm ||
               isEventSelectionMissing ||
               runBudgetBlocked ||
               (!!initialDraft.templateId && kind === "prompt" && !prompt.trim())
