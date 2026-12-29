@@ -159,8 +159,14 @@ describe("MetricCard", () => {
     );
   });
 
-  it("labels the buckets of an hourly series with the time of day", () => {
+  it("labels the buckets of an hourly series with the viewer's local time of day", () => {
     // Arrange
+    const localTime = (h: number) =>
+      new Date(`2026-12-18T${h}:00:00Z`).toLocaleTimeString("en", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      });
     const card = declaration("sample:merged-prs-per-day");
     const view = resolveView(card, "large", { chart: "bars" });
     const hour = (h: number, value: number) => ({
@@ -198,9 +204,11 @@ describe("MetricCard", () => {
 
     // Assert
     const bars = screen.getAllByTestId("metric-bar");
-    expect(bars[0]).toHaveAccessibleName(/14:00/);
-    expect(bars[2]).toHaveAccessibleName(/16:00/);
-    expect(screen.getByText(/Dec 18, 14:00/)).toBeInTheDocument();
+    expect(bars[0]).toHaveAccessibleName(new RegExp(localTime(14)));
+    expect(bars[2]).toHaveAccessibleName(new RegExp(localTime(16)));
+    expect(
+      screen.getByText(new RegExp(`, ${localTime(14)}`)),
+    ).toBeInTheDocument();
   });
 
   it("formats a median duration and puts its footnote before n", async () => {

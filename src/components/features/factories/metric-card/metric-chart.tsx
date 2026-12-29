@@ -37,7 +37,6 @@ function usePointText(
         hour: "2-digit",
         minute: "2-digit",
         hourCycle: "h23",
-        timeZone: "UTC",
       });
     }
     return at.toLocaleDateString(locale, {
@@ -55,7 +54,6 @@ function usePointText(
         hour: "2-digit",
         minute: "2-digit",
         hourCycle: "h23",
-        timeZone: "UTC",
       });
       lines.push(t(I18nKey.FACTORY_CARDS$BUCKET_PARTIAL, { time }));
     }
