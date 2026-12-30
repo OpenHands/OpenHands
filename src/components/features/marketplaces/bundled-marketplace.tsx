@@ -1,7 +1,12 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
-import { InstallServerModal } from "#/components/features/mcp-page";
+import {
+  CustomServerEditor,
+  InstallServerModal,
+} from "#/components/features/mcp-page";
+import { BrandButton } from "#/components/features/settings/brand-button";
+import { I18nKey } from "#/i18n/declaration";
 import { isExtensionPathVisible } from "#/components/features/skills/extensions-navigation";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
@@ -54,6 +59,7 @@ export function BundledMarketplace() {
 
   const [mcpEntry, setMcpEntry] =
     React.useState<IntegrationCatalogEntry | null>(null);
+  const [showCustomEditor, setShowCustomEditor] = React.useState(false);
   const { isBusy, run } = useBusyIds();
 
   // A kind is offered where Customize offers its page; templates need the
@@ -150,7 +156,24 @@ export function BundledMarketplace() {
 
   return (
     <>
-      <MarketplaceHeader />
+      <MarketplaceHeader
+        action={
+          // Customize is just the Marketplace with the switch on, so the
+          // custom-server entry from the MCP page must live here too —
+          // unless an organization's servers are managed in its settings.
+          orgMcpSettingsUrl ? undefined : (
+            <BrandButton
+              type="button"
+              variant="secondary"
+              testId="mcp-add-custom-server"
+              className="flex-shrink-0 whitespace-nowrap"
+              onClick={() => setShowCustomEditor(true)}
+            >
+              {t(I18nKey.MCP$ADD_CUSTOM)}
+            </BrandButton>
+          )
+        }
+      />
       <MarketplaceCatalogView
         entries={entries}
         actionFor={(entry) => ({
@@ -163,6 +186,13 @@ export function BundledMarketplace() {
           onAction: (closePanel) => handleAction(entry, closePanel),
         })}
       />
+      {showCustomEditor && (
+        <CustomServerEditor
+          server={{ id: "", type: "sse" }}
+          existingServers={mcpServers}
+          onClose={() => setShowCustomEditor(false)}
+        />
+      )}
       {mcpEntry && (
         <InstallServerModal
           entry={mcpEntry}

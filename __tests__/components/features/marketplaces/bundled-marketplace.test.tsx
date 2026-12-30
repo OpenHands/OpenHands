@@ -272,6 +272,25 @@ describe("BundledMarketplace", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("offers adding a custom MCP server, which Customize otherwise hides", async () => {
+    renderScreen();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByTestId("mcp-add-custom-server"));
+
+    expect(await screen.findByTestId("mcp-custom-editor")).toBeVisible();
+  });
+
+  it("hides the custom MCP entry when an organization manages MCP", async () => {
+    managed.orgMcpSettingsUrl = "https://ohe.example/settings/mcp";
+    renderScreen();
+
+    expect(await screen.findByTestId("catalog-entry-mcp-github")).toBeVisible();
+    expect(
+      screen.queryByTestId("mcp-add-custom-server"),
+    ).not.toBeInTheDocument();
+  });
+
   it("opens the MCP install form in place", async () => {
     renderScreen();
     const user = await search("linear");
