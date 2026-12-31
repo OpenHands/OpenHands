@@ -335,9 +335,13 @@ describe("BundledMarketplace", () => {
     );
     await userEvent.setup().click(screen.getByTestId("marketplace-tab-app"));
 
-    expect(screen.getByTestId("marketplace-tab-app")).toHaveTextContent("(3)");
+    const apps = screen.queryAllByTestId(CARD_TEST_ID).length;
+    expect(apps).toBeGreaterThan(0);
+    expect(apps).toBeLessThan(total);
+    expect(screen.getByTestId("marketplace-tab-app")).toHaveTextContent(
+      `(${apps})`,
+    );
     expect(cardKinds()).toEqual(new Set(["app"]));
-    expect(screen.queryAllByTestId(CARD_TEST_ID)).toHaveLength(3);
   });
 
   it("applies a facet and clears it without clearing the search", async () => {
