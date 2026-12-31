@@ -1430,7 +1430,8 @@ export function AutomationSetupPanel({
             time,
             frequency,
             customSchedule: customSchedule.trim(),
-            scheduleDateTime,
+            scheduleDateTime:
+              scheduleDateTime.trim() || defaultScheduleDateTimeLocal(),
             weekday,
           }),
           timezone: timezone.trim() || DEFAULT_TIMEZONE,
@@ -2534,7 +2535,7 @@ export function AutomationSetupPanel({
                                 frequency,
                                 customSchedule,
                                 scheduleDateTime:
-                                  scheduleDateTime ||
+                                  scheduleDateTime.trim() ||
                                   defaultScheduleDateTimeLocal(),
                                 weekday,
                               }),
