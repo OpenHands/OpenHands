@@ -618,6 +618,7 @@ export function HomeChatLauncher() {
               });
               if (ownsLaunch()) clearAllFiles();
             } catch (error) {
+              if (trimmed) restoreMessageToInputIfEmpty(message);
               displayErrorToast(error instanceof Error ? error.message : null);
               return;
             }
