@@ -14,6 +14,37 @@ import {
 
 const FILE_UPLOAD_CONCURRENCY = 5;
 
+function splitBaseAndExtension(fileName: string): { stem: string; ext: string } {
+  const dotIndex = fileName.lastIndexOf(".");
+  if (dotIndex <= 0) {
+    return { stem: fileName, ext: "" };
+  }
+  return {
+    stem: fileName.slice(0, dotIndex),
+    ext: fileName.slice(dotIndex),
+  };
+}
+
+function getUniqueUploadNames(files: File[]): string[] {
+  const used = new Set<string>();
+  return files.map((file) => {
+    const safeName = getSafeUploadFileName(file.name);
+    if (!used.has(safeName)) {
+      used.add(safeName);
+      return safeName;
+    }
+    const { stem, ext } = splitBaseAndExtension(safeName);
+    let suffix = 1;
+    let candidate = `${stem}-${suffix}${ext}`;
+    while (used.has(candidate)) {
+      suffix += 1;
+      candidate = `${stem}-${suffix}${ext}`;
+    }
+    used.add(candidate);
+    return candidate;
+  });
+}
+
 export interface ConversationRuntimeContext {
   conversationUrl: string | null;
   sessionApiKey: string | null;
@@ -153,27 +184,27 @@ async function uploadFilesToRuntime(options: {
     }),
   );
 
-  const uploadFile = async (file: File) => {
+  const uniqueNames = getUniqueUploadNames(files);
+  const uploadFile = async (file: File, targetName: string) => {
     try {
-      const safeName = getSafeUploadFileName(file.name);
       // @spec WUP-001 — Build an absolute upload path that's anchored against
       // the agent-server's home dir (when `workingDir` is relative) instead
       // of the filesystem root. Without this, default conversations whose
       // working_dir is `workspace/project/<hex>` (relative) land at
       // `/workspace/project/<hex>/...` on the agent-server, which on macOS
       // and fresh containers is a read-only mount.
-      const uploadPath = await buildWorkspaceUploadPath(file.name, workingDir, {
+      const uploadPath = await buildWorkspaceUploadPath(targetName, workingDir, {
         conversationUrl,
         sessionApiKey,
       });
       assertActiveEnvironment(environment);
       await workspace.fileUpload(file, uploadPath);
-      return { uploadedFile: safeName, skippedFile: null };
+      return { uploadedFile: targetName, skippedFile: null };
     } catch (error) {
       return {
         uploadedFile: null,
         skippedFile: {
-          name: file.name,
+          name: targetName,
           reason: error instanceof Error ? error.message : "Upload failed",
         },
       };
@@ -183,7 +214,13 @@ async function uploadFilesToRuntime(options: {
   const results: Awaited<ReturnType<typeof uploadFile>>[] = [];
   for (let index = 0; index < files.length; index += FILE_UPLOAD_CONCURRENCY) {
     const batch = files.slice(index, index + FILE_UPLOAD_CONCURRENCY);
-    results.push(...(await Promise.all(batch.map(uploadFile))));
+    results.push(
+      ...(await Promise.all(
+        batch.map((file, offset) =>
+          uploadFile(file, uniqueNames[index + offset]),
+        ),
+      )),
+    );
   }
 
   return {
