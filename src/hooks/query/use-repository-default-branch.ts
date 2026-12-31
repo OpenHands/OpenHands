@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import GitService from "#/api/git-service/git-service.api";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import { Provider } from "#/types/settings";
 
 /**
@@ -11,14 +12,17 @@ export const useRepositoryDefaultBranch = (
   provider: Provider,
   enabled: boolean,
   gitProviderId?: number | null,
-) =>
-  useQuery({
+) => {
+  const active = useActiveBackend();
+  return useQuery({
     queryKey: [
       "repository",
       repository,
       "default-branch",
       provider,
       gitProviderId ?? null,
+      active.backend.id,
+      active.orgId,
     ],
     queryFn: () =>
       GitService.getRepositoryDefaultBranch(
@@ -31,3 +35,4 @@ export const useRepositoryDefaultBranch = (
     retry: false,
     meta: { disableToast: true },
   });
+};
