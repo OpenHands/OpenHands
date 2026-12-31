@@ -109,6 +109,13 @@ describe("ActivityLogSection export", () => {
     expect(scopeConversationUrl?.("/conversations/c1")).toBe(
       "/conversations/c1?backend=default-local",
     );
+    expect(
+      scopeConversationUrl?.(
+        "https://app.example/canvas/conversations/c1?tab=files",
+      ),
+    ).toBe(
+      "https://app.example/canvas/conversations/c1?tab=files&backend=default-local",
+    );
     expect(trackAutomationActivityLogExported).toHaveBeenCalledWith({
       backendKind: "local",
       format: "json",
