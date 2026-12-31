@@ -42,6 +42,8 @@ export function useAutomationKv(automationId: string, enabled: boolean) {
     enabled: enabled && !!automationId,
     staleTime: 0,
     gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
     meta: { disableToast: true },
   });

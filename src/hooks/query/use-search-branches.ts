@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import GitService from "#/api/git-service/git-service.api";
+import { useActiveBackend } from "#/contexts/active-backend-context";
 import { Branch } from "#/types/git";
 import { Provider } from "#/types/settings";
 
@@ -10,6 +11,7 @@ export function useSearchBranches(
   selectedProvider?: Provider,
   gitProviderId?: number | null,
 ) {
+  const active = useActiveBackend();
   return useQuery<Branch[]>({
     queryKey: [
       "repository",
@@ -20,6 +22,8 @@ export function useSearchBranches(
       perPage,
       selectedProvider,
       gitProviderId ?? null,
+      active.backend.id,
+      active.orgId,
     ],
     queryFn: async () => {
       if (!repository || !query || !selectedProvider) return [];
