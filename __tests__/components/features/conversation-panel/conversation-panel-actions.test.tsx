@@ -640,6 +640,46 @@ describe("ConversationPanel conversation actions", () => {
     ).toEqual(["page-two-conversation"]);
   });
 
+  it("keeps a legacy pin when the list request fails, then migrates it once a load succeeds", async () => {
+    // A failed list request settles `isFetched` with no pages and
+    // `hasNextPage === false`, which is indistinguishable from an exhausted
+    // empty list, so pruning on it would drop a pin whose conversation the
+    // backend still has.
+    usePinnedConversationsStore
+      .getState()
+      .pinConversation("default-local", "1");
+    const search = vi.mocked(
+      AgentServerConversationService.searchConversations,
+    );
+    search.mockRejectedValueOnce(new Error("list request failed"));
+    const write = vi.mocked(
+      AgentServerConversationService.updateConversationTagFlags,
+    );
+
+    const { unmount } = renderConversationPanel();
+
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    await screen.findByTestId("conversation-panel-empty-state");
+    expect(
+      usePinnedConversationsStore.getState().pinsByBackendId["default-local"],
+    ).toEqual(["1"]);
+    expect(write).not.toHaveBeenCalled();
+
+    unmount();
+    search.mockResolvedValue({ items: mockConversations, next_page_id: null });
+    renderConversationPanel();
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId("conversation-card")).toHaveLength(3),
+    );
+    await waitFor(() =>
+      expect(
+        usePinnedConversationsStore.getState().pinsByBackendId["default-local"],
+      ).toEqual([]),
+    );
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it("shows archived conversations when the preference is on and restores them", async () => {
     // Archiving must stay reversible — that is the whole distinction from
     // deleting, which removes the conversation from the agent server.
