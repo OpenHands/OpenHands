@@ -1,3 +1,7 @@
+import {
+  CONVERSATION_QUERY_KEYS,
+  DEFAULT_CONVERSATION_PAGE_SIZE,
+} from "./query-keys";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { useIsAuthed } from "./use-is-authed";
@@ -7,7 +11,9 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import { isAutomationsRoute } from "#/manifests/automation-interface";
 import { AppConversationPage } from "#/api/conversation-service/agent-server-conversation-service.types";
 
-export const usePaginatedConversations = (limit: number = 20) => {
+export const usePaginatedConversations = (
+  limit: number = DEFAULT_CONVERSATION_PAGE_SIZE,
+) => {
   const { data: userIsAuthenticated } = useIsAuthed();
   const active = useActiveBackend();
   const { currentPath } = useNavigation();
@@ -15,27 +21,24 @@ export const usePaginatedConversations = (limit: number = 20) => {
   const hasConversationScope =
     active.backend.kind !== "cloud" || !!active.orgId;
 
+  // eslint-disable-next-line query/exhaustive-deps -- The key holds the backend's id, not the Backend object and its API key; queryFn reads that backend.
   return useInfiniteQuery({
     // Include the active backend identity so each (backend, org) pair
     // maintains its own paginated cache. Switching backends naturally
     // produces a new query and a fresh fetch — without it the previous
     // backend's conversations stay visible for staleTime.
-    queryKey: [
-      "user",
-      "conversations",
-      "paginated",
+    queryKey: CONVERSATION_QUERY_KEYS.paginated(
       limit,
       active.backend.id,
       active.orgId,
-    ],
-    queryFn: async ({ pageParam }) => {
-      const result = await AgentServerConversationService.searchConversations(
-        limit,
-        pageParam,
-      );
-
-      return result;
-    },
+    ),
+    // Every page, including each page of a later refetch, reads from the
+    // scope this cache entry was created for, even after a switch.
+    queryFn: ({ pageParam }) =>
+      AgentServerConversationService.searchConversations(limit, pageParam, {
+        backend: active.backend,
+        orgId: active.orgId,
+      }),
     enabled: !!userIsAuthenticated && hasBackend && hasConversationScope,
     getNextPageParam: (lastPage: AppConversationPage) => lastPage.next_page_id,
     initialPageParam: undefined as string | undefined,

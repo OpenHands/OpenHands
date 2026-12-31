@@ -9,7 +9,10 @@ import { transformVSCodeUrl } from "#/utils/vscode-url-helper";
 import ConversationService from "#/api/conversation-service/conversation-service.api";
 import { getDisplayConversationTags } from "#/api/agent-server-adapter";
 import { ExecutionStatus } from "#/types/agent-server/core/base/common";
-import { SandboxStatus } from "#/api/conversation-service/agent-server-conversation-service.types";
+import {
+  SandboxStatus,
+  SandboxWorkspace,
+} from "#/api/conversation-service/agent-server-conversation-service.types";
 import { RepositorySelection } from "#/api/open-hands.types";
 import { formatTimeDelta } from "#/utils/format-time-delta";
 import {
@@ -24,6 +27,7 @@ import { ConversationCardFooter } from "./conversation-card-footer";
 import { ConversationStatusBadges } from "./conversation-status-badges";
 import { isMissingSandboxStatus } from "#/utils/conversation-archive-status";
 import { useDownloadConversation } from "#/hooks/use-download-conversation";
+import type { TurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-project";
 
 interface ConversationCardProps {
   onClick?: () => void;
@@ -37,11 +41,12 @@ interface ConversationCardProps {
   onUnarchive?: () => void;
   onStop?: () => void;
   /**
-   * Starts a new conversation in this conversation's sandbox. The panel
-   * passes it only for Cloud rows whose sandbox can still be used, so the
-   * menu item disappears on Local backends and on missing/errored sandboxes.
+   * Starts a new conversation in this conversation's sandbox, in a workspace
+   * of its own or in this conversation's workspace. The panel passes it only
+   * for Cloud rows whose sandbox can still be used, so the menu item
+   * disappears on Local backends and on missing/errored sandboxes.
    */
-  onNewConversationInSandbox?: () => void;
+  onNewConversationInSandbox?: (sandboxWorkspace: SandboxWorkspace) => void;
   onChangeTitle?: (title: string) => void;
   /**
    * Opens the tag editor for this conversation. Local agent-server backends
@@ -49,12 +54,17 @@ interface ConversationCardProps {
    * leaves this undefined there and the menu item disappears.
    */
   onEditTags?: () => void;
+  /** Turn into project (or Open project); set only while Projects is on. */
+  turnIntoProject?: TurnIntoProjectCommand;
   showOptions?: boolean;
   title: string;
+  titlePending?: boolean;
   selectedRepository: RepositorySelection | null;
   lastUpdatedAt: string;
+  timestampLabel?: string;
   createdAt?: string;
   executionStatus?: ExecutionStatus | null;
+  isStarting?: boolean;
   sandboxStatus?: SandboxStatus | null;
   conversationId?: string;
   contextMenuOpen?: boolean;
@@ -81,6 +91,12 @@ interface ConversationCardProps {
   onTogglePin?: () => void;
   /** When true and pinned, keep the pin icon visible without hovering. */
   alwaysShowPinIcon?: boolean;
+  /** Whether the conversation is shared with the org. */
+  isShared?: boolean;
+  /** Adds a "Share with Org users" switch to the menu; receives the new state. */
+  onToggleShared?: (isShared: boolean) => void;
+  /** Who created the conversation, shown under the title. */
+  createdBy?: string;
 }
 
 export function ConversationCard({
@@ -92,13 +108,17 @@ export function ConversationCard({
   onNewConversationInSandbox,
   onChangeTitle,
   onEditTags,
+  turnIntoProject,
   showOptions,
   title,
+  titlePending,
   selectedRepository,
   lastUpdatedAt,
+  timestampLabel,
   createdAt,
   conversationId,
   executionStatus,
+  isStarting,
   sandboxStatus,
   contextMenuOpen = false,
   onContextMenuToggle,
@@ -116,6 +136,9 @@ export function ConversationCard({
   isPinned = false,
   onTogglePin,
   alwaysShowPinIcon = false,
+  isShared = false,
+  onToggleShared,
+  createdBy,
 }: ConversationCardProps) {
   const { t } = useTranslation("openhands");
   const { trackDownloadVsCodeButtonClicked } = useTracking();
@@ -168,10 +191,11 @@ export function ConversationCard({
 
   const handleNewConversationInSandbox = (
     event: React.MouseEvent<HTMLButtonElement>,
+    sandboxWorkspace: SandboxWorkspace,
   ) => {
     event.preventDefault();
     event.stopPropagation();
-    onNewConversationInSandbox?.();
+    onNewConversationInSandbox?.(sandboxWorkspace);
     onContextMenuToggle?.(false);
   };
 
@@ -189,6 +213,15 @@ export function ConversationCard({
     onContextMenuToggle?.(false);
   };
 
+  const handleTurnIntoProject = (
+    event: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    turnIntoProject?.run();
+    onContextMenuToggle?.(false);
+  };
+
   const handleDownloadViaVSCode = async (
     event: React.MouseEvent<HTMLButtonElement>,
   ) => {
@@ -203,7 +236,7 @@ export function ConversationCard({
         if (data.vscode_url) {
           const transformedUrl = transformVSCodeUrl(data.vscode_url);
           if (transformedUrl) {
-            window.open(transformedUrl, "_blank");
+            window.open(transformedUrl, "_blank", "noopener,noreferrer");
           }
         }
         // VS Code URL not available
@@ -229,6 +262,13 @@ export function ConversationCard({
         // menu as on success instead of leaking the rejection.
       }
     }
+    onContextMenuToggle?.(false);
+  };
+
+  const handleToggleShared = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onToggleShared?.(!isShared);
     onContextMenuToggle?.(false);
   };
 
@@ -271,6 +311,8 @@ export function ConversationCard({
     onUnarchive ||
     onChangeTitle ||
     onEditTags ||
+    turnIntoProject ||
+    onToggleShared ||
     showOptions
   );
   const hasHoverActions = hasContextMenu || !!onTogglePin;
@@ -297,9 +339,11 @@ export function ConversationCard({
         <div className="flex items-center gap-2 flex-1 min-w-0 overflow-hidden">
           <ConversationCardHeader
             title={title}
+            titlePending={titlePending}
             titleMode={titleMode}
             onTitleSave={onTitleSave}
             executionStatus={executionStatus}
+            isStarting={isStarting}
             sandboxStatus={sandboxStatus}
             isArchived={effectiveArchived}
           />
@@ -319,7 +363,7 @@ export function ConversationCard({
             // coarse-pointer devices also keep the reserve so the ellipsis stays
             // clickable without a hover pass.
             showPersistentPinIcon
-              ? "min-w-[3.75rem]"
+              ? "min-w-15"
               : hasHoverActions && hoverRevealReserveClassName(contextMenuOpen),
           )}
         >
@@ -330,7 +374,9 @@ export function ConversationCard({
                 hasHoverActions && hoverRevealYieldClassName(contextMenuOpen),
               )}
             >
-              <time>{formatTimeDelta(lastUpdatedAt ?? createdAt)}</time>
+              <time>
+                {timestampLabel ?? formatTimeDelta(lastUpdatedAt ?? createdAt)}
+              </time>
             </p>
           )}
 
@@ -363,9 +409,16 @@ export function ConversationCard({
                       }
                       onEdit={onChangeTitle && handleEdit}
                       onEditTags={onEditTags && handleEditTags}
+                      onTurnIntoProject={
+                        turnIntoProject && handleTurnIntoProject
+                      }
+                      turnIntoProjectAction={turnIntoProject?.action}
                       onDownloadViaVSCode={handleDownloadViaVSCode}
                       onDownloadConversation={handleDownloadConversation}
+                      isShared={isShared}
+                      onToggleShared={onToggleShared && handleToggleShared}
                       executionStatus={executionStatus}
+                      sandboxStatus={sandboxStatus}
                       conversationId={conversationId}
                       showOptions={showOptions}
                     />
@@ -377,7 +430,10 @@ export function ConversationCard({
                       hoverRevealPinnedTimestampClassName(contextMenuOpen),
                     )}
                   >
-                    <time>{formatTimeDelta(lastUpdatedAt ?? createdAt)}</time>
+                    <time>
+                      {timestampLabel ??
+                        formatTimeDelta(lastUpdatedAt ?? createdAt)}
+                    </time>
                   </p>
                 </div>
               ) : null}
@@ -394,9 +450,14 @@ export function ConversationCard({
                   }
                   onEdit={onChangeTitle && handleEdit}
                   onEditTags={onEditTags && handleEditTags}
+                  onTurnIntoProject={turnIntoProject && handleTurnIntoProject}
+                  turnIntoProjectAction={turnIntoProject?.action}
                   onDownloadViaVSCode={handleDownloadViaVSCode}
                   onDownloadConversation={handleDownloadConversation}
+                  isShared={isShared}
+                  onToggleShared={onToggleShared && handleToggleShared}
                   executionStatus={executionStatus}
+                  sandboxStatus={sandboxStatus}
                   conversationId={conversationId}
                   showOptions={showOptions}
                 />
@@ -405,6 +466,15 @@ export function ConversationCard({
           ) : null}
         </div>
       </div>
+
+      {createdBy && (
+        <p
+          data-testid="conversation-card-created-by"
+          className="truncate text-xs text-muted"
+        >
+          {createdBy}
+        </p>
+      )}
 
       {shouldRenderFooter && (
         <ConversationCardFooter

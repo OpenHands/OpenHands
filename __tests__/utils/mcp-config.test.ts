@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type {
-  MCPConfig,
-  MCPServer,
-} from "@openhands/typescript-client";
+import type { MCPConfig, MCPServer } from "@openhands/typescript-client";
 
 import {
   allocateMcpSettingsKey,
   buildMcpServerPatch,
   buildRenameMcpConfigPatch,
   getMcpServerEnabled,
+  getSettingsMcpConfig,
   getSdkMcpServerMap,
   hasRedactedMcpSecretLeaf,
   MCP_HEADER_REMOVAL_ERROR,
@@ -105,7 +103,10 @@ describe("hasRedactedMcpSecretLeaf", () => {
 
   it("recurses into arrays", () => {
     expect(
-      hasRedactedMcpSecretLeaf(["plain", { nested: REDACTED_MCP_SECRET_VALUE }]),
+      hasRedactedMcpSecretLeaf([
+        "plain",
+        { nested: REDACTED_MCP_SECRET_VALUE },
+      ]),
     ).toBe(true);
     expect(hasRedactedMcpSecretLeaf(["plain", "other"])).toBe(false);
   });
@@ -120,9 +121,9 @@ describe("hasRedactedMcpSecretLeaf", () => {
 
 describe("getMcpServerEnabled", () => {
   it("returns false only for an explicit disabled flag", () => {
-    expect(getMcpServerEnabled({ enabled: false } as unknown as MCPServer)).toBe(
-      false,
-    );
+    expect(
+      getMcpServerEnabled({ enabled: false } as unknown as MCPServer),
+    ).toBe(false);
   });
 
   it("returns undefined when enabled is true or absent", () => {
@@ -294,10 +295,11 @@ describe("canonical MCP configuration integration", () => {
       filesystem: { command: "npx" },
     });
 
-    expect(flattenMcpConfig(config).map(({ id }) => id).sort()).toEqual([
-      "filesystem",
-      "github",
-    ]);
+    expect(
+      flattenMcpConfig(config)
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual(["filesystem", "github"]);
   });
 });
 
@@ -1233,5 +1235,33 @@ describe("allocateMcpSettingsKey", () => {
   it("uses a single suffix when only the base collides", () => {
     const config = { tool: {} as MCPServer } satisfies MCPConfig;
     expect(allocateMcpSettingsKey(config, "tool", "stdio")).toBe("tool_1");
+  });
+});
+
+describe("getSettingsMcpConfig", () => {
+  const server = { url: "https://mcp.example.test/mcp" };
+
+  it("prefers the settings' own mcp_config", () => {
+    const own: MCPConfig = { own: { transport: "http", ...server } };
+
+    expect(
+      getSettingsMcpConfig({
+        mcp_config: own,
+        agent_settings: { mcp_config: { mcpServers: { other: server } } },
+      } as never),
+    ).toBe(own);
+  });
+
+  it("falls back to the agent settings' MCP config", () => {
+    const config = getSettingsMcpConfig({
+      mcp_config: undefined,
+      agent_settings: { mcp_config: { mcpServers: { fromAgent: server } } },
+    } as never);
+
+    expect(Object.keys(config)).toEqual(["fromAgent"]);
+  });
+
+  it.each([null, undefined])("reads %s settings as no servers", (settings) => {
+    expect(getSettingsMcpConfig(settings)).toEqual({});
   });
 });

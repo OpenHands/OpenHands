@@ -45,6 +45,8 @@ interface MCPServerFormProps {
    * add mode, so the form owns this decision.
    */
   isStdioTestUnavailable?: boolean;
+  /** Runtime additions support stdio and streamable HTTP, not SSE. */
+  runtimeOnly?: boolean;
 }
 
 export function MCPServerForm({
@@ -59,10 +61,11 @@ export function MCPServerForm({
   isTestPending = false,
   testMessage = null,
   isStdioTestUnavailable = false,
+  runtimeOnly = false,
 }: MCPServerFormProps) {
   const { t } = useTranslation("openhands");
   const [serverType, setServerType] = React.useState<MCPServerType>(
-    server?.type || "sse",
+    server?.type || (runtimeOnly ? "shttp" : "sse"),
   );
   const [authMode, setAuthMode] = React.useState<RemoteAuthMode>(() => {
     if (server?.auth?.strategy === "oauth2") return "oauth2";
@@ -85,7 +88,9 @@ export function MCPServerForm({
   const formRef = React.useRef<HTMLFormElement>(null);
 
   const serverTypeOptions = [
-    { key: "sse", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SSE) },
+    ...(!runtimeOnly
+      ? [{ key: "sse", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SSE) }]
+      : []),
     { key: "stdio", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_STDIO) },
     { key: "shttp", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SHTTP) },
   ];
@@ -214,12 +219,15 @@ export function MCPServerForm({
   const validateTimeout = (timeoutStr: string): string | null => {
     if (!timeoutStr.trim()) return null; // Optional field
 
-    const timeout = parseInt(timeoutStr.trim(), 10);
-    if (Number.isNaN(timeout)) {
+    const timeout = Number(timeoutStr.trim());
+    if (Number.isNaN(timeout) || !Number.isFinite(timeout)) {
       return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_INVALID_NUMBER);
     }
     if (timeout <= 0) {
       return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_POSITIVE);
+    }
+    if (timeout < 1) {
+      return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_MIN);
     }
     if (timeout > 3600) {
       return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_MAX_EXCEEDED);
@@ -266,6 +274,16 @@ export function MCPServerForm({
 
       // Validate timeout for SHTTP servers only
       if (serverType === "shttp") {
+        // A number input reports text it cannot parse (Firefox: "1,5") as
+        // "", which would otherwise read as a cleared field and remove the
+        // saved timeout.
+        const timeoutInput = formRef.current?.elements.namedItem("timeout");
+        if (
+          timeoutInput instanceof HTMLInputElement &&
+          timeoutInput.validity.badInput
+        ) {
+          return t(I18nKey.SETTINGS$MCP_ERROR_TIMEOUT_INVALID_NUMBER);
+        }
         const timeoutStr = formData.get("timeout")?.toString() || "";
         const timeoutError = validateTimeout(timeoutStr);
         if (timeoutError) return timeoutError;
@@ -392,11 +410,11 @@ export function MCPServerForm({
         ...(auth && { auth }),
       };
 
-      // Only add timeout for SHTTP servers
+      // Only add timeout for SHTTP servers (persisted in milliseconds per FastMCP)
       if (serverType === "shttp" && timeoutStr) {
-        const timeoutValue = parseInt(timeoutStr, 10);
-        if (!Number.isNaN(timeoutValue)) {
-          serverConfig.timeout = timeoutValue;
+        const timeoutSeconds = Number(timeoutStr);
+        if (!Number.isNaN(timeoutSeconds)) {
+          serverConfig.timeout = Math.round(timeoutSeconds * 1000);
         }
       }
 
@@ -619,10 +637,15 @@ export function MCPServerForm({
               label={t(I18nKey.SETTINGS$MCP_TIMEOUT_LABEL)}
               className="w-full min-w-0"
               showOptionalTag
-              defaultValue={server?.timeout?.toString() || ""}
+              defaultValue={
+                server?.timeout !== undefined && server.timeout !== null
+                  ? (server.timeout / 1000).toString()
+                  : ""
+              }
               placeholder="60"
               min={1}
               max={3600}
+              step="any"
             />
           )}
         </>

@@ -82,7 +82,7 @@ function createAction(label: string, onClick: () => void): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className =
-    "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-[var(--oh-accent-foreground)] transition-opacity hover:opacity-80";
+    "inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-on-accent transition-opacity hover:opacity-80";
   button.textContent = label;
   button.addEventListener("click", onClick);
   return button;
@@ -126,7 +126,7 @@ export function mountCanvasExtensionAppView({
     const panel = document.createElement("div");
     panel.setAttribute("role", "alert");
     panel.className =
-      "flex w-full max-w-lg flex-col items-center rounded-xl border border-border bg-surface-card p-8 text-center";
+      "flex w-full max-w-lg flex-col items-center rounded-xl border border-border bg-canvas-app-error-panel p-8 text-center";
     const description = document.createElement("p");
     description.className =
       "mb-6 mt-0 max-w-md text-base font-medium leading-6 text-content";

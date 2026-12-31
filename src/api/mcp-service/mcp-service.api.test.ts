@@ -438,6 +438,76 @@ describe("McpService.testServer", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it("asks the agent-server to send the OAuth redirect to the backend URL the browser uses", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+
+    await McpService.authorizeOAuth(oauthServer());
+
+    expect(startOAuth.mock.calls[0][0]).toMatchObject({
+      callback_base_url: "http://127.0.0.1:8001",
+    });
+  });
+
+  it("resolves a same-origin backend to the page origin and keeps its path prefix", async () => {
+    setRegisteredBackends([
+      {
+        id: "local",
+        name: "Local",
+        host: "/agent-server/",
+        apiKey: "session-key",
+        kind: "local",
+      },
+    ]);
+    setActiveSelection({ backendId: "local", orgId: null });
+    vi.spyOn(window, "open").mockReturnValue(null);
+
+    await McpService.authorizeOAuth(oauthServer());
+
+    expect(startOAuth.mock.calls[0][0]).toMatchObject({
+      callback_base_url: `${window.location.origin}/agent-server`,
+    });
+  });
+
+  it.each([
+    ["local", 60_000, 60],
+    ["cloud", 60_000, 60],
+    ["local", 1_500, 1.5],
+    ["local", 300_000, 120],
+    ["cloud", 300_000, 120],
+    ["local", 0, undefined],
+  ] as const)(
+    "sends the %s probe a seconds timeout for a saved %i ms",
+    async (kind, timeout, expectedSeconds) => {
+      setRegisteredBackends([
+        {
+          id: kind,
+          name: kind,
+          host: "https://backend.example.test",
+          apiKey: "test-key",
+          kind,
+        },
+      ]);
+      setActiveSelection({ backendId: kind, orgId: null });
+      vi.mocked(testCloudMcpServer).mockResolvedValueOnce({
+        ok: true,
+        tools: [],
+      });
+
+      await McpService.testServer({
+        id: "docs",
+        type: "shttp",
+        url: "https://docs.example/mcp",
+        timeout,
+      });
+
+      const probe = kind === "local" ? testServer : testCloudMcpServer;
+      const request = vi.mocked(probe).mock.calls[0][0] as {
+        timeout?: number;
+      };
+      expect(request.timeout).toBe(expectedSeconds);
+    },
+  );
+
   it("omits empty stdio options and optional local credentials", async () => {
     setRegisteredBackends([
       {
@@ -456,7 +526,8 @@ describe("McpService.testServer", () => {
       command: "node",
       args: [],
       env: {},
-      timeout: 17,
+      // Saved in milliseconds; the probe request takes seconds.
+      timeout: 17_000,
     });
 
     expect(MCPClient).toHaveBeenCalledWith({

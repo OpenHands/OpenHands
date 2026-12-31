@@ -5,7 +5,7 @@ import {
   useCallback,
   useState,
 } from "react";
-import ReactDOM from "react-dom";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
 import { useTranslation } from "react-i18next";
 import { cn } from "#/utils/utils";
 import { dropdownMenuListClassName } from "#/utils/dropdown-classes";
@@ -41,7 +41,10 @@ export function ProviderConnectionActionsMenu({
   const menuItemsRef = useRef<(HTMLButtonElement | null)[]>([]);
 
   const anchorElement = anchorRef?.current ?? null;
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top: number;
+    right: number;
+  }>();
 
   useLayoutEffect(() => {
     if (!anchorElement) return undefined;
@@ -50,12 +53,9 @@ export function ProviderConnectionActionsMenu({
       const rect = anchorElement.getBoundingClientRect();
       if (!rect) return;
       const gap = 8;
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         top: rect.bottom + gap,
         right: window.innerWidth - rect.right,
-        width: "max-content",
       });
     };
 
@@ -166,13 +166,23 @@ export function ProviderConnectionActionsMenu({
   );
 
   if (isPortaled) {
-    if (typeof document === "undefined" || !portalStyle) {
+    if (typeof document === "undefined" || !portalPosition) {
       return null;
     }
-    return ReactDOM.createPortal(
-      // portal position computed from DOM bounding rect at runtime
-      <div style={portalStyle}>{menu}</div>,
-      document.body,
+    return (
+      <AppearancePortal>
+        <div
+          className="fixed z-9999 w-max top-(--settings-menu-top) right-(--settings-menu-right)"
+          style={
+            {
+              "--settings-menu-top": `${portalPosition.top}px`,
+              "--settings-menu-right": `${portalPosition.right}px`,
+            } as React.CSSProperties
+          }
+        >
+          {menu}
+        </div>
+      </AppearancePortal>
     );
   }
 

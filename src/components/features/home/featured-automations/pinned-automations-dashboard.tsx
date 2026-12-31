@@ -9,7 +9,6 @@ import {
   useHomePinnedAutomations,
 } from "#/hooks/use-home-pinned-automations";
 import { I18nKey } from "#/i18n/declaration";
-import type { Automation } from "#/types/automation";
 import { AUTOMATION_STACK_SECTION_BOTTOM_CLASS } from "#/utils/automation-stack-section";
 import { cn } from "#/utils/utils";
 import { PinnedAutomationCard } from "./pinned-automation-card";
@@ -27,11 +26,11 @@ export function PinnedAutomationsDashboard() {
     isBackendHealthy,
     isHealthLoading,
     isError,
-    enabledAutomations,
+    pinnedEnabledAutomations: pinnedAutomations,
     knownAutomationIds,
     isAutomationListComplete,
     runStates,
-  } = useHomeAutomations();
+  } = useHomeAutomations(pinnedIds);
   const [isExpanded, setIsExpanded] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
@@ -45,13 +44,6 @@ export function PinnedAutomationsDashboard() {
     if (!isAutomationListComplete || knownAutomationIds.size === 0) return;
     pruneMissing(knownAutomationIds);
   }, [isAutomationListComplete, knownAutomationIds, pruneMissing]);
-
-  const enabledById = new Map(
-    enabledAutomations.map((automation) => [automation.id, automation]),
-  );
-  const pinnedAutomations = pinnedIds
-    .map((id) => enabledById.get(id))
-    .filter((automation): automation is Automation => Boolean(automation));
 
   if (
     isHealthLoading ||

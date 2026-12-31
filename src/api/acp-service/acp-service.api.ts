@@ -120,14 +120,28 @@ class AcpService {
   /**
    * Ask the (local) agent-server which models ``server`` offers and which one
    * it picks by default, given the saved secrets named in ``secretNames``.
+   * Pass ``options.command`` / ``options.args`` for custom or overridden launch
+   * commands; empty arrays are omitted so built-in defaults keep the minimal
+   * payload.
    */
   static async discoverModels(
     server: string,
     secretNames: readonly string[],
+    options?: {
+      command?: readonly string[];
+      args?: readonly string[];
+    },
   ): Promise<ACPModelDiscovery> {
     const { host, apiKey } = getAgentServerClientOptions();
+    const command = options?.command?.length ? [...options.command] : undefined;
+    const args = options?.args?.length ? [...options.args] : undefined;
     return new ACPClient({ host, apiKey }).discoverModels({
-      agent_settings: { agent_kind: "acp", acp_server: server },
+      agent_settings: {
+        agent_kind: "acp",
+        acp_server: server,
+        ...(command ? { acp_command: command } : {}),
+        ...(args ? { acp_args: args } : {}),
+      },
       secrets: buildCustomSecrets(secretNames.map((name) => ({ name }))),
     });
   }

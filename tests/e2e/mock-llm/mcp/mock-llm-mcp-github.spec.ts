@@ -1,14 +1,15 @@
 /**
  * Mock-LLM E2E test: GitHub MCP server install via the MCP marketplace UI.
  *
- * This test exercises the full MCP install flow — navigating to the MCP page,
- * finding the GitHub marketplace card, opening the install modal, filling in
- * the PAT field, and submitting. The `POST /api/mcp/test` endpoint is
- * intercepted to return a mock success response so the test doesn't need to
- * contact GitHub's hosted MCP endpoint.
+ * This test exercises the full MCP install flow — opening the MCP servers
+ * section of the default agent's editor on the Agents page, finding the
+ * GitHub marketplace card, opening the install modal, filling in the PAT
+ * field, and submitting. The `POST /api/mcp/test` endpoint is intercepted to
+ * return a mock success response so the test doesn't need to contact GitHub's
+ * hosted MCP endpoint.
  *
  * Verifies:
- *   1. The MCP page renders with the GitHub marketplace card visible
+ *   1. The MCP section renders with the GitHub marketplace card visible
  *   2. Clicking the add control opens the install modal with the hosted endpoint
  *   3. Filling in the PAT and submitting succeeds (with mocked test endpoint)
  *   4. After install the GitHub server appears in the installed list
@@ -21,9 +22,9 @@ import {
   SESSION_API_KEY,
   seedLocalStorage,
   routeSessionApiKey,
-  dismissAnalyticsModal,
   waitForTestId,
   ensureMockLLMProfile,
+  openAgentMcpSection,
 } from "../utils/mock-llm-helpers";
 
 const FAKE_PAT = "github_pat_test_1234567890abcdef";
@@ -64,8 +65,7 @@ test.describe("MCP GitHub server install flow", () => {
     page,
   }) => {
     await routeSessionApiKey(page);
-    await page.goto("/mcp", { waitUntil: "domcontentloaded" });
-    await dismissAnalyticsModal(page);
+    await openAgentMcpSection(page);
 
     // Wait for the marketplace section to render
     await waitForTestId(page, "mcp-marketplace-section");
@@ -84,8 +84,7 @@ test.describe("MCP GitHub server install flow", () => {
     page,
   }) => {
     await routeSessionApiKey(page);
-    await page.goto("/mcp", { waitUntil: "domcontentloaded" });
-    await dismissAnalyticsModal(page);
+    await openAgentMcpSection(page);
     await waitForTestId(page, "mcp-marketplace-grid");
 
     const modal = await openGitHubInstallModal(page);
@@ -129,8 +128,7 @@ test.describe("MCP GitHub server install flow", () => {
       });
     });
 
-    await page.goto("/mcp", { waitUntil: "domcontentloaded" });
-    await dismissAnalyticsModal(page);
+    await openAgentMcpSection(page);
     await waitForTestId(page, "mcp-marketplace-grid");
 
     const modal = await openGitHubInstallModal(page);
@@ -197,8 +195,7 @@ test.describe("MCP GitHub server install flow", () => {
     expect(installResp.ok()).toBe(true);
 
     await routeSessionApiKey(page);
-    await page.goto("/mcp", { waitUntil: "domcontentloaded" });
-    await dismissAnalyticsModal(page);
+    await openAgentMcpSection(page);
 
     // The installed list should show the github server
     const installedList = page.getByTestId("mcp-installed-list");
@@ -293,8 +290,7 @@ test.describe("MCP GitHub server install flow", () => {
       }
     });
 
-    await page.goto("/mcp", { waitUntil: "domcontentloaded" });
-    await dismissAnalyticsModal(page);
+    await openAgentMcpSection(page);
     await expect(page.getByTestId("mcp-installed-list")).toBeVisible({
       timeout: 10_000,
     });
@@ -325,7 +321,7 @@ test.describe("MCP GitHub server install flow", () => {
       await expect(page.getByTestId("mcp-custom-editor")).not.toBeVisible();
     };
 
-    await page.getByTestId("mcp-add-custom-server").click();
+    await page.getByTestId("agent-mcp-add-custom").click();
     await page.getByTestId("server-name-input").fill("docs");
     await page.getByTestId("url-input").fill("https://docs.example/mcp");
     await page.getByTestId("submit-button").click();

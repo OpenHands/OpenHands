@@ -1,10 +1,8 @@
 import { useCallback, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import {
-  fetchCloudIntegrationsConfig,
-  type CloudIntegrationsConfig,
-} from "#/api/cloud/settings-service.api";
+import type { CloudIntegrationsConfig } from "#/api/cloud/settings-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useCloudGitProviders } from "./use-cloud-git-providers";
+import { useCloudIntegrationsConfig } from "./use-cloud-integrations-config";
 import { useUserProviders } from "#/hooks/use-user-providers";
 import type { Provider } from "#/types/settings";
 
@@ -42,8 +40,11 @@ export function isNativeGitCandidate(entryId: string): boolean {
  * instance's native git integration (Settings > Integrations) instead of an
  * MCP server. `getNativeIntegration` returns null — meaning MCP is the only
  * option — on local backends, for non-git entries, and for providers the
- * instance has not enabled. While `isLoading`, the instance's providers are
- * not known yet and null means nothing: wait rather than decide on it.
+ * instance has not enabled. An instance with `enable_oauth_v2_login` also
+ * enables the git providers it defines itself (Super Admin > Auth Providers),
+ * which its config does not report. While `isLoading`, the instance's
+ * providers are not known yet and null means nothing: wait rather than decide
+ * on it.
  * `isJiraEnabled`, `isLinearEnabled` and `isSlackEnabled` are whether the
  * instance offers the built-in Jira Cloud, Linear and Slack integrations
  * there; they are not git connections, so they never satisfy an integration
@@ -60,24 +61,23 @@ export function useNativeGitIntegrations() {
   const isCloud = backend.kind === "cloud";
   const { providers: connectedProviders } = useUserProviders();
 
-  const { data: config, isLoading } = useQuery({
-    queryKey: [
-      "cloud-providers-configured",
-      backend.id,
-      backend.connectionRevision ?? 0,
+  const { data: config, isLoading } = useCloudIntegrationsConfig();
+  // An instance with `enable_oauth_v2_login` also offers the git providers it
+  // defines as rows, which `providersConfigured` does not include.
+  const { data: gitProviders, isLoading: isGitProvidersLoading } =
+    useCloudGitProviders({ enabled: config?.isOauthV2LoginEnabled === true });
+  const configuredProviders = useMemo(
+    () => [
+      ...(config?.providersConfigured ?? []),
+      ...(gitProviders ?? []).map((row) => row.providerType),
     ],
-    queryFn: fetchCloudIntegrationsConfig,
-    enabled: isCloud,
-    staleTime: 1000 * 60 * 5,
-    retry: false,
-    meta: { disableToast: true },
-  });
-  const configuredProviders = config?.providersConfigured;
+    [config?.providersConfigured, gitProviders],
+  );
 
   const getNativeIntegration = useCallback(
     (entryId: string): NativeGitIntegration | null => {
       const provider = NATIVE_PROVIDER_BY_ENTRY_ID[entryId];
-      if (!isCloud || !provider || !configuredProviders?.includes(provider)) {
+      if (!isCloud || !provider || !configuredProviders.includes(provider)) {
         return null;
       }
       return { provider, isConnected: connectedProviders.includes(provider) };
@@ -97,6 +97,6 @@ export function useNativeGitIntegrations() {
     isLinearEnabled: isCloud && config?.isLinearEnabled === true,
     isSlackEnabled: isCloud && config?.isSlackEnabled === true,
     deploymentMode: isCloud ? (config?.deploymentMode ?? null) : null,
-    isLoading,
+    isLoading: isLoading || isGitProvidersLoading,
   };
 }

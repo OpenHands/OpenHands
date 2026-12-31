@@ -1,9 +1,13 @@
 import {
   AgentServerClient,
   CanvasExtensionsClient,
+  type AgentServerCanvasBackendStatusResponse,
 } from "@openhands/typescript-client/clients";
 import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import { isSdkHttpStatusError } from "#/api/agent-server-compatibility";
+import { resolveAbsoluteAgentServerPath } from "#/api/agent-server-home";
+import { activeOrgForBackend } from "#/api/cloud/client";
+import { callCloudProxy, type CloudProxyRequest } from "#/api/cloud/proxy";
 import type { CanvasExtensionAppViewSession } from "#/extensions/canvas-extension-app-view";
 import {
   getActiveBackend,
@@ -12,12 +16,21 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import type {
   CanvasExtensionAgentServerRequest,
+  CanvasExtensionStorage,
+  CanvasExtensionStorageOptions,
+  CanvasExtensionStorageScope,
   InstallCanvasExtensionRequest,
   InstalledCanvasExtensionInfo,
 } from "#/types/canvas-extension";
+import { unpackTarGzip } from "#/utils/tar-unpack";
 
 const CANVAS_EXTENSIONS_BASE_PATH = "/api/canvas-extensions";
 const CANVAS_APP_BACKEND_BRIDGE_CAPABILITY = "canvas_app_backend_bridge_v1";
+// 403 `detail`s meaning Apps are off for the organization (older backends: instance).
+const APPS_TURNED_OFF_DETAILS = new Set([
+  "Agent Canvas Apps are not turned on for this organization.",
+  "Agent Canvas Apps are turned off on this instance.",
+]);
 const REMOTE_EXTENSION_SOURCE_PATTERN =
   /^(?:github:|https?:\/\/|git:\/\/|file:\/\/|[\w.-]+@[\w.-]+:)/i;
 
@@ -44,9 +57,7 @@ function parseHttpUrl(value: string): URL | null {
 }
 
 export type CanvasExtensionsUnsupportedReason =
-  | "no-backend"
-  | "cloud-backend"
-  | "missing-api";
+  "no-backend" | "cloud-backend" | "missing-api";
 
 export class CanvasExtensionsUnsupportedError extends Error {
   readonly reason: CanvasExtensionsUnsupportedReason;
@@ -98,11 +109,325 @@ function getClientForBackend(backend: Backend): AgentServerClient {
   if (backend.kind === "cloud") {
     throw new CanvasExtensionsUnsupportedError("cloud-backend");
   }
-  return new AgentServerClient({
-    host: backend.host,
-    ...(backend.apiKey ? { apiKey: backend.apiKey } : {}),
-    timeout: 60000,
-  });
+  return new AgentServerClient(
+    getAgentServerClientOptions({
+      host: backend.host,
+      apiKey: backend.apiKey ?? "",
+      timeout: 60000,
+    }),
+  );
+}
+
+/**
+ * Requests to a cloud backend's Apps API, which serves the Apps approved for
+ * the selected organization. Null when Apps come from an Agent Server instead,
+ * or from nowhere: a cloud backend with no organization selected. `capturedOrgId`
+ * pins the organization an App was activated for; omit it to use the active one.
+ */
+function getCloudAppsRequest(backend: Backend, capturedOrgId?: string | null) {
+  if (isNoBackend(backend) || backend.kind !== "cloud") return null;
+  const orgId =
+    capturedOrgId === undefined ? activeOrgForBackend(backend) : capturedOrgId;
+  if (!orgId) return null;
+  const basePath = `/api/organizations/${encodeURIComponent(orgId)}/canvas-extensions`;
+  return <T>(
+    method: CloudProxyRequest["method"],
+    path: string,
+    options?: Pick<CloudProxyRequest, "body" | "timeoutSeconds">,
+  ) =>
+    callCloudProxy<T>({
+      backend,
+      orgId,
+      method,
+      path: `${basePath}${path}`,
+      ...options,
+    });
+}
+
+type CloudAppsRequest = NonNullable<ReturnType<typeof getCloudAppsRequest>>;
+
+const APP_STORAGE_MAX_KEY_LENGTH = 256;
+// Local keys are `<segment>.json` files; file names are at most 255 bytes.
+const APP_STORAGE_MAX_SEGMENT_LENGTH = 250;
+const APP_STORAGE_MAX_VALUE_BYTES = 1024 * 1024;
+const APP_STORAGE_KEY_CHARACTERS = /^[A-Za-z0-9._/-]*$/;
+const APP_STORAGE_LOCAL_DIR = ".openhands/canvas-extensions/storage";
+
+// Module-level so calls on one key stay in order across App activations: a
+// write never overtakes an earlier read or write of that key.
+const appStorageKeyQueues = new Map<string, Promise<void>>();
+
+interface AppStorageBackend {
+  get: (scope: CanvasExtensionStorageScope, key: string) => Promise<unknown>;
+  set: (
+    scope: CanvasExtensionStorageScope,
+    key: string,
+    json: string,
+  ) => Promise<void>;
+  delete: (scope: CanvasExtensionStorageScope, key: string) => Promise<void>;
+  list: (
+    scope: CanvasExtensionStorageScope,
+    prefix: string,
+  ) => Promise<string[]>;
+}
+
+function storageScope(
+  options: CanvasExtensionStorageOptions | undefined,
+): CanvasExtensionStorageScope {
+  const scope = options?.scope ?? "user";
+  if (scope !== "user" && scope !== "org") {
+    throw new Error(
+      `App storage scope must be "user" or "org", not "${String(scope)}".`,
+    );
+  }
+  return scope;
+}
+
+function isStorageKey(key: unknown): key is string {
+  return (
+    typeof key === "string" &&
+    key.length > 0 &&
+    key.length <= APP_STORAGE_MAX_KEY_LENGTH &&
+    APP_STORAGE_KEY_CHARACTERS.test(key) &&
+    key.split("/").every(
+      (segment, index, segments) =>
+        segment !== "" &&
+        segment !== "." &&
+        segment !== ".." &&
+        segment.length <= APP_STORAGE_MAX_SEGMENT_LENGTH &&
+        // Key `a` is the file `a.json`, so `a.json` cannot be a directory.
+        (index === segments.length - 1 || !segment.endsWith(".json")),
+    )
+  );
+}
+
+function checkStorageKey(key: unknown): asserts key is string {
+  if (!isStorageKey(key)) {
+    throw new Error(
+      `App storage key ${JSON.stringify(key)} is invalid: use 1-${APP_STORAGE_MAX_KEY_LENGTH} letters, digits, ".", "_", "-" or "/", with no leading or trailing "/", no empty, "." or ".." segment, at most ${APP_STORAGE_MAX_SEGMENT_LENGTH} characters between "/", and ".json" ending only the last segment.`,
+    );
+  }
+}
+
+function checkStoragePrefix(prefix: unknown): asserts prefix is string {
+  if (
+    typeof prefix !== "string" ||
+    prefix.length > APP_STORAGE_MAX_KEY_LENGTH ||
+    !APP_STORAGE_KEY_CHARACTERS.test(prefix)
+  ) {
+    throw new Error(
+      `App storage prefix ${JSON.stringify(prefix)} is invalid: use at most ${APP_STORAGE_MAX_KEY_LENGTH} letters, digits, ".", "_", "-" or "/".`,
+    );
+  }
+}
+
+function encodeStorageValue(value: unknown): string {
+  let json: string | undefined;
+  try {
+    json = JSON.stringify(value);
+  } catch (error) {
+    throw new Error(
+      `App storage values must be JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (json === undefined) {
+    throw new Error("App storage values must be JSON, not undefined.");
+  }
+  const size = new TextEncoder().encode(json).length;
+  if (size > APP_STORAGE_MAX_VALUE_BYTES) {
+    throw new Error(
+      `App storage values must be at most 1 MiB once JSON-encoded; this one is ${size} bytes.`,
+    );
+  }
+  return json;
+}
+
+function cloudAppStorage(
+  cloud: CloudAppsRequest,
+  name: string,
+): AppStorageBackend {
+  const basePath = `/installed/${encodeURIComponent(name)}/storage`;
+  const keyPath = (scope: CanvasExtensionStorageScope, key: string) =>
+    `${basePath}/${key.split("/").map(encodeURIComponent).join("/")}?scope=${scope}`;
+  return {
+    get: async (scope, key) => {
+      try {
+        const response = await cloud<{ value: unknown }>(
+          "GET",
+          keyPath(scope, key),
+        );
+        return response.value ?? null;
+      } catch (error) {
+        if (isSdkHttpStatusError(error, 404)) return null;
+        throw error;
+      }
+    },
+    set: async (scope, key, json) => {
+      await cloud("PUT", keyPath(scope, key), {
+        body: { value: JSON.parse(json) },
+      });
+    },
+    delete: async (scope, key) => {
+      try {
+        await cloud("DELETE", keyPath(scope, key));
+      } catch (error) {
+        if (!isSdkHttpStatusError(error, 404)) throw error;
+      }
+    },
+    list: async (scope, prefix) => {
+      const query = new URLSearchParams({ scope });
+      if (prefix) query.set("prefix", prefix);
+      const response = await cloud<{ keys: string[] }>(
+        "GET",
+        `${basePath}?${query}`,
+      );
+      return response.keys ?? [];
+    },
+  };
+}
+
+// The Agent Server file API has no delete or file listing: a deleted key is an
+// empty file, and `list` unpacks a tar.gz of the App's directory.
+function localAppStorage(backend: Backend, name: string): AppStorageBackend {
+  if (!isStorageKey(name) || name.includes("/")) {
+    throw new Error(`App ${name} has a name that cannot be a directory.`);
+  }
+  const client = getClientForBackend(backend);
+  const appDir = () =>
+    resolveAbsoluteAgentServerPath(`${APP_STORAGE_LOCAL_DIR}/${name}`, {
+      host: backend.host,
+      apiKey: backend.apiKey ?? "",
+    });
+  const filePath = async (scope: CanvasExtensionStorageScope, key: string) =>
+    `${await appDir()}/${scope}/${key}.json`;
+  const write = async (
+    scope: CanvasExtensionStorageScope,
+    key: string,
+    json: string,
+  ) => {
+    await client.files.uploadTextFile(
+      json,
+      await filePath(scope, key),
+      `${key.split("/").pop()}.json`,
+    );
+  };
+  return {
+    get: async (scope, key) => {
+      const path = await filePath(scope, key);
+      let content: string;
+      try {
+        content = await client.files.downloadTextFile(path);
+      } catch (error) {
+        if (isSdkHttpStatusError(error, 404)) return null;
+        throw error;
+      }
+      if (content === "") return null;
+      try {
+        return JSON.parse(content);
+      } catch {
+        throw new Error(`App storage value "${key}" is not valid JSON.`);
+      }
+    },
+    set: (scope, key, json) => write(scope, key, json),
+    delete: (scope, key) => write(scope, key, ""),
+    list: async (scope, prefix) => {
+      const dir = await appDir();
+      let archive: ArrayBuffer;
+      try {
+        // Archive the App's directory, not the scope's, so the archive's own
+        // manifest file cannot pass for a stored key.
+        archive = await client.files.downloadArchiveBuffer(dir, {
+          format: "tar.gz",
+          useDefaultExcludes: false,
+          exclude: [`${scope === "user" ? "org" : "user"}/*`],
+        });
+      } catch (error) {
+        if (isSdkHttpStatusError(error, 404)) return [];
+        throw error;
+      }
+      const scopePath = `${name}/${scope}/`;
+      // The archive is in memory already; the budget only guards bundles.
+      const entries = await unpackTarGzip(new Uint8Array(archive), {
+        maxTotalBytes: Infinity,
+      });
+      return entries
+        .filter(
+          (entry) =>
+            entry.size > 0 &&
+            entry.path.startsWith(scopePath) &&
+            entry.path.endsWith(".json"),
+        )
+        .map((entry) => entry.path.slice(scopePath.length, -".json".length))
+        .filter((key) => isStorageKey(key) && key.startsWith(prefix))
+        .sort();
+    },
+  };
+}
+
+function createAppStorage(
+  name: string,
+  backend: Backend,
+  orgId: string | null,
+): CanvasExtensionStorage {
+  const cloud = getCloudAppsRequest(backend, orgId);
+  let storageBackend: AppStorageBackend | null = null;
+
+  const connect = () => {
+    storageBackend ??= cloud
+      ? cloudAppStorage(cloud, name)
+      : localAppStorage(backend, name);
+    return storageBackend;
+  };
+  const inKeyOrder = <T>(
+    scope: CanvasExtensionStorageScope,
+    key: string,
+    operation: (target: AppStorageBackend) => Promise<T>,
+  ): Promise<T> => {
+    const queueKey = `${backend.id}:${orgId}:${name}:${scope}:${key}`;
+    const result = (
+      appStorageKeyQueues.get(queueKey) ?? Promise.resolve()
+    ).then(() => operation(connect()));
+    const settled = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    appStorageKeyQueues.set(queueKey, settled);
+    void settled.then(() => {
+      if (appStorageKeyQueues.get(queueKey) === settled) {
+        appStorageKeyQueues.delete(queueKey);
+      }
+    });
+    return result;
+  };
+
+  return {
+    get: async <T = unknown>(
+      key: string,
+      options?: CanvasExtensionStorageOptions,
+    ) => {
+      const scope = storageScope(options);
+      checkStorageKey(key);
+      return (await inKeyOrder(scope, key, (target) =>
+        target.get(scope, key),
+      )) as T | null;
+    },
+    set: async (key, value, options) => {
+      const scope = storageScope(options);
+      checkStorageKey(key);
+      const json = encodeStorageValue(value);
+      await inKeyOrder(scope, key, (target) => target.set(scope, key, json));
+    },
+    delete: async (key, options) => {
+      const scope = storageScope(options);
+      checkStorageKey(key);
+      await inKeyOrder(scope, key, (target) => target.delete(scope, key));
+    },
+    list: async (prefix = "", options) => {
+      const scope = storageScope(options);
+      checkStoragePrefix(prefix);
+      return connect().list(scope, prefix);
+    },
+  };
 }
 
 async function mapUnsupported<T>(operation: () => Promise<T>): Promise<T> {
@@ -217,8 +542,55 @@ function normalizeInstallRequest(
   };
 }
 
+export type CanvasAppBackendStatus = AgentServerCanvasBackendStatusResponse;
+
 class CanvasExtensionsService {
-  static async listInstalled(): Promise<InstalledCanvasExtensionInfo[]> {
+  static async backendStatus(
+    name: string,
+    backend: Backend,
+  ): Promise<CanvasAppBackendStatus> {
+    const client = getClientForBackend(backend);
+    const info = await client.server.getServerInfo();
+    if (!info.capabilities?.includes("canvas_app_backend_secret_grants_v1")) {
+      throw new CanvasExtensionsUnsupportedError("missing-api");
+    }
+    return mapUnsupported(() => client.canvasExtensions.getBackendStatus(name));
+  }
+
+  static async revokeBackendSecrets(
+    name: string,
+    backend: Backend,
+  ): Promise<CanvasAppBackendStatus> {
+    return mapUnsupported(() =>
+      getClientForBackend(backend).canvasExtensions.revokeBackendSecrets(name),
+    );
+  }
+
+  /** Null when the cloud instance has Apps off for the selected organization. */
+  static async listInstalled(): Promise<InstalledCanvasExtensionInfo[] | null> {
+    const cloud = getCloudAppsRequest(getActiveBackend().backend);
+    if (cloud) {
+      try {
+        const response = await cloud<{
+          canvas_extensions: InstalledCanvasExtensionInfo[];
+        }>("GET", "/installed");
+        return response.canvas_extensions ?? [];
+      } catch (error) {
+        // Apps off for this organization is a 403 with a known detail; any
+        // other 403, such as a suspended organization, is still an error.
+        if (isSdkHttpStatusError(error, 403)) {
+          const detail = (error as { response?: { detail?: unknown } }).response
+            ?.detail;
+          if (
+            typeof detail === "string" &&
+            APPS_TURNED_OFF_DETAILS.has(detail)
+          ) {
+            return null;
+          }
+        }
+        throw error;
+      }
+    }
     const client = getClient();
     const response = await mapUnsupported(() =>
       client.get<{ canvas_extensions: InstalledCanvasExtensionInfo[] }>(
@@ -231,6 +603,11 @@ class CanvasExtensionsService {
   static async install(
     request: InstallCanvasExtensionRequest,
   ): Promise<InstalledCanvasExtensionInfo> {
+    const cloud = getCloudAppsRequest(getActiveBackend().backend);
+    if (cloud) {
+      // The backend clones the source before it answers.
+      return cloud("POST", "/install", { body: request, timeoutSeconds: 120 });
+    }
     const client = getClient();
     return mapUnsupported(() =>
       client.post<InstalledCanvasExtensionInfo>(
@@ -243,17 +620,34 @@ class CanvasExtensionsService {
   static async setEnabled(
     name: string,
     enabled: boolean,
+    consent?: { revision: string; secret_refs?: string[] },
+    backend?: Backend,
   ): Promise<{ name: string; enabled: boolean }> {
-    const client = getClient();
+    const cloud = getCloudAppsRequest(backend ?? getActiveBackend().backend);
+    if (cloud) {
+      return cloud("PATCH", `/installed/${encodeURIComponent(name)}`, {
+        body: { enabled },
+      });
+    }
+    const client = backend ? getClientForBackend(backend) : getClient();
+    if (enabled && consent) {
+      const info = await client.server.getServerInfo();
+      if (
+        !info.capabilities?.includes("canvas_app_backend_enable_lifecycle_v1")
+      ) {
+        throw new Error("Upgrade Agent Server to enable managed Apps safely.");
+      }
+    }
     return mapUnsupported(() =>
-      client.patch<{ name: string; enabled: boolean }>(
-        installedExtensionPath(name),
-        { enabled },
-      ),
+      client.canvasExtensions.setEnabled(name, enabled, consent),
     );
   }
 
   static async uninstall(name: string): Promise<{ message: string }> {
+    const cloud = getCloudAppsRequest(getActiveBackend().backend);
+    if (cloud) {
+      return cloud("DELETE", `/installed/${encodeURIComponent(name)}`);
+    }
     const client = getClient();
     return mapUnsupported(() =>
       client.delete<{ message: string }>(installedExtensionPath(name)),
@@ -261,6 +655,13 @@ class CanvasExtensionsService {
   }
 
   static async fetchBundle(name: string, backend?: Backend): Promise<string> {
+    const cloud = getCloudAppsRequest(backend ?? getActiveBackend().backend);
+    if (cloud) {
+      // A bundle can hold a whole game engine: the default 30 s is too short.
+      return cloud("GET", `/installed/${encodeURIComponent(name)}/bundle`, {
+        timeoutSeconds: 120,
+      });
+    }
     const client = backend ? getClientForBackend(backend) : getClient();
     return mapUnsupported(() =>
       client.get<string>(`${installedExtensionPath(name)}/bundle`, {
@@ -284,6 +685,15 @@ class CanvasExtensionsService {
         responseType: "blob",
       }),
     );
+  }
+
+  /** `host.storage` bound to the backend and organization the App activated on. */
+  static createAppStorage(
+    name: string,
+    backend: Backend,
+    orgId: string | null,
+  ): CanvasExtensionStorage {
+    return createAppStorage(name, backend, orgId);
   }
 
   static async requestAgentServer<T = unknown>(

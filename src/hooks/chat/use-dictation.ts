@@ -1,4 +1,5 @@
 import React from "react";
+import { isDesktopShell } from "#/utils/desktop-shell";
 import {
   DEFAULT_TRANSCRIPTION_MODEL,
   readTranscriptionEndpoint,
@@ -6,10 +7,7 @@ import {
 } from "#/utils/transcription-endpoint-storage";
 
 export type DictationStatus =
-  | "idle"
-  | "starting"
-  | "recording"
-  | "transcribing";
+  "idle" | "starting" | "recording" | "transcribing";
 
 // Web Speech API types are not in lib.dom; this is the subset we use.
 interface SpeechRecognitionLike {
@@ -35,7 +33,9 @@ interface DictationSession {
 }
 
 function getSpeechRecognition(): SpeechRecognitionConstructor | undefined {
-  if (typeof window === "undefined") return undefined;
+  // Electron exposes the Web Speech API without Google's speech service
+  // behind it, so recognition there always fails with a "network" error.
+  if (typeof window === "undefined" || isDesktopShell()) return undefined;
   const speechWindow = window as Window & {
     SpeechRecognition?: SpeechRecognitionConstructor;
     webkitSpeechRecognition?: SpeechRecognitionConstructor;

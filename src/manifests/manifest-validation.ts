@@ -63,7 +63,16 @@ const FIELD_TYPES = [
   "plugin-sources",
   "tarball-upload",
 ] as const;
-const GIT_PROVIDERS = ["github", "gitlab", "bitbucket"] as const;
+// The providers a repository picker may list from: the hosted services and the
+// Data Center and Azure DevOps integrations. Mirrors the published schema's
+// `provider` enum, as `SetupGitProvider` does.
+const GIT_PROVIDERS = [
+  "github",
+  "gitlab",
+  "bitbucket",
+  "bitbucket_data_center",
+  "azure_devops",
+] as const;
 const TRIGGER_KINDS = ["cron", "event"] as const;
 const CONSTRAINT_FORMATS = ["safeExpressionLiteral"] as const;
 
@@ -369,6 +378,7 @@ function checkFields(
 function checkForm(
   check: SetupChecker,
   form: unknown,
+  mode: unknown,
 ): { kinds: string[]; fieldNames: string[] } {
   if (!isRecord(form)) {
     check.fail("setup.form", "must be an object");
@@ -377,7 +387,15 @@ function checkForm(
 
   if (form.note !== undefined) check.copy(form.note, "setup.form.note");
 
-  const names = checkFields(check, form.args, "setup.form.args");
+  // An assisted setup may ask nothing up front: the agent asks in the
+  // conversation instead, which is how a skill-only template is set up.
+  const asksNothing =
+    mode === "assisted" &&
+    isRecord(form.args) &&
+    Object.keys(form.args).length === 0;
+  const names = asksNothing
+    ? []
+    : checkFields(check, form.args, "setup.form.args");
   const kinds: string[] = [];
 
   if (form.triggers !== undefined) {
@@ -790,7 +808,7 @@ export function validateSetupEntry(candidate: unknown): SetupValidationResult {
   }
 
   checkRequires(check, candidate.requires);
-  const { kinds, fieldNames } = checkForm(check, setup.form);
+  const { kinds, fieldNames } = checkForm(check, setup.form, setup.mode);
   checkMode(check, setup, kinds, fieldNames);
 
   return { valid: check.errors.length === 0, errors: check.errors };

@@ -14,7 +14,7 @@ import { SessionStatusDot } from "./session-status-dot";
 import { useSessionMeta } from "./use-session-meta";
 
 const ICON_BUTTON_CLASS =
-  "inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-interactive-hover hover:text-white disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted transition-colors hover:bg-interactive-hover hover:text-contrast disabled:cursor-not-allowed disabled:opacity-40";
 
 interface ManagedAgentsSessionRowProps {
   session: MarsSession;
@@ -79,7 +79,7 @@ export function ManagedAgentsSessionRow({
       <div className="flex items-center gap-3">
         <SessionStatusDot phase={phase} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm text-white" title={name}>
+          <span className="truncate text-sm text-contrast" title={name}>
             {name}
           </span>
           <span
@@ -87,7 +87,7 @@ export function ManagedAgentsSessionRow({
             data-testid={`managed-agents-session-status-${session.session_id}`}
           >
             {meta}
-            <span className="ml-2 font-mono text-[11px] text-text-tertiary">
+            <span className="ml-2 font-mono text-2xs text-text-tertiary">
               {shortSessionId(session)}
             </span>
           </span>
@@ -108,7 +108,7 @@ export function ManagedAgentsSessionRow({
 
           {!isConnecting && isConnected ? (
             <>
-              <span className="rounded-full border border-primary/40 px-2 py-0.5 text-[11px] uppercase tracking-wide text-primary">
+              <span className="rounded-full border border-primary/40 px-2 py-0.5 text-2xs uppercase tracking-wide text-primary">
                 {t(I18nKey.DO_AGENTS$CONNECTED)}
               </span>
               <button

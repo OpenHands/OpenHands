@@ -32,14 +32,20 @@ vi.mock("#/context/navigation-context", () => ({
   useNavigation: () => ({ navigate: vi.fn(), currentPath: "/" }),
 }));
 
+const permissionMocks = vi.hoisted(() => ({ canManage: true, isOwner: true }));
 vi.mock("#/hooks/use-automation-permissions", () => ({
   useAutomationPermissions: () => ({
     canView: true,
-    canManage: true,
+    canManage: permissionMocks.canManage,
     isLoading: false,
   }),
-  useIsAutomationOwner: () => true,
+  useIsAutomationOwner: () => permissionMocks.isOwner,
 }));
+
+afterEach(() => {
+  permissionMocks.canManage = true;
+  permissionMocks.isOwner = true;
+});
 
 // The pinned package predates the `impact` field, so an entry carrying one is
 // appended to the real catalog.
@@ -185,6 +191,40 @@ describe("AutomationCard", () => {
     expect(screen.getByText("AUTOMATIONS$RUN_NOW")).toBeInTheDocument();
   });
 
+  it.each([
+    { caller: "an admin or owner", canManage: true, offered: true },
+    { caller: "a member", canManage: false, offered: false },
+  ])(
+    "offers Turn on for another user's automation to $caller: $offered",
+    async ({ canManage, offered }) => {
+      // Arrange — a disabled automation the caller did not create.
+      permissionMocks.canManage = canManage;
+      permissionMocks.isOwner = false;
+      const user = userEvent.setup();
+      render(
+        <AutomationCard
+          automation={{ ...automation, enabled: false }}
+          onToggle={vi.fn()}
+          onRunNow={vi.fn()}
+          onExport={vi.fn()}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+        />,
+      );
+
+      // Act
+      await user.click(
+        screen.getByRole("button", { name: "AUTOMATIONS$ACTIONS_MENU" }),
+      );
+
+      // Assert
+      for (const label of ["AUTOMATIONS$TURN_ON", "AUTOMATIONS$EDIT"]) {
+        if (offered) expect(screen.getByText(label)).toBeInTheDocument();
+        else expect(screen.queryByText(label)).not.toBeInTheDocument();
+      }
+    },
+  );
+
   it("shows a status strip and sparkline when insights are present", () => {
     const latestRun = createRun({
       started_at: new Date(Date.now() - 10 * 60_000).toISOString(),
@@ -204,6 +244,8 @@ describe("AutomationCard", () => {
             summary: {
               total: 4,
               completedTotal: 4,
+              failedTotal: 0,
+              pendingTotal: 0,
               latestRun,
               recentRuns: [latestRun],
               recentSuccessRate: 1,
@@ -231,6 +273,114 @@ describe("AutomationCard", () => {
     expect(screen.getByText("100%")).toBeInTheDocument();
   });
 
+  it("shows the queued run count when runs are pending", () => {
+    const latestRun = createRun({
+      status: AutomationRunStatus.RUNNING,
+      completed_at: null,
+    });
+
+    render(
+      <AutomationCard
+        automation={automation}
+        onToggle={vi.fn()}
+        onRunNow={vi.fn()}
+        onExport={vi.fn()}
+        onDelete={vi.fn()}
+        insights={{
+          spec: insightsSpec satisfies InterfaceListInsights,
+          state: {
+            summary: {
+              total: 9,
+              completedTotal: 5,
+              failedTotal: 0,
+              pendingTotal: 3,
+              latestRun,
+              recentRuns: [latestRun],
+              recentSuccessRate: 1,
+              averageDurationMs: 120_000,
+            },
+            isLoading: false,
+            isError: false,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("automation-pending-count")).toHaveTextContent(
+      "3 AUTOMATIONS$DETAIL$PENDING",
+    );
+  });
+
+  it("shows no queued run count when nothing is pending", () => {
+    const latestRun = createRun();
+
+    render(
+      <AutomationCard
+        automation={automation}
+        onToggle={vi.fn()}
+        onRunNow={vi.fn()}
+        onExport={vi.fn()}
+        onDelete={vi.fn()}
+        insights={{
+          spec: insightsSpec satisfies InterfaceListInsights,
+          state: {
+            summary: {
+              total: 4,
+              completedTotal: 4,
+              failedTotal: 0,
+              pendingTotal: 0,
+              latestRun,
+              recentRuns: [latestRun],
+              recentSuccessRate: 1,
+              averageDurationMs: 120_000,
+            },
+            isLoading: false,
+            isError: false,
+          },
+        }}
+      />,
+    );
+
+    expect(
+      screen.queryByTestId("automation-pending-count"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no queued run count when the pending count is unknown", () => {
+    const latestRun = createRun();
+
+    render(
+      <AutomationCard
+        automation={automation}
+        onToggle={vi.fn()}
+        onRunNow={vi.fn()}
+        onExport={vi.fn()}
+        onDelete={vi.fn()}
+        insights={{
+          spec: insightsSpec satisfies InterfaceListInsights,
+          state: {
+            summary: {
+              total: 40,
+              completedTotal: null,
+              failedTotal: null,
+              pendingTotal: null,
+              latestRun,
+              recentRuns: [latestRun],
+              recentSuccessRate: 1,
+              averageDurationMs: 120_000,
+            },
+            isLoading: false,
+            isError: false,
+          },
+        }}
+      />,
+    );
+
+    expect(
+      screen.queryByTestId("automation-pending-count"),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows the value statement for its completed runs", () => {
     // Arrange — provenance joining back to a catalog entry with an impact
     // declaration, and a summary carrying the lifetime completed count.
@@ -255,6 +405,8 @@ describe("AutomationCard", () => {
             summary: {
               total: 5,
               completedTotal: 4,
+              failedTotal: 0,
+              pendingTotal: 0,
               latestRun,
               recentRuns: [latestRun],
               recentSuccessRate: 1,
@@ -278,7 +430,7 @@ describe("AutomationCard — run phase", () => {
   const localBackend: Backend = {
     id: "local-1",
     name: "Local 1",
-    host: "http://localhost:8000",
+    host: window.location.origin,
     apiKey: "k",
     kind: "local",
   };

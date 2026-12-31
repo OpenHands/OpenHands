@@ -53,8 +53,7 @@ vi.mock("axios", () => ({
             fn: (
               config: InternalAxiosRequestConfig,
             ) =>
-              | InternalAxiosRequestConfig
-              | Promise<InternalAxiosRequestConfig>,
+              InternalAxiosRequestConfig | Promise<InternalAxiosRequestConfig>,
           ) => {
             capturedInterceptors.push(fn);
           },
@@ -215,13 +214,13 @@ describe("AutomationService", () => {
       });
     });
 
-    it("sends the creator filter as created_by", async () => {
+    it("sends the owner filter as run_as", async () => {
       mockGet.mockResolvedValue({ data: { automations: [], total: 0 } });
 
-      await AutomationService.listAutomations({ createdBy: "others" });
+      await AutomationService.listAutomations({ runAs: "others" });
 
       expect(mockGet).toHaveBeenCalledWith("/api/automation/v1", {
-        params: { limit: 50, offset: 0, created_by: "others" },
+        params: { limit: 50, offset: 0, run_as: "others" },
       });
     });
   });
@@ -369,6 +368,29 @@ describe("AutomationService", () => {
     });
   });
 
+  describe("changeRunAs", () => {
+    it("posts the target identity to the run-as endpoint for cloud backends", async () => {
+      mockGetActive.mockReturnValue({ backend: cloudBackend, orgId: "org-1" });
+      mockCallCloudProxy.mockResolvedValue({
+        ...mockAutomation,
+        enabled: false,
+      });
+
+      await AutomationService.changeRunAs("1", {
+        to: "service",
+        service_account_id: "sa-1",
+      });
+
+      expect(mockCallCloudProxy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "POST",
+          path: "/api/automation/v1/1/run-as",
+          body: { to: "service", service_account_id: "sa-1" },
+        }),
+      );
+    });
+  });
+
   describe("deleteAutomation", () => {
     it("deletes an automation by id", async () => {
       mockDelete.mockResolvedValue({});
@@ -491,14 +513,14 @@ describe("AutomationService", () => {
       expect(result).toEqual(response);
     });
 
-    it("listAutomations adds the creator filter to the path", async () => {
+    it("listAutomations adds the owner filter to the path", async () => {
       mockCallCloudProxy.mockResolvedValue({ automations: [], total: 0 });
 
-      await AutomationService.listAutomations({ createdBy: "me" });
+      await AutomationService.listAutomations({ runAs: "service" });
 
       expect(mockCallCloudProxy).toHaveBeenCalledWith(
         expect.objectContaining({
-          path: "/api/automation/v1?limit=50&offset=0&created_by=me",
+          path: "/api/automation/v1?limit=50&offset=0&run_as=service",
         }),
       );
     });
@@ -568,7 +590,6 @@ describe("AutomationService", () => {
 
       expect(result.repositories).toEqual([{ url: "acme/repo", ref: "main" }]);
     });
-
 
     it("checkHealth calls the cloud host with a fail-fast timeout and returns the upstream status", async () => {
       mockCallCloudProxy.mockResolvedValue({ status: "ok" });
@@ -877,6 +898,36 @@ describe("AutomationService", () => {
     });
   });
 
+  describe("listCustomWebhooks", () => {
+    it("fetches paginated webhook sources through the local automation service", async () => {
+      const response = { webhooks: [], total: 0 };
+      mockGet.mockResolvedValue({ data: response });
+
+      expect(
+        await AutomationService.listCustomWebhooks({ limit: 50, offset: 25 }),
+      ).toEqual(response);
+      expect(mockGet).toHaveBeenCalledWith("/api/automation/v1/webhooks", {
+        params: { limit: 50, offset: 25 },
+      });
+    });
+
+    it("fetches cloud webhook sources with authenticated proxy headers", async () => {
+      mockGetActive.mockReturnValue({ backend: cloudBackend, orgId: "org-1" });
+      mockCallCloudProxy.mockResolvedValue({ webhooks: [], total: 0 });
+
+      await AutomationService.listCustomWebhooks({ limit: 50, offset: 0 });
+
+      expect(mockCallCloudProxy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          backend: cloudBackend,
+          method: "GET",
+          path: "/api/automation/v1/webhooks?limit=50&offset=0",
+          headers: expectedAutomationTelemetryHeaders,
+        }),
+      );
+    });
+  });
+
   describe("createCustomWebhook", () => {
     it("posts custom webhook configuration to the automation API", async () => {
       const webhook = {
@@ -912,6 +963,66 @@ describe("AutomationService", () => {
         signature_scheme: "hmac_sha256_hex",
       });
       expect(result).toEqual(webhook);
+    });
+  });
+
+  describe("custom webhook mutations", () => {
+    const id = "source/id?";
+    const path = "/api/automation/v1/webhooks/source%2Fid%3F";
+    const patch = { enabled: false };
+
+    it("pins local PATCH and DELETE to the selected session", async () => {
+      mockPatch.mockResolvedValue({ data: patch });
+      mockDelete.mockResolvedValue({ status: 204 });
+      const active = { backend: localBackend, orgId: null };
+      const config = {
+        baseURL: localBackend.host,
+        headers: {
+          ...expectedAutomationTelemetryHeaders,
+          "X-Session-API-Key": "session-key",
+        },
+      };
+      mockGetActive.mockReturnValue({
+        backend: cloudBackend,
+        orgId: "other-org",
+      });
+
+      expect(
+        await AutomationService.updateCustomWebhook(id, patch, active),
+      ).toEqual(patch);
+      await AutomationService.deleteCustomWebhook(id, active);
+
+      expect(mockPatch).toHaveBeenCalledWith(path, patch, config);
+      expect(mockDelete).toHaveBeenCalledWith(path, config);
+      expect(mockCallCloudProxy).not.toHaveBeenCalled();
+    });
+
+    it("pins Cloud PATCH and DELETE to the selected organization", async () => {
+      mockCallCloudProxy
+        .mockResolvedValueOnce(patch)
+        .mockResolvedValueOnce(undefined);
+      const active = { backend: cloudBackend, orgId: "org-1" };
+      const request = {
+        ...active,
+        path,
+        headers: expectedAutomationTelemetryHeaders,
+      };
+      mockGetActive.mockReturnValue({
+        backend: cloudBackend,
+        orgId: "other-org",
+      });
+
+      expect(
+        await AutomationService.updateCustomWebhook(id, patch, active),
+      ).toEqual(patch);
+      await AutomationService.deleteCustomWebhook(id, active);
+
+      expect(mockCallCloudProxy.mock.calls).toEqual([
+        [{ ...request, method: "PATCH", body: patch }],
+        [{ ...request, method: "DELETE" }],
+      ]);
+      expect(mockPatch).not.toHaveBeenCalled();
+      expect(mockDelete).not.toHaveBeenCalled();
     });
   });
 

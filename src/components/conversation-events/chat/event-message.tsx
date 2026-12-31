@@ -37,7 +37,10 @@ import { ThoughtEventMessage } from "./event-message-components/thought-event-me
 import { CollapsibleThinking } from "./event-message-components/collapsible-thinking";
 import { HookExecutionEventMessage } from "./event-message-components/hook-execution-event-message";
 import { CorrectiveNudgeMessage } from "./event-message-components/corrective-nudge-message";
-import { createSkillReadyEvent } from "./event-content-helpers/create-skill-ready-event";
+import {
+  createSkillReadyEvent,
+  shouldShowSkillReadyEvent,
+} from "./event-content-helpers/create-skill-ready-event";
 import { parseMessageFromEvent } from "./event-content-helpers/parse-message-from-event";
 import { isCorrectiveNudge } from "./event-content-helpers/should-render-event";
 import { shouldShowPlanPreview } from "./hooks/use-plan-preview-events";
@@ -65,38 +68,8 @@ interface EventMessageProps {
    * Has no effect on `ThinkAction`, whose thought IS its action body.
    */
   suppressThought?: boolean;
+  suppressReasoning?: boolean;
 }
-
-const getActivatedSkills = (event: MessageEvent): string[] =>
-  event.activated_skills || [];
-
-/**
- * Checks if extended content contains valid text content.
- */
-const hasValidExtendedContent = (
-  extendedContent: MessageEvent["extended_content"],
-): boolean => {
-  if (!extendedContent || extendedContent.length === 0) {
-    return false;
-  }
-
-  return extendedContent.some(
-    (content) => content.type === "text" && content.text.trim().length > 0,
-  );
-};
-
-/**
- * Determines if a Skill Ready event should be displayed for the given message event.
- */
-const shouldShowSkillReadyEvent = (messageEvent: MessageEvent): boolean => {
-  const activatedSkills = getActivatedSkills(messageEvent);
-  const hasActivatedSkills = activatedSkills.length > 0;
-  const hasExtendedContent = hasValidExtendedContent(
-    messageEvent.extended_content,
-  );
-
-  return hasActivatedSkills && hasExtendedContent;
-};
 
 interface CommonProps {
   isLastMessage: boolean;
@@ -183,6 +156,7 @@ function EventMessageComponent({
   planPreviewEventIds,
   showPlanPreview,
   suppressThought = false,
+  suppressReasoning = false,
 }: EventMessageProps) {
   const { data: config } = useConfig();
   const planContent = useConversationStore((state) => state.planContent);
@@ -255,7 +229,12 @@ function EventMessageComponent({
       .join("\n\n");
     return (
       <>
-        {reasoningContent && <CollapsibleThinking content={reasoningContent} />}
+        {!suppressReasoning && reasoningContent && (
+          <CollapsibleThinking
+            content={reasoningContent}
+            expansionId={`reasoning-${event.id}`}
+          />
+        )}
         {message && (
           <ChatMessage
             type="agent"
@@ -288,7 +267,12 @@ function EventMessageComponent({
   // (usually English) differs from the conversation language.
   if (isActionEvent(event) && event.action.kind === "ThinkAction") {
     const thinkAction = event as ActionEvent<ThinkAction>;
-    return <CollapsibleThinking content={thinkAction.action.thought} />;
+    return (
+      <CollapsibleThinking
+        content={thinkAction.action.thought}
+        expansionId={`reasoning-${thinkAction.id}`}
+      />
+    );
   }
 
   // Action events - render thought + action (will be replaced by thought + observation)
@@ -296,7 +280,6 @@ function EventMessageComponent({
     const reasoningContent = getReasoningContent(event);
     return (
       <>
-        {reasoningContent && <CollapsibleThinking content={reasoningContent} />}
         {!suppressThought && (
           <ThoughtEventMessage
             event={event}
@@ -306,6 +289,7 @@ function EventMessageComponent({
         <GenericEventMessageWrapper
           event={event}
           isLastMessage={isLastMessage}
+          reasoning={suppressReasoning ? "" : reasoningContent}
         />
       </>
     );
@@ -353,7 +337,6 @@ function EventMessageComponent({
 
     return (
       <>
-        {reasoningContent && <CollapsibleThinking content={reasoningContent} />}
         {shouldShowThought && (
           <ThoughtEventMessage
             event={correspondingAction}
@@ -363,6 +346,7 @@ function EventMessageComponent({
         <GenericEventMessageWrapper
           event={event}
           isLastMessage={isLastMessage}
+          reasoning={suppressReasoning ? "" : reasoningContent}
           correspondingAction={
             correspondingAction && isActionEvent(correspondingAction)
               ? correspondingAction
@@ -382,7 +366,6 @@ function EventMessageComponent({
 
     return (
       <>
-        {reasoningContent && <CollapsibleThinking content={reasoningContent} />}
         {!suppressThought && correspondingAction && (
           <ThoughtEventMessage
             event={correspondingAction}
@@ -392,6 +375,7 @@ function EventMessageComponent({
         <GenericEventMessageWrapper
           event={event}
           isLastMessage={isLastMessage}
+          reasoning={suppressReasoning ? "" : reasoningContent}
           correspondingAction={correspondingAction}
         />
       </>
@@ -419,6 +403,7 @@ function EventMessageComponent({
     return (
       <UserAssistantEventMessage
         event={messageEvent}
+        suppressReasoning={suppressReasoning}
         {...commonProps}
         isLastMessage={isLastMessage}
       />

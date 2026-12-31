@@ -3,6 +3,7 @@ import type { AgentProfile } from "#/api/agent-profiles-service/agent-profiles-s
 /** A new profile starts with every MCP server and secret, on the LLM picker's pick. */
 const NOT_COPIED_FROM_DEFAULT = [
   "llm_profile_ref",
+  "available_llm_profile_refs",
   "mcp_server_refs",
   "secret_refs",
 ] as const;

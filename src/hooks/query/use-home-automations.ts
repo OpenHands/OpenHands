@@ -1,5 +1,6 @@
 import { useAutomationHealth } from "#/hooks/query/use-automation-health";
 import { useAutomations } from "#/hooks/query/use-automations";
+import type { Automation } from "#/types/automation";
 import {
   useLatestAutomationRuns,
   type LatestAutomationRunState,
@@ -26,8 +27,15 @@ export const UNKNOWN_RUN_STATE: LatestAutomationRunState = {
 /**
  * Shared home-page automation queries: health gate, enabled automations, and
  * latest-run state for the recent-activity list and pinned dashboard.
+ *
+ * `enabledAutomations` is the first MAX_HOME_AUTOMATION_CHIPS enabled
+ * automations (the recent-activity list). `pinnedAutomationIds` are looked up
+ * among all enabled automations instead, so a pin stays on the dashboard
+ * however many newer automations exist; their run state is fetched as well.
  */
-export function useHomeAutomations() {
+export function useHomeAutomations(
+  pinnedAutomationIds: readonly string[] = [],
+) {
   const demo = isHomeAutomationsDemoEnabled();
   const { data: healthData, isLoading: isHealthLoading } =
     useAutomationHealth();
@@ -44,9 +52,27 @@ export function useHomeAutomations() {
     ? HOME_AUTOMATIONS_DEMO_AUTOMATIONS
     : (automationsData?.automations ?? []);
 
-  const enabledAutomations = allAutomations
-    .filter((automation) => automation.enabled)
-    .slice(0, MAX_HOME_AUTOMATION_CHIPS);
+  const allEnabledAutomations = allAutomations.filter(
+    (automation) => automation.enabled,
+  );
+  const enabledAutomations = allEnabledAutomations.slice(
+    0,
+    MAX_HOME_AUTOMATION_CHIPS,
+  );
+
+  const enabledById = new Map(
+    allEnabledAutomations.map((automation) => [automation.id, automation]),
+  );
+  const pinnedEnabledAutomations = pinnedAutomationIds
+    .map((id) => enabledById.get(id))
+    .filter((automation): automation is Automation => Boolean(automation));
+
+  // Recent-activity automations plus pinned ones beyond that window.
+  const previewIds = new Set(enabledAutomations.map(({ id }) => id));
+  const runStateAutomations = [
+    ...enabledAutomations,
+    ...pinnedEnabledAutomations.filter(({ id }) => !previewIds.has(id)),
+  ];
 
   const knownAutomationIds = new Set(
     allAutomations.map((automation) => automation.id),
@@ -58,7 +84,9 @@ export function useHomeAutomations() {
     ? true
     : automationsData != null && allAutomations.length >= automationsData.total;
 
-  const liveRunStates = useLatestAutomationRuns(demo ? [] : enabledAutomations);
+  const liveRunStates = useLatestAutomationRuns(
+    demo ? [] : runStateAutomations,
+  );
   const runStates = demo ? HOME_AUTOMATIONS_DEMO_RUN_STATES : liveRunStates;
 
   if (demo) {
@@ -68,6 +96,7 @@ export function useHomeAutomations() {
       isError: false,
       isAutomationsLoading: false,
       enabledAutomations,
+      pinnedEnabledAutomations,
       knownAutomationIds,
       isAutomationListComplete,
       runStates,
@@ -80,6 +109,7 @@ export function useHomeAutomations() {
     isError,
     isAutomationsLoading,
     enabledAutomations,
+    pinnedEnabledAutomations,
     knownAutomationIds,
     isAutomationListComplete,
     runStates,

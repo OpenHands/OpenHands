@@ -7,7 +7,7 @@ export function HomeHeaderTitle() {
 
   return (
     <div className="flex w-full flex-col items-center gap-2 py-2">
-      <Typography.H1 className="w-full text-center leading-normal">
+      <Typography.H1 leading="normal" className="w-full text-center">
         {t(I18nKey.HOME$WHAT_TO_WORK_ON)}
       </Typography.H1>
       <p

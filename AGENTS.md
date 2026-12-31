@@ -100,7 +100,10 @@ Before changing `scripts/mars-*` / `scripts/tunnel-*`, `src/api/mars/`, the Mana
   third-party npm or PyPI version, including transitive lockfile changes.
   A weekly update schedule alone does not enforce this minimum age.
 - Keep the npm Dependabot `cooldown.default-days: 7`. This repository has
-  no Python Dependabot entry or uv project/lock. Apply the PyPI age rule to
+  no Python Dependabot entry or uv project/lock. The launchers' Python
+  dependencies are pinned in `config/python-constraints.txt`, which
+  `scripts/gen-python-constraints.mjs` resolves with a seven-day cutoff; do
+  not edit it by hand. Apply the PyPI age rule to
   version changes in Docker or launcher install commands as well.
   Existing named first-party exceptions do not exempt their third-party
   dependencies. Do not add broad exemptions or disable the cutoff to make a
@@ -123,3 +126,11 @@ silently ignored `--min-release-age`. For manual npm dependency resolution, run
 `npm install --min-release-age=7` (days), or verify registry timestamps before
 committing the result. The option requires npm >= 11.10. `npm ci` replays the
 lock and is not proof that newly locked versions meet the age rule.
+
+## Release E2E isolation
+
+When reproducing release E2E locally, unset `OH_AGENT_SERVER_LOCAL_PATH` and
+`OH_AUTOMATION_LOCAL_PATH` (and git-ref overrides) to test `config/defaults.json`
+versions rather than developer checkouts. Confirm the package versions in the
+runtime log. On a running Canvas host, use isolated backend/automation/ingress
+ports and a dedicated state directory; never stop the host stack to free ports.

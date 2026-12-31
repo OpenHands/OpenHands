@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AutomationListRow } from "#/components/features/automations/automation-list-row";
 import {
   AutomationRunStatus,
@@ -21,14 +21,20 @@ vi.mock("#/context/navigation-context", () => ({
   useNavigation: () => ({ navigate: vi.fn(), currentPath: "/" }),
 }));
 
+const permissionMocks = vi.hoisted(() => ({ canManage: true, isOwner: true }));
 vi.mock("#/hooks/use-automation-permissions", () => ({
   useAutomationPermissions: () => ({
     canView: true,
-    canManage: true,
+    canManage: permissionMocks.canManage,
     isLoading: false,
   }),
-  useIsAutomationOwner: () => true,
+  useIsAutomationOwner: () => permissionMocks.isOwner,
 }));
+
+afterEach(() => {
+  permissionMocks.canManage = true;
+  permissionMocks.isOwner = true;
+});
 
 // The pinned package predates the `impact` field, so an entry carrying one is
 // appended to the real catalog.
@@ -206,6 +212,8 @@ describe("AutomationListRow", () => {
             summary: {
               total: 4,
               completedTotal: 4,
+              failedTotal: 0,
+              pendingTotal: 0,
               latestRun,
               recentRuns: [latestRun],
               recentSuccessRate: 1,
@@ -225,6 +233,44 @@ describe("AutomationListRow", () => {
     expect(
       screen.getByTestId("automation-activity-automation-1"),
     ).toBeInTheDocument();
+  });
+
+  it("shows the queued run count when runs are pending", () => {
+    const latestRun = createRun({
+      status: AutomationRunStatus.RUNNING,
+      completed_at: null,
+    });
+
+    render(
+      <AutomationListRow
+        automation={automation}
+        onToggle={vi.fn()}
+        onRunNow={vi.fn()}
+        onExport={vi.fn()}
+        onDelete={vi.fn()}
+        insights={{
+          spec: insightsSpec satisfies InterfaceListInsights,
+          state: {
+            summary: {
+              total: 9,
+              completedTotal: 5,
+              failedTotal: 0,
+              pendingTotal: 3,
+              latestRun,
+              recentRuns: [latestRun],
+              recentSuccessRate: 1,
+              averageDurationMs: 120_000,
+            },
+            isLoading: false,
+            isError: false,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("automation-pending-count")).toHaveTextContent(
+      "3 AUTOMATIONS$DETAIL$PENDING",
+    );
   });
 
   it("shows the value statement in the meta line", () => {
@@ -251,6 +297,8 @@ describe("AutomationListRow", () => {
             summary: {
               total: 5,
               completedTotal: 4,
+              failedTotal: 0,
+              pendingTotal: 0,
               latestRun,
               recentRuns: [latestRun],
               recentSuccessRate: 1,
@@ -288,4 +336,38 @@ describe("AutomationListRow", () => {
 
     expect(screen.getByText("COMMON$VIEW")).toBeInTheDocument();
   });
+
+  it.each([
+    { caller: "an admin or owner", canManage: true, offered: true },
+    { caller: "a member", canManage: false, offered: false },
+  ])(
+    "offers Turn on for another user's automation to $caller: $offered",
+    async ({ canManage, offered }) => {
+      // Arrange — a disabled automation the caller did not create.
+      permissionMocks.canManage = canManage;
+      permissionMocks.isOwner = false;
+      const user = userEvent.setup();
+      render(
+        <AutomationListRow
+          automation={{ ...automation, enabled: false }}
+          onToggle={vi.fn()}
+          onRunNow={vi.fn()}
+          onExport={vi.fn()}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+        />,
+      );
+
+      // Act
+      await user.click(
+        screen.getByRole("button", { name: "AUTOMATIONS$ACTIONS_MENU" }),
+      );
+
+      // Assert
+      for (const label of ["AUTOMATIONS$TURN_ON", "AUTOMATIONS$EDIT"]) {
+        if (offered) expect(screen.getByText(label)).toBeInTheDocument();
+        else expect(screen.queryByText(label)).not.toBeInTheDocument();
+      }
+    },
+  );
 });

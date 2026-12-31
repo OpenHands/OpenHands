@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { AUTOMATION_FILE_FORMAT_DOCS_URL } from "#/manifests/automation-interface";
 import type { AutomationSpec } from "#/types/automation";
+import { formatRunBudgetUsd } from "#/utils/automation-run-budget";
 import { formatEventOn } from "#/utils/automation-schedule";
 import { cn } from "#/utils/utils";
 import { modalTitleLgClassName } from "#/utils/modal-classes";
@@ -197,14 +198,27 @@ export function ImportAutomationModal({
                 label={t(I18nKey.AUTOMATIONS$DETAIL$TRIGGER)}
                 value={trigger}
               />
-              <PreviewField
-                label={t(I18nKey.AUTOMATIONS$PROMPT)}
-                value={spec.prompt ?? ""}
-              />
+              {spec.script ? (
+                <PreviewField
+                  label={t(I18nKey.AUTOMATIONS$DETAIL$SCRIPT)}
+                  value={spec.script.entrypoint}
+                />
+              ) : (
+                <PreviewField
+                  label={t(I18nKey.AUTOMATIONS$PROMPT)}
+                  value={spec.prompt ?? ""}
+                />
+              )}
               {spec.plugins && spec.plugins.length > 0 ? (
                 <PreviewField
                   label={t(I18nKey.AUTOMATIONS$DETAIL$PLUGINS)}
                   value={spec.plugins.join(", ")}
+                />
+              ) : null}
+              {typeof spec.max_budget_per_run === "number" ? (
+                <PreviewField
+                  label={t(I18nKey.AUTOMATIONS$DETAIL$RUN_BUDGET)}
+                  value={formatRunBudgetUsd(spec.max_budget_per_run)}
                 />
               ) : null}
             </dl>

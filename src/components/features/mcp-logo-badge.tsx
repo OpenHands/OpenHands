@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import type { ComponentType, CSSProperties, ReactNode, SVGProps } from "react";
 import { Bot } from "lucide-react";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import SlackIcon from "#/icons/slack.svg?react";
@@ -36,6 +36,9 @@ const LOCAL_LOGO_ICONS: Record<
   slack: SlackIcon,
 };
 
+const WHITE_SIMPLE_ICON_URL =
+  /^https:\/\/cdn\.simpleicons\.org\/[^/]+\/(fff|ffffff)$/i;
+
 export function McpLogoBadge({
   entry,
   size = "md",
@@ -44,6 +47,15 @@ export function McpLogoBadge({
   testId,
 }: McpLogoBadgeProps) {
   const LocalLogoIcon = entry ? LOCAL_LOGO_ICONS[entry.id] : undefined;
+  const hasThemeBackground = !!entry?.iconBg?.startsWith("var(--oh-");
+  // A white mark on a theme surface disappears in light themes, so paint it
+  // with the badge ink through a mask instead of loading the white raster.
+  const tintedLogoUrl =
+    hasThemeBackground &&
+    entry?.logoUrl &&
+    WHITE_SIMPLE_ICON_URL.test(entry.logoUrl)
+      ? entry.logoUrl
+      : undefined;
   return (
     <span
       aria-hidden="true"
@@ -51,24 +63,40 @@ export function McpLogoBadge({
       data-testid={testId}
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden",
-        "border border-contrast/10 shadow-[inset_0_1px_0_color-mix(in_srgb,var(--oh-contrast)_18%,transparent)]",
+        "border border-contrast/10 shadow-badge-inset",
         sizeClassNames[size],
         className,
+        // Catalog paint owned the inline color/background before this migration.
+        // Keep it after normal caller utilities so cn preserves that ownership.
+        "bg-(--mcp-badge-background)",
+        entry?.iconColor != null
+          ? "text-(--mcp-badge-foreground)"
+          : entry?.iconBg && !hasThemeBackground
+            ? "text-white"
+            : "text-contrast",
       )}
-      style={{
-        backgroundColor: entry?.iconBg ?? "var(--oh-color-tertiary)",
-        color:
-          entry?.iconColor ??
-          (entry?.iconBg ? "#FFFFFF" : "var(--oh-contrast)"),
-      }}
+      style={
+        {
+          "--mcp-badge-background": entry?.iconBg ?? "var(--oh-color-tertiary)",
+          "--mcp-badge-foreground": entry?.iconColor,
+        } as CSSProperties
+      }
     >
       {LocalLogoIcon ? (
         <LocalLogoIcon />
+      ) : tintedLogoUrl ? (
+        <span
+          data-testid="mcp-logo-tinted-mark"
+          className="size-5/9 bg-current mcp-logo-mask"
+          style={
+            { "--mcp-logo-mask": `url("${tintedLogoUrl}")` } as CSSProperties
+          }
+        />
       ) : entry?.logoUrl ? (
         <img
           src={entry.logoUrl}
           alt={`${entry.name} logo`}
-          className="h-full w-full object-contain p-[22%]"
+          className="h-full w-full object-contain mcp-logo-image-inset"
           onError={(e) => {
             const image = e.currentTarget;
             image.style.display = "none";

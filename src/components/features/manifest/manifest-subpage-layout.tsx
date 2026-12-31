@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { ComponentType } from "react";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import {
   SIDEBAR_ROW_INTERACTIVE_CLASS,
@@ -7,10 +7,17 @@ import {
 import { settingsLikeMainScrollClassName } from "#/utils/settings-like-page-layout-classes";
 import { cn } from "#/utils/utils";
 
+/** A Lucide icon or an SVG component imported with `?react`. */
+type SubPageNavIcon = ComponentType<{
+  width?: number;
+  height?: number;
+  "aria-hidden"?: boolean;
+}>;
+
 export interface SubPageNavItem {
   to: string;
   label: string;
-  Icon: LucideIcon;
+  Icon: SubPageNavIcon;
   testId: string;
 }
 
@@ -20,6 +27,8 @@ interface ManifestSubpageLayoutProps {
   /** Prefix for the desktop/mobile nav testids. */
   navTestIdBase: string;
   items: SubPageNavItem[];
+  /** Takes the place of the navigation, for a task the page is busy with. */
+  aside?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -40,7 +49,7 @@ function SubPageNavLink({ item }: { item: SubPageNavItem }) {
       }
     >
       <span className="shrink-0 flex items-center justify-center">
-        <item.Icon size={16} aria-hidden />
+        <item.Icon width={16} height={16} aria-hidden />
       </span>
       <span className="truncate">{item.label}</span>
     </NavigationLink>
@@ -57,6 +66,7 @@ export function ManifestSubpageLayout({
   heading,
   navTestIdBase,
   items,
+  aside,
   children,
 }: ManifestSubpageLayoutProps) {
   return (
@@ -65,25 +75,33 @@ export function ManifestSubpageLayout({
         data-testid={`${navTestIdBase}-desktop`}
         className="hidden lg:flex lg:w-65 lg:shrink-0 lg:flex-col lg:gap-2 lg:sticky lg:top-8 lg:self-start"
       >
-        <span className="px-2 text-sm font-normal text-contrast">
-          {heading}
-        </span>
-        <div className="flex flex-col gap-0.5 pt-0.5">
-          {items.map((item) => (
-            <SubPageNavLink key={item.to} item={item} />
-          ))}
-        </div>
+        {aside ?? (
+          <>
+            <span className="px-2 text-sm font-normal text-contrast">
+              {heading}
+            </span>
+            <div className="flex flex-col gap-0.5 pt-0.5">
+              {items.map((item) => (
+                <SubPageNavLink key={item.to} item={item} />
+              ))}
+            </div>
+          </>
+        )}
       </aside>
       <main className={cn(settingsLikeMainScrollClassName, "h-full")}>
         <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
-          <nav
-            data-testid={`${navTestIdBase}-mobile`}
-            className="lg:hidden flex gap-1 overflow-x-auto border-b border-border pb-2"
-          >
-            {items.map((item) => (
-              <SubPageNavLink key={item.to} item={item} />
-            ))}
-          </nav>
+          {aside ? (
+            <div className="lg:hidden">{aside}</div>
+          ) : (
+            <nav
+              data-testid={`${navTestIdBase}-mobile`}
+              className="lg:hidden flex gap-1 overflow-x-auto border-b border-border pb-2"
+            >
+              {items.map((item) => (
+                <SubPageNavLink key={item.to} item={item} />
+              ))}
+            </nav>
+          )}
           {children}
         </div>
       </main>

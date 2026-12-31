@@ -26,17 +26,23 @@ export function SystemMessageHeader({
           <div className="flex flex-col gap-2">
             {agentClass && (
               <div className="text-sm">
-                <Typography.Text className="font-semibold text-text-tertiary">
+                <Typography.Text
+                  weight="semibold"
+                  className="text-text-tertiary"
+                >
                   {t(I18nKey.SYSTEM_MESSAGE_MODAL$AGENT_CLASS)}
                 </Typography.Text>{" "}
-                <Typography.Text className="font-medium text-content-2">
+                <Typography.Text weight="medium" className="text-content-2">
                   {agentClass}
                 </Typography.Text>
               </div>
             )}
             {openhandsVersion && (
               <div className="text-sm">
-                <Typography.Text className="font-semibold text-text-tertiary">
+                <Typography.Text
+                  weight="semibold"
+                  className="text-text-tertiary"
+                >
                   {t(I18nKey.SYSTEM_MESSAGE_MODAL$OPENHANDS_VERSION)}
                 </Typography.Text>{" "}
                 <Typography.Text className="text-content-2">

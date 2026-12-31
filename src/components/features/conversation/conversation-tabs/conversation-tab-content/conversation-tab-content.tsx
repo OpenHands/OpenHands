@@ -6,7 +6,13 @@ import { TabContentArea } from "./tab-content-area";
 import { ConversationTabContentCrossfade } from "./conversation-tab-content-crossfade";
 import { useConversationStore } from "#/stores/conversation-store";
 import { useConversationId } from "#/hooks/use-conversation-id";
-import { CONVERSATION_TAB_LABEL_KEYS } from "../conversation-tab-ids";
+import { useConversationProjectId } from "#/hooks/query/use-conversation-project";
+import { useCanvasExtensionsRuntime } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
+import { CanvasExtensionConversationPanel } from "#/components/features/canvas-extensions/canvas-extension-conversation-panel";
+import {
+  CONVERSATION_TAB_LABEL_KEYS,
+  isAppConversationTab,
+} from "../conversation-tab-ids";
 
 // Lazy load all tab components, including the terminal — xterm + addon-fit +
 // xterm.css are large enough that we don't want them in the conversation
@@ -17,6 +23,7 @@ const BrowserTab = lazy(() => import("#/routes/browser-tab"));
 const PlannerTab = lazy(() => import("#/routes/planner-tab"));
 const TaskListTab = lazy(() => import("#/routes/task-list-tab"));
 const UsageTab = lazy(() => import("#/routes/usage-tab"));
+const ProjectTab = lazy(() => import("#/routes/project-tab"));
 const Terminal = lazy(() => import("#/components/features/terminal/terminal"));
 
 const TAB_CONFIG = {
@@ -27,12 +34,19 @@ const TAB_CONFIG = {
   terminal: { component: Terminal },
   planner: { component: PlannerTab },
   usage: { component: UsageTab },
+  project: { component: ProjectTab },
 };
 
 export function ConversationTabContent() {
   const { t } = useTranslation("openhands");
-  const { selectedTab, shouldShownAgentLoading } = useConversationStore();
+  const { selectedTab: storedTab, shouldShownAgentLoading } =
+    useConversationStore();
   const { conversationId } = useConversationId();
+  const { conversationPanels } = useCanvasExtensionsRuntime();
+  // The Project tab exists only while the conversation is in a project.
+  const projectId = useConversationProjectId();
+  const selectedTab =
+    storedTab === "project" && !projectId ? "files" : storedTab;
 
   const activeTab = useMemo(
     () =>
@@ -43,21 +57,31 @@ export function ConversationTabContent() {
   const ActiveComponent = activeTab.component;
 
   const tabWrapperKey =
-    selectedTab === "terminal"
+    selectedTab === "terminal" || isAppConversationTab(selectedTab)
       ? `${selectedTab}-${conversationId}`
       : (selectedTab ?? "files");
 
+  const label = isAppConversationTab(selectedTab)
+    ? (conversationPanels.find((panel) => panel.tab === selectedTab)?.title ??
+      selectedTab.split(":")[1])
+    : t(CONVERSATION_TAB_LABEL_KEYS[selectedTab ?? "files"]);
+
   return (
-    <TabContainer
-      label={t(CONVERSATION_TAB_LABEL_KEYS[selectedTab ?? "files"])}
-    >
+    <TabContainer label={label}>
       <TabContentArea>
         <ConversationTabContentCrossfade
           showAgentLoading={shouldShownAgentLoading}
           tabKey={tabWrapperKey}
         >
           <TabWrapper key={tabWrapperKey}>
-            <ActiveComponent />
+            {isAppConversationTab(selectedTab) ? (
+              <CanvasExtensionConversationPanel
+                tab={selectedTab}
+                conversationId={conversationId}
+              />
+            ) : (
+              <ActiveComponent />
+            )}
           </TabWrapper>
         </ConversationTabContentCrossfade>
       </TabContentArea>

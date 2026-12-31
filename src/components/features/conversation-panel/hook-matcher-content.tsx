@@ -9,7 +9,7 @@ interface HookMatcherContentProps {
 }
 
 const HOOK_PILL_CLASS =
-  "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-4 border border-border bg-surface text-tertiary-light";
+  "inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium leading-4 border border-border bg-surface text-tertiary-light";
 
 export function HookMatcherContent({ matcher }: HookMatcherContentProps) {
   const { t } = useTranslation("openhands");
@@ -17,14 +17,22 @@ export function HookMatcherContent({ matcher }: HookMatcherContentProps) {
   return (
     <div className="py-3">
       <div className="mb-2">
-        <Typography.Text className="text-sm font-semibold text-text-tertiary">
+        <Typography.Text
+          size="sm"
+          weight="semibold"
+          className="text-text-tertiary"
+        >
           {t(I18nKey.HOOKS_MODAL$MATCHER)}
         </Typography.Text>
         <span className={`ml-2 ${HOOK_PILL_CLASS}`}>{matcher.matcher}</span>
       </div>
 
       <div className="mt-2">
-        <Typography.Text className="text-sm font-semibold text-text-tertiary mb-2">
+        <Typography.Text
+          size="sm"
+          weight="semibold"
+          className="text-text-tertiary mb-2"
+        >
           {t(I18nKey.HOOKS_MODAL$COMMANDS)}
         </Typography.Text>
         {(matcher.hooks ?? []).map((hook, index) => {
@@ -41,13 +49,15 @@ export function HookMatcherContent({ matcher }: HookMatcherContentProps) {
               {text ? (
                 <Pre
                   size="small"
+                  background="dark"
+                  textColor="light"
                   font="mono"
                   lineHeight="relaxed"
                   padding="medium"
                   borderRadius="medium"
                   maxHeight="small"
                   overflow="auto"
-                  className="border border-border bg-canvas-base text-text-tertiary"
+                  className="border border-border"
                 >
                   {text}
                 </Pre>

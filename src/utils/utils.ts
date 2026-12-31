@@ -1,5 +1,5 @@
 import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
 import { Provider } from "#/types/settings";
 import { AgentState } from "#/types/agent-state";
 import { I18nKey } from "#/i18n/declaration";
@@ -10,8 +10,66 @@ import {
   OH_STATUS_SUCCESS_COLOR,
 } from "#/constants/status-colors";
 
+const mergeTailwindClasses = extendTailwindMerge({
+  extend: {
+    theme: {
+      spacing: ["code-inline-x", "code-inline-y", "code-block"],
+      radius: [
+        "pill",
+        "composer",
+        "file-action",
+        "facet-control",
+        "sparkline-bar",
+      ],
+      text: ["4xs", "xs-plus", "sm-plus", "title", "composer"],
+      tracking: [
+        "metadata",
+        "label",
+        "title",
+        "heading",
+        "auth-code",
+        "device-code",
+      ],
+    },
+    classGroups: {
+      transition: [
+        "transition-control-shell",
+        "transition-control-transform",
+        "transition-context-ring",
+        "transition-panel-width",
+        "transition-sidebar-width",
+      ],
+      "max-h": ["dialog-scroll-height"],
+      animate: ["animate-chat-status-pulse"],
+      shadow: [
+        "shadow-badge-inset",
+        "shadow-reorder-before",
+        "shadow-reorder-after",
+        "shadow-automation-streaming",
+        "shadow-session-ready",
+      ],
+      "bg-image": ["bg-automation-pending"],
+      w: [
+        {
+          "w-chat-skeleton": [
+            "25",
+            "60",
+            "45",
+            "65",
+            "35",
+            "50",
+            "30",
+            "75",
+            "55",
+          ],
+        },
+      ],
+    },
+  },
+});
+
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
+  return mergeTailwindClasses(clsx(inputs));
 }
 
 /**

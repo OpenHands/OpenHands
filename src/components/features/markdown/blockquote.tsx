@@ -99,7 +99,7 @@ export function blockquote({
   }
 
   return (
-    <blockquote className="my-2 border-l-4 border-border pl-3 italic text-content-muted">
+    <blockquote className="my-2 border-l-4 border-border pl-3 italic text-markdown-quote">
       {children}
     </blockquote>
   );

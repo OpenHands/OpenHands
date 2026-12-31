@@ -56,6 +56,7 @@ import { spawnSync } from "node:child_process";
 
 import { isExternalBrowsableUrl, isLoopbackAppUrl } from "./lib/window-url-policy.mjs";
 import { resolveBundledRuntimeDir } from "./lib/bundled-runtime-dir.mjs";
+import { formatStartupFailureSummary } from "./lib/startup-failure-summary.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -691,9 +692,10 @@ async function startStack() {
     skipNpmCheck: true,
     agentServerReadyTimeoutMs: 10 * 60_000,
     onServiceLog: handleServiceLog,
-    // main() announces the stack without waiting for the automation backend;
-    // if it then exits during startup, the services are already stopped.
-    onAutomationStartupFailure: failStartup,
+    // main() announces the stack without waiting for the automation backend.
+    // If that backend exits during startup, or the ingress/static server
+    // keeps exiting, the services are already stopped when this runs.
+    onStackFailure: failStartup,
   });
 
   // main() returns { config, agentServerReady } — treat a timeout as a fatal
@@ -719,9 +721,7 @@ let startupFailed = false;
 function failStartup(err) {
   if (startupFailed) return;
   startupFailed = true;
-  const summary =
-    err.message +
-    " Ensure ports 8000, 18000, and 18001 are free, then try again.";
+  const summary = formatStartupFailureSummary(err);
   // Record the failure in the terminal and the startup-log buffer so it
   // shows (and copies) as the final console line.
   console.error("[desktop] Startup failed:", err);

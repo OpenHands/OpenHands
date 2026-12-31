@@ -192,8 +192,9 @@ test.describe("skill loading: project, user, and deletion", () => {
 
     // Select the workspace through the UI
     await test.step("select workspace from UI", async () => {
-      // Click "Open workspace" to open the dialog
+      // The workspace chip opens a menu; "Browse Workspace…" opens the dialog.
       await page.getByTestId("open-workspace-button").click();
+      await page.getByTestId("workspace-option-browse").click();
 
       // Click the workspace dropdown and select our workspace
       const dropdown = page.getByTestId("workspace-dropdown");

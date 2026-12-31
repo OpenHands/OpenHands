@@ -2,10 +2,8 @@ import { createElement } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { I18nKey } from "#/i18n/declaration";
-import {
-  AUTOMATION_CATALOG,
-  type RecommendedAutomation,
-} from "@openhands/extensions/automations";
+import type { RecommendedAutomation } from "@openhands/extensions/automations";
+import { DISCOVERABLE_AUTOMATION_TEMPLATES } from "#/manifests/manifest-sources";
 import {
   INTEGRATION_CATALOG as MCP_MARKETPLACE,
   type IntegrationCatalogEntry as MarketplaceEntry,
@@ -30,7 +28,9 @@ import {
   getAutomationIcon,
   getAutomationLaunchPrompt,
   getIntegrationIds,
+  getRequiredIntegrationIds,
   getTemplateIntegrationIds,
+  getTemplateLogoIds,
   getTemplateTriggerKinds,
   splitBySuggestion,
   type TemplateTriggerKind,
@@ -81,7 +81,9 @@ interface RecommendedAutomationsSectionProps {
 
 export { getAutomationsByPopularity };
 
-const RECOMMENDED_AUTOMATIONS = getAutomationsByPopularity(AUTOMATION_CATALOG);
+const RECOMMENDED_AUTOMATIONS = getAutomationsByPopularity(
+  DISCOVERABLE_AUTOMATION_TEMPLATES,
+);
 
 // Proven automations are suggested on any backend; the rest carry a Beta tag.
 // The set is owned by the interface manifest (falling back to the host
@@ -235,14 +237,12 @@ function buildRecommendedAutomationPills(
  * integration logos otherwise. Both render into the same slot at the same
  * size, so a card is laid out the same either way.
  */
-function AutomationCardIcon({
+export function AutomationCardIcon({
   automation,
-  integrations,
   size,
   testId,
 }: {
   automation: RecommendedAutomation;
-  integrations: AutomationIntegration[];
   size: "base" | "md";
   testId: string;
 }) {
@@ -262,7 +262,10 @@ function AutomationCardIcon({
   }
   return (
     <McpLogoStackBadge
-      entries={integrations.flatMap(({ entry }) => (entry ? [entry] : []))}
+      entries={getTemplateLogoIds(automation).flatMap((id) => {
+        const entry = getMarketplaceEntryById(id, MCP_MARKETPLACE);
+        return entry ? [entry] : [];
+      })}
       testId={testId}
     />
   );
@@ -313,12 +316,18 @@ function AutomationCardGrid({
     <div className={cn("mt-3", extensionModuleCardGridClassName)}>
       {automations.map((automation) => {
         const integrations = getIntegrationEntries(automation);
-        // "N MCPs to connect" only counts entries the install flow can
-        // actually connect (as MCP or natively); an external-setup
-        // integration is surfaced on its own pill instead.
+        const requiredIds = getRequiredIntegrationIds(automation);
+        // "N MCPs to connect" only counts required entries the install flow
+        // can actually connect (as MCP or natively); an optional integration
+        // can be connected later, and an external-setup integration is
+        // surfaced on its own pill instead.
         const missingCount = integrations.filter(
           ({ id, entry, mcpInstallable }) => {
-            if (!entry || findInstalledEntryMatch(entry, installedServers)) {
+            if (
+              !requiredIds.includes(id) ||
+              !entry ||
+              findInstalledEntryMatch(entry, installedServers)
+            ) {
               return false;
             }
             const native = getNativeIntegration(id);
@@ -341,7 +350,6 @@ function AutomationCardGrid({
             <div className="flex min-w-0 flex-1 items-start gap-3">
               <AutomationCardIcon
                 automation={automation}
-                integrations={integrations}
                 size="md"
                 testId={`recommended-automation-icon-${automation.id}`}
               />

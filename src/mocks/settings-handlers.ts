@@ -1,4 +1,5 @@
-import { http, delay, HttpResponse } from "msw";
+import { networkDelay } from "./network-delay";
+import { http, HttpResponse } from "msw";
 import { WebClientConfig } from "#/api/option-service/option.types";
 import type { SaveProfileRequest } from "#/api/profiles-service/profiles-service.api";
 import { DEFAULT_SETTINGS } from "#/services/settings";
@@ -40,8 +41,7 @@ function deepMerge(
 
 const DEFAULT_AGENT_SETTINGS = DEFAULT_SETTINGS.agent_settings ?? {};
 const llmDefaults = (DEFAULT_AGENT_SETTINGS as Record<string, unknown>).llm as
-  | Record<string, unknown>
-  | undefined;
+  Record<string, unknown> | undefined;
 const DEFAULT_MODEL =
   typeof llmDefaults?.model === "string"
     ? llmDefaults.model
@@ -365,6 +365,22 @@ const MOCK_CONVERSATION_SETTINGS_SCHEMA: NonNullable<
           prominence: "major",
           secret: false,
           required: true,
+        },
+        {
+          key: "max_budget_per_run",
+          label: "Default budget per conversation (USD)",
+          section: "general",
+          description:
+            "Default maximum LLM cost, in USD, for new conversations. Leave empty for no limit.",
+
+          section_label: "General",
+          value_type: "number",
+          default: null,
+          choices: [],
+          depends_on: [],
+          prominence: "major",
+          secret: false,
+          required: false,
         },
       ],
     },
@@ -736,7 +752,7 @@ const MOCK_VERIFIED_MODELS_BY_PROVIDER = MOCK_MODELS.reduce<
 
 // Matches the pinned `@openhands/typescript-client`, so mock mode models a
 // server that actually ships this schema.
-const MOCK_AGENT_SERVER_VERSION = "1.59.0";
+const MOCK_AGENT_SERVER_VERSION = "1.71.1";
 
 // --- Handlers for options/config/settings ---
 // Uses wildcard "*" prefix to match both relative paths and absolute URLs
@@ -749,6 +765,11 @@ export const SETTINGS_HANDLERS = [
       uptime: 0,
       idle_time: 0,
       version: MOCK_AGENT_SERVER_VERSION,
+      capabilities: [
+        "conversation_configuration_additions_v1",
+        "conversation_mcp_install_v1",
+        "conversation_model_router_routes_v1",
+      ],
       usable_tools: [
         "terminal",
         "file_editor",
@@ -923,6 +944,17 @@ export const SETTINGS_HANDLERS = [
     );
   }),
 
+  http.post("*/api/profiles/:name/validate", async ({ request }) => {
+    const body = (await request.json()) as SaveProfileRequest | null;
+    if (!body?.llm?.model) {
+      return HttpResponse.json({
+        valid: false,
+        error: { type: "invalid_model", message: "Profile requires llm.model" },
+      });
+    }
+    return HttpResponse.json({ valid: true });
+  }),
+
   http.post("*/api/profiles/:name", async ({ params, request }) => {
     const name = getProfileNameParam(params.name);
     const body = (await request.json()) as SaveProfileRequest | null;
@@ -1050,17 +1082,17 @@ export const SETTINGS_HANDLERS = [
   ),
 
   http.get("*/api/settings/conversation-schema", async () => {
-    await delay();
+    await networkDelay();
     return HttpResponse.json(MOCK_CONVERSATION_SETTINGS_SCHEMA);
   }),
 
   http.get("*/api/v1/settings/conversation-schema", async () => {
-    await delay();
+    await networkDelay();
     return HttpResponse.json(MOCK_CONVERSATION_SETTINGS_SCHEMA);
   }),
 
   http.get("*/api/v1/settings", async () => {
-    await delay();
+    await networkDelay();
     const { settings } = MOCK_USER_PREFERENCES;
 
     if (!settings) return HttpResponse.json(null, { status: 404 });
@@ -1075,7 +1107,7 @@ export const SETTINGS_HANDLERS = [
     const pathParts = url.pathname.split("/").filter(Boolean);
     if (pathParts.length > 2) return undefined;
 
-    await delay();
+    await networkDelay();
     const { settings } = MOCK_USER_PREFERENCES;
 
     const DEFAULT_APP_PREFERENCES = {
@@ -1131,8 +1163,7 @@ export const SETTINGS_HANDLERS = [
     // but always fall back to the default-empty block so the GUI sees a
     // deterministic shape on first read.
     const storedMisc = (settings as Record<string, unknown>).misc_settings as
-      | { app_preferences?: Record<string, unknown> }
-      | undefined;
+      { app_preferences?: Record<string, unknown> } | undefined;
     const appPreferences = {
       ...DEFAULT_APP_PREFERENCES,
       ...(storedMisc?.app_preferences ?? {}),
@@ -1148,7 +1179,7 @@ export const SETTINGS_HANDLERS = [
 
   // PATCH /api/settings - incremental updates
   http.patch("*/api/settings", async ({ request }) => {
-    await delay();
+    await networkDelay();
     const body = (await request.json()) as {
       agent_settings_diff?: Record<string, unknown>;
       conversation_settings_diff?: Record<string, SettingsValue>;
@@ -1208,8 +1239,7 @@ export const SETTINGS_HANDLERS = [
     if (body.misc_settings_diff) {
       const existingMisc = (current as Record<string, unknown>)
         .misc_settings as
-        | { app_preferences?: Record<string, unknown> }
-        | undefined;
+        { app_preferences?: Record<string, unknown> } | undefined;
       // Deep-merge: nested `app_preferences` overlays field-by-field;
       // `disabled_skills` lists are replaced wholesale. This mirrors the
       // SDK's `_deep_merge` behaviour for the two-level shape currently
@@ -1235,28 +1265,29 @@ export const SETTINGS_HANDLERS = [
       llm_api_key_is_set: nextSettings.llm_api_key_set ?? false,
       misc_settings: ((nextSettings as Record<string, unknown>)
         .misc_settings as
-        | { app_preferences?: Record<string, unknown> }
-        | undefined) ?? { app_preferences: {} },
+        { app_preferences?: Record<string, unknown> } | undefined) ?? {
+        app_preferences: {},
+      },
     });
   }),
 
   http.post("*/api/mcp/test", async () => {
-    await delay();
+    await networkDelay();
     return HttpResponse.json({ ok: true, tools: ["mock_tool"] });
   }),
 
   http.get("*/api/settings/agent-schema", async () => {
-    await delay();
+    await networkDelay();
     return HttpResponse.json(MOCK_AGENT_SETTINGS_SCHEMA);
   }),
 
   http.get("*/api/v1/settings/agent-schema", async () => {
-    await delay();
+    await networkDelay();
     return HttpResponse.json(MOCK_AGENT_SETTINGS_SCHEMA);
   }),
 
   http.post("*/api/v1/settings", async ({ request }) => {
-    await delay();
+    await networkDelay();
     const body = (await request.json()) as Record<string, unknown> | null;
 
     if (body) {
@@ -1279,8 +1310,7 @@ export const SETTINGS_HANDLERS = [
       const nextSettings: Settings = { ...current };
 
       const agentSettingsPatch = body.agent_settings_diff as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       if (agentSettingsPatch) {
         const merged = deepMerge(
           (current.agent_settings ?? {}) as Record<string, unknown>,
@@ -1290,8 +1320,7 @@ export const SETTINGS_HANDLERS = [
       }
 
       const conversationSettingsPatch = body.conversation_settings_diff as
-        | Record<string, SettingsValue>
-        | undefined;
+        Record<string, SettingsValue> | undefined;
       if (conversationSettingsPatch) {
         nextSettings.conversation_settings = {
           ...(current.conversation_settings ?? {}),
@@ -1321,7 +1350,7 @@ export const SETTINGS_HANDLERS = [
   // POST /api/mcp/test – MCP server connectivity check before install.
   // Returns ok:true so the install modal can proceed to save and close.
   http.post("*/api/mcp/test", async () => {
-    await delay();
+    await networkDelay();
     return HttpResponse.json({ ok: true, tools: [] });
   }),
 ];

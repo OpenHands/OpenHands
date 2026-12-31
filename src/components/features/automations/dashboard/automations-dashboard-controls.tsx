@@ -3,6 +3,7 @@ import { ChevronDown, ListFilter } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { EnumFilterDropdown } from "#/components/shared/filters/enum-filter-dropdown";
+import { ToggleSwitch } from "#/components/features/automations/toggle-switch";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import type { DashboardSpec } from "#/manifests/automation-interface";
 import {
@@ -44,6 +45,8 @@ interface AutomationsDashboardControlsProps {
   trigger: DashboardTriggerValue;
   createdBy: DashboardCreatedByValue;
   canFilterByCreator: boolean;
+  /** Whether the owner filter may offer its Service accounts option. */
+  canFilterByServiceAccount: boolean;
   /** The selected tag, or null for any. */
   tag: string | null;
   /** The org's tags; the tag filter is hidden while this is empty. */
@@ -54,6 +57,14 @@ interface AutomationsDashboardControlsProps {
   onCreatedByChange: (value: DashboardCreatedByValue) => void;
   onTagChange: (value: string | null) => void;
   onSortChange: (value: DashboardSortValue) => void;
+  /**
+   * The switch that lists the automations in factories too. Omitted where the
+   * list never hides them, which also leaves it out of the panel.
+   */
+  factoryAutomations?: {
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+  };
 }
 
 // No tag is empty, so the neutral option can stand for "any tag" in the
@@ -72,6 +83,7 @@ export function AutomationsDashboardControls({
   trigger,
   createdBy,
   canFilterByCreator,
+  canFilterByServiceAccount,
   tag,
   tagOptions,
   sort,
@@ -80,6 +92,7 @@ export function AutomationsDashboardControls({
   onCreatedByChange,
   onTagChange,
   onSortChange,
+  factoryAutomations,
 }: AutomationsDashboardControlsProps) {
   const { t } = useTranslation("openhands");
   const [open, setOpen] = useState(false);
@@ -109,6 +122,7 @@ export function AutomationsDashboardControls({
     createdByFilter && createdBy !== createdByFilter.options[0]?.value,
     tagFilter && tag !== null,
     sort !== spec.sort.default,
+    factoryAutomations?.checked,
   ].filter(Boolean).length;
   const filtersLabel = t(I18nKey.AUTOMATIONS$FILTERS);
   const defaultStatus = statusFilter?.options[0]?.value;
@@ -121,7 +135,9 @@ export function AutomationsDashboardControls({
     if (defaultCreatedBy) onCreatedByChange(defaultCreatedBy);
     if (tagFilter) onTagChange(null);
     onSortChange(spec.sort.default);
+    factoryAutomations?.onChange(false);
   };
+  const showFactoryLabel = t(I18nKey.AUTOMATIONS$SHOW_FACTORY_AUTOMATIONS);
 
   return (
     <div
@@ -145,7 +161,7 @@ export function AutomationsDashboardControls({
         <ListFilter className="h-4 w-4 shrink-0" aria-hidden />
         <span className="whitespace-nowrap">{filtersLabel}</span>
         {activeCount > 0 ? (
-          <span className="rounded-full bg-contrast px-1.5 text-[11px] font-medium text-contrast-foreground">
+          <span className="rounded-full bg-contrast px-1.5 text-2xs font-medium text-contrast-foreground">
             {activeCount}
           </span>
         ) : null}
@@ -163,7 +179,7 @@ export function AutomationsDashboardControls({
           role="group"
           data-testid="automations-filters-menu"
           aria-label={filtersLabel}
-          className="absolute right-0 top-full z-50 mt-1 flex min-w-[16rem] w-max flex-col gap-3 overflow-visible rounded-md bg-tertiary p-3 context-menu-box-shadow"
+          className="absolute right-0 top-full z-50 mt-1 flex min-w-64 w-max flex-col gap-3 overflow-visible rounded-md bg-tertiary p-3 context-menu-box-shadow"
         >
           {statusFilter ? (
             <FilterField label={statusFilter.label}>
@@ -197,7 +213,14 @@ export function AutomationsDashboardControls({
                 testId="automations-filter-created-by"
                 value={createdBy}
                 onChange={onCreatedByChange}
-                options={createdByFilter.options.map((option) => option.value)}
+                // The Service accounts option is offered only where service
+                // accounts are on; the rest and every caption stay the manifest's.
+                options={createdByFilter.options
+                  .filter(
+                    (option) =>
+                      canFilterByServiceAccount || option.value !== "service",
+                  )
+                  .map((option) => option.value)}
                 labelByValue={toLabelMap(createdByFilter.options)}
                 ariaLabel={createdByFilter.label}
                 fullWidth
@@ -231,6 +254,21 @@ export function AutomationsDashboardControls({
               fullWidth
             />
           </FilterField>
+          {factoryAutomations ? (
+            <div
+              data-testid="automations-show-factory-automations"
+              className="flex items-center justify-between gap-3 text-sm text-contrast"
+            >
+              <span className="whitespace-nowrap">{showFactoryLabel}</span>
+              <ToggleSwitch
+                enabled={factoryAutomations.checked}
+                label={showFactoryLabel}
+                onToggle={() =>
+                  factoryAutomations.onChange(!factoryAutomations.checked)
+                }
+              />
+            </div>
+          ) : null}
           {activeCount > 0 ? (
             <button
               type="button"

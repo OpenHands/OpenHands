@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type CSSProperties,
+} from "react";
 import { FileText, MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "#/utils/utils";
@@ -15,6 +23,7 @@ import { useConversationStore } from "#/stores/conversation-store";
 import { AUTOMATION_SETUP_SHOW_AGENT_EVENT } from "#/components/features/automations/setup/automation-setup-agent-request";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
 import { consumeAutomationSetupHandoff } from "#/api/automation-setup-handoff-store";
+import { getAutomationFormSession } from "#/api/automation-form-session";
 import type { AutomationSetupDraft } from "#/api/automation-setup-types";
 import { useConversationId } from "#/hooks/use-conversation-id";
 import {
@@ -22,6 +31,8 @@ import {
   SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH,
 } from "#/hooks/use-breakpoint";
 import { SidebarMobileMenuToggle } from "#/components/features/sidebar/sidebar-mobile-menu-toggle";
+import { useSidebarMobileNavOptional } from "#/components/features/sidebar/sidebar-mobile-nav-context";
+import { useLeftEdgeSwipe } from "#/hooks/use-left-edge-swipe";
 import { ConversationOverviewDrawer } from "../conversation-overview-drawer";
 import { useConversationOverviewDrawerOptional } from "../conversation-overview-drawer-context";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
@@ -79,22 +90,30 @@ function AutomationSetupDockedComposer({
 function getDesktopTabPanelClass(isRightPanelShown: boolean) {
   return isRightPanelShown
     ? "translate-x-0 opacity-100"
-    : "w-0 translate-x-full opacity-0";
+    : "translate-x-full opacity-0";
 }
 
-export function ConversationMain() {
+export function ConversationMain({ children }: { children?: ReactNode } = {}) {
   const { t } = useTranslation("openhands");
   const { conversationId } = useConversationId();
   const { data: conversation } = useActiveConversation();
   const isMobile = useBreakpoint();
   const isSidebarRailHidden = useBreakpoint(SIDEBAR_RAIL_COLLAPSE_MAX_WIDTH);
+  const mobileNav = useSidebarMobileNavOptional();
+  // Where the rail is hidden, a rightward swipe from the chat's left third
+  // opens the drawer as a one-handed alternative to the header menu button.
+  const chatEdgeSwipeHandlers = useLeftEdgeSwipe({
+    enabled: isSidebarRailHidden && mobileNav !== null,
+    onSwipe: () => mobileNav?.open(),
+  });
   const { isRightPanelShown, setHasRightPanelToggled, setIsRightPanelShown } =
     useConversationStore();
   const [openedTabConversationId, setOpenedTabConversationId] = useState<
     string | null
   >(null);
   const shouldMountTabs =
-    isRightPanelShown || openedTabConversationId === conversationId;
+    !children &&
+    (isRightPanelShown || openedTabConversationId === conversationId);
 
   // Keep an opened panel mounted when collapsed, but defer it in the next chat.
   useEffect(() => {
@@ -128,9 +147,14 @@ export function ConversationMain() {
   );
   const isAutomationSetupMode =
     isAutomationSetupModeHandoff || hasTaggedAutomationSetupMode;
-  const automationSetupDraft = isAutomationSetupMode
-    ? BLANK_AUTOMATION_SETUP_DRAFT
-    : null;
+  const automationSetupDraft = useMemo(() => {
+    if (!isAutomationSetupMode) return null;
+    // Preserve the handoff's unsaved form and edit metadata on first mount.
+    return (
+      (conversationId ? getAutomationFormSession(conversationId) : null) ??
+      BLANK_AUTOMATION_SETUP_DRAFT
+    );
+  }, [conversationId, isAutomationSetupMode]);
   const showMobileAutomationForm =
     isMobile && isAutomationSetupMode && mobileAutomationView === "form";
 
@@ -185,7 +209,7 @@ export function ConversationMain() {
         <header
           data-testid="automation-setup-topbar"
           className={cn(
-            "flex shrink-0 border-b border-[var(--oh-border)] bg-canvas-base",
+            "flex shrink-0 border-b border-border bg-canvas-base",
             isMobile
               ? "flex-col"
               : "h-10 min-h-10 items-center justify-between gap-2 px-3",
@@ -211,7 +235,7 @@ export function ConversationMain() {
               <div
                 role="group"
                 aria-label={`${t(I18nKey.AUTOMATION_SETUP$VIEW_FORM)} / ${t(I18nKey.AUTOMATION_SETUP$VIEW_CONVERSATION)}`}
-                className="flex shrink-0 overflow-hidden rounded-lg border border-[var(--oh-border)]"
+                className="flex shrink-0 overflow-hidden rounded-lg border border-border"
               >
                 {MOBILE_AUTOMATION_VIEW_OPTIONS.map(
                   ({ view, labelKey, Icon }) => {
@@ -229,7 +253,7 @@ export function ConversationMain() {
                           "inline-flex size-7 items-center justify-center",
                           mobileAutomationView === view
                             ? "bg-tertiary text-content"
-                            : "text-[var(--oh-muted)]",
+                            : "text-muted",
                         )}
                       >
                         <Icon className="size-4" aria-hidden />
@@ -282,46 +306,50 @@ export function ConversationMain() {
         ref={containerRef}
         className={cn(
           "flex flex-1 overflow-hidden",
-          isMobile ? "flex-col" : "transition-all duration-300 ease-in-out",
+          isMobile
+            ? "flex-col"
+            : cn(
+                "duration-300 ease-in-out",
+                isDragging ? "transition-none" : "transition-all",
+              ),
         )}
-        // transition toggled at runtime based on drag state
-        style={
-          !isMobile
-            ? { transitionProperty: isDragging ? "none" : "all" }
-            : undefined
-        }
       >
         {/* Chat Panel - always mounted, styled differently for mobile/desktop.
             Owns its own header (name + status) and gets bottom padding so the
             chat input doesn't slam the floor. */}
         <div
           data-testid="conversation-chat-panel"
+          {...chatEdgeSwipeHandlers}
           className={cn(
             "flex flex-col bg-canvas-base overflow-hidden",
+            // The browser keeps vertical scrolling, zoom and nested horizontal
+            // scrollers; horizontal page pans (Chrome's swipe-back) would
+            // otherwise claim the edge swipe.
+            isSidebarRailHidden && "touch-pan-y touch-pinch-zoom",
             isMobile
               ? cn("flex-1", showMobileAutomationForm && "hidden")
               : cn(
-                  "min-w-0",
+                  "min-w-0 w-(--conversation-chat-width)",
+                  isDragging || isSecondaryDrawerOpen
+                    ? "transition-none"
+                    : "transition-panel-width",
                   isAutomationSetupMode &&
                     isAutomationAgentHidden &&
                     "pointer-events-none opacity-0",
-                  !isSecondaryDrawerOpen &&
-                    "transition-[width] duration-300 ease-in-out",
+                  !isSecondaryDrawerOpen && "duration-300 ease-in-out",
                 ),
           )}
-          // panel width computed at runtime by resize hook; transition toggled by drag state
+          // Resize percentages stay runtime data; transition state belongs to classes.
           style={
             !isMobile
-              ? {
-                  width:
+              ? ({
+                  "--conversation-chat-width":
                     isAutomationSetupMode && isAutomationAgentHidden
                       ? "0%"
                       : isRightPanelShown
                         ? `${leftWidth}%`
                         : "100%",
-                  transitionProperty:
-                    isDragging || isSecondaryDrawerOpen ? "none" : "width",
-                }
+                } as CSSProperties)
               : undefined
           }
         >
@@ -334,13 +362,14 @@ export function ConversationMain() {
               )}
             >
               {isSidebarRailHidden ? <SidebarMobileMenuToggle /> : null}
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1" inert={!!children}>
                 <ConversationNameWithStatus />
               </div>
             </div>
           ) : null}
           <div className="flex-1 min-h-0 flex flex-col">
             <ChatInterfaceWrapper
+              pendingContent={children}
               isRightPanelShown={!isMobile && isRightPanelShown}
               showGitControlBar={!isAutomationSetupMode}
               showEmptyStateSuggestions={!isAutomationSetupMode}
@@ -371,13 +400,17 @@ export function ConversationMain() {
             />
           )}
 
-        {showMobileAutomationForm && automationSetupDraft ? (
+        {isMobile && automationSetupDraft ? (
           <div
             data-testid="automation-setup-mobile-form"
-            className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+            className={cn(
+              "relative flex min-h-0 flex-1 flex-col overflow-hidden",
+              !showMobileAutomationForm && "hidden",
+            )}
           >
             <Suspense fallback={<LoadingSpinner size="small" />}>
               <AutomationSetupPanel
+                key={conversationId}
                 draft={automationSetupDraft}
                 conversationId={conversationId}
                 conversationTags={conversation?.tags}
@@ -386,7 +419,9 @@ export function ConversationMain() {
                 reserveComposerSpace
               />
             </Suspense>
-            <AutomationSetupDockedComposer onTarget={setComposerDockTarget} />
+            {showMobileAutomationForm ? (
+              <AutomationSetupDockedComposer onTarget={setComposerDockTarget} />
+            ) : null}
           </div>
         ) : null}
 
@@ -395,17 +430,19 @@ export function ConversationMain() {
           <div
             data-testid="conversation-right-panel"
             className={cn(
-              "transition-all duration-300 ease-in-out overflow-hidden",
+              "duration-300 ease-in-out overflow-hidden w-(--conversation-tools-width)",
+              isDragging ? "transition-panel-reveal" : "transition-all",
               getDesktopTabPanelClass(isRightPanelShown),
             )}
-            style={{
-              width: isRightPanelShown
-                ? isAutomationSetupMode && isAutomationAgentHidden
-                  ? "100%"
-                  : `${rightWidth}%`
-                : "0%",
-              transitionProperty: isDragging ? "opacity, transform" : "all",
-            }}
+            style={
+              {
+                "--conversation-tools-width": isRightPanelShown
+                  ? isAutomationSetupMode && isAutomationAgentHidden
+                    ? "100%"
+                    : `${rightWidth}%`
+                  : "0%",
+              } as CSSProperties
+            }
           >
             <div className="flex h-full w-full flex-col">
               <div
@@ -452,10 +489,12 @@ export function ConversationMain() {
             </div>
           </div>
         )}
-        <ConversationOverviewDrawer
-          isMobile={isMobile}
-          resizeContainerRef={containerRef}
-        />
+        {!children && (
+          <ConversationOverviewDrawer
+            isMobile={isMobile}
+            resizeContainerRef={containerRef}
+          />
+        )}
       </div>
     </div>
   );

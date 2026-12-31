@@ -1,6 +1,12 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { AxiosError } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsService from "#/api/settings-service/settings-service.api";
@@ -88,7 +94,13 @@ function EditorOnceSettingsLoaded({ onClose }: { onClose: () => void }) {
   );
 }
 
-function EditEditorOnceSettingsLoaded({ onClose }: { onClose: () => void }) {
+function EditEditorOnceSettingsLoaded({
+  onClose,
+  onDeleted,
+}: {
+  onClose: () => void;
+  onDeleted?: (serverId: string) => void;
+}) {
   const { data } = useSettings();
   if (!data) return null;
   return (
@@ -96,6 +108,7 @@ function EditEditorOnceSettingsLoaded({ onClose }: { onClose: () => void }) {
       server={EDIT_STDIO_SERVER}
       existingServers={[EDIT_STDIO_SERVER]}
       onClose={onClose}
+      onDeleted={onDeleted}
     />
   );
 }
@@ -289,16 +302,29 @@ describe("CustomServerEditor", () => {
       .mockResolvedValue(true);
 
     const onClose = vi.fn();
-    renderWith(<EditEditorOnceSettingsLoaded onClose={onClose} />);
+    const onDeleted = vi.fn();
+    renderWith(
+      <EditEditorOnceSettingsLoaded onClose={onClose} onDeleted={onDeleted} />,
+    );
     await screen.findByTestId("mcp-custom-editor");
 
     fireEvent.click(screen.getByTestId("mcp-custom-editor-delete"));
-    expect(await screen.findByTestId("confirmation-modal")).toBeInTheDocument();
-
+    expect(await screen.findByTestId("confirmation-modal")).toHaveTextContent(
+      "SETTINGS$SHARED_RESOURCE_DELETE_WARNING",
+    );
+    fireEvent.click(
+      within(screen.getByTestId("confirmation-modal")).getByTestId(
+        "cancel-button",
+      ),
+    );
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(onDeleted).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("mcp-custom-editor-delete"));
     fireEvent.click(screen.getByTestId("confirm-button"));
 
     await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onDeleted).toHaveBeenCalledWith("github");
   });
 
   it("calls onClose when the header close button is clicked", async () => {
@@ -543,5 +569,61 @@ describe("CustomServerEditor", () => {
         },
       },
     });
+  });
+
+  it("probes and saves an edited SHTTP timeout in milliseconds", async () => {
+    // The form shows seconds; everything past it carries FastMCP's
+    // milliseconds, and McpService converts once for the probe request.
+    const shttpServer: MCPServerConfig = {
+      id: "docs",
+      type: "shttp",
+      name: "docs",
+      url: "https://docs.example.com/mcp",
+      timeout: 30000,
+    };
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
+      buildSettingsWithMcp({
+        agent_settings: {
+          ...MOCK_DEFAULT_USER_SETTINGS.agent_settings,
+          mcp_config: {
+            docs: {
+              url: "https://docs.example.com/mcp",
+              transport: "http",
+              timeout: 30000,
+            },
+          },
+        },
+      }),
+    );
+    const saveSpy = vi
+      .spyOn(SettingsService, "saveSettings")
+      .mockResolvedValue(true);
+    function Editor() {
+      const { data } = useSettings();
+      if (!data) return null;
+      return (
+        <CustomServerEditor
+          server={shttpServer}
+          existingServers={[shttpServer]}
+          onClose={vi.fn()}
+        />
+      );
+    }
+    renderWith(<Editor />);
+    await screen.findByTestId("mcp-custom-editor");
+    expect(screen.getByTestId("timeout-input")).toHaveValue(30);
+
+    fireEvent.change(screen.getByTestId("timeout-input"), {
+      target: { value: "60" },
+    });
+    fireEvent.click(screen.getByTestId("submit-button"));
+
+    await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+    expect(McpService.testServer).toHaveBeenCalledWith(
+      expect.objectContaining({ timeout: 60000 }),
+    );
+    const sent = (saveSpy.mock.calls[0][0] as Record<string, unknown>)
+      .agent_settings_diff as { mcp_config: Record<string, unknown> };
+    expect(sent.mcp_config).toMatchObject({ docs: { timeout: 60000 } });
   });
 });

@@ -1,11 +1,13 @@
 ---
 name: PR Description Check
 
-# Use pull_request_target so fork PR descriptions can be checked, but only run
-# trusted validation code from the base branch checkout below.
+# Plain pull_request: GitHub blocks pull_request_target in public repositories
+# by default since 2026-12-02. The check only reads (read-only token, no
+# secrets), so it runs on fork PRs too. The validation script still comes
+# from the base branch checkout below.
 
 on:
-    pull_request_target:
+    pull_request:
         types: [opened, edited, reopened, ready_for_review, synchronize]
 
 permissions:
@@ -16,16 +18,12 @@ permissions:
 jobs:
     validate-pr-description:
         name: Validate PR description
-        # Run on drafts too so contributors can iterate on a passing description
-        # before requesting review. Bots (dependabot, release-please) write their
+        # Run on drafts too so contributors can iterate on the description
+        # before requesting review; only the human note waits until ready.
+        # Bots (dependabot, release-please) write their
         # own bodies and can't follow the HUMAN/AGENT template, so exempt them
-        # rather than failing every such PR. The artifact-cleanup PR is generated
-        # by a trusted workflow without the human-authored template, so exempt it too.
-        if: >-
-            github.event.pull_request.user.type != 'Bot' &&
-            !(github.event.pull_request.head.repo.full_name == github.repository &&
-            github.event.pull_request.base.ref == 'main' &&
-            github.event.pull_request.head.ref == 'automation/remove-pr-artifacts')
+        # rather than failing every such PR.
+        if: github.event.pull_request.user.type != 'Bot'
         runs-on: ubuntu-24.04
         steps:
             - name: Checkout trusted workflow scripts

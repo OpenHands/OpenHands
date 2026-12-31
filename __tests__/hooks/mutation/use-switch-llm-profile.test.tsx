@@ -7,6 +7,7 @@ import { useSwitchLlmProfile } from "#/hooks/mutation/use-switch-llm-profile";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import {
+  CONVERSATION_CONFIGURATION_QUERY_KEYS,
   LLM_PROFILES_QUERY_KEYS,
   SETTINGS_QUERY_KEYS,
 } from "#/hooks/query/query-keys";
@@ -20,7 +21,10 @@ import {
   BACKEND_REQUEST_TIMEOUT_MESSAGE,
   CORS_OR_NETWORK_ERROR_MESSAGE,
 } from "#/utils/user-facing-error";
-import { useModelStore } from "#/stores/model-store";
+import {
+  clearPendingHomeModelPick,
+  hasPendingHomeModelPick,
+} from "#/hooks/use-chat-input-llm-profile-state";
 
 vi.mock("#/utils/custom-toast-handlers");
 
@@ -82,7 +86,7 @@ describe("useSwitchLlmProfile", () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     SettingsService.invalidateCache();
-    useModelStore.getState().setHomeManualModelPick(false);
+    clearPendingHomeModelPick("local", null);
   });
 
   it("invalidates the settings cache on the home-page activate path (conversationId === null)", async () => {
@@ -117,6 +121,34 @@ describe("useSwitchLlmProfile", () => {
     invalidateCacheSpy.mockRestore();
   });
 
+  it("passes runtime context to the per-conversation switch service", async () => {
+    vi.mocked(AgentServerConversationService.switchProfile).mockResolvedValue(
+      undefined as never,
+    );
+    const runtime = {
+      conversationUrl: "https://runtime.example/api/conversations/conv-1",
+      sessionApiKey: "runtime-key",
+    };
+
+    const { result } = renderSwitchHook();
+
+    result.current.mutate({
+      conversationId: "conv-1",
+      profileName: "my-profile",
+      runtime,
+    });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(AgentServerConversationService.switchProfile).toHaveBeenCalledWith(
+      "conv-1",
+      "my-profile",
+      runtime,
+    );
+  });
+
   it("does not touch the settings cache for the per-conversation switch path", async () => {
     vi.mocked(AgentServerConversationService.switchProfile).mockResolvedValue(
       undefined as never,
@@ -140,6 +172,9 @@ describe("useSwitchLlmProfile", () => {
     });
     expect(invalidateQueriesSpy).toHaveBeenCalledWith({
       queryKey: ["user", "conversation", "conv-1"],
+    });
+    expect(invalidateQueriesSpy).toHaveBeenCalledWith({
+      queryKey: CONVERSATION_CONFIGURATION_QUERY_KEYS.modelRouterAll,
     });
     expect(invalidateQueriesSpy).not.toHaveBeenCalledWith({
       queryKey: SETTINGS_QUERY_KEYS.personal(),
@@ -412,10 +447,10 @@ describe("useSwitchLlmProfile", () => {
   });
 
   it("does not set the home-pick flag (the UI handler does that, not the hook)", async () => {
-    // The flag moved to the UI pick handlers (selectProfile /
-    // handleSelectAcpModel) — the single chokepoint covering every pick path
-    // (member held pick, agent-profile-owned LLM, global activate). The hook
-    // itself no longer touches it, so a home switch leaves the flag alone.
+    // The flag lives in selectProfile in useChatInputLlmProfileState — the
+    // single chokepoint covering every home LLM pick path (member held pick,
+    // agent-profile-owned LLM, global activate). The hook itself no longer
+    // touches it, so a home switch leaves the flag alone.
     vi.mocked(AgentServerConversationService.switchProfile).mockResolvedValue(
       undefined as never,
     );
@@ -424,7 +459,7 @@ describe("useSwitchLlmProfile", () => {
     result.current.mutate({ conversationId: null, profileName: "Smart" });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(useModelStore.getState().homeManualModelPick).toBe(false);
+    expect(hasPendingHomeModelPick("local", null)).toBe(false);
   });
 
   it("does not mark a pick made inside an existing conversation", async () => {
@@ -436,6 +471,6 @@ describe("useSwitchLlmProfile", () => {
     result.current.mutate({ conversationId: "conv-1", profileName: "Smart" });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(useModelStore.getState().homeManualModelPick).toBe(false);
+    expect(hasPendingHomeModelPick("local", null)).toBe(false);
   });
 });

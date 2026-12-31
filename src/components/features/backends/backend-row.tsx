@@ -24,7 +24,8 @@ interface BackendRowProps {
   orgLabel?: string;
   onSelect: () => void;
   onEdit: () => void;
-  onRemove: () => void;
+  /** Omit to hide Remove, e.g. on the last backend when adding is off. */
+  onRemove?: () => void;
   onLogin?: (apiKey: string) => void;
 }
 
@@ -119,7 +120,7 @@ export function BackendRow({
             </span>
           ) : null}
         </div>
-        <span className="px-2 py-1 rounded-full text-[11px] uppercase tracking-wide text-text-tertiary bg-surface border border-border">
+        <span className="px-2 py-1 rounded-full text-2xs uppercase tracking-wide text-text-tertiary bg-surface border border-border">
           {isMarsSession
             ? t(I18nKey.DO_AGENTS$BADGE)
             : backend.kind === "cloud"
@@ -155,7 +156,7 @@ export function BackendRow({
             <Pencil aria-hidden className="size-4" strokeWidth={2} />
           </button>
         )}
-        {!lockedCloudHost && (
+        {!lockedCloudHost && onRemove && (
           <button
             type="button"
             onClick={onRemove}

@@ -1,4 +1,3 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { SecurityRisk } from "#/types/agent-server/core";
 import { I18nKey } from "#/i18n/declaration";
@@ -27,7 +26,7 @@ export const bashVisualizer = defineVisualizer({
       <div className="flex flex-col gap-2">
         {command && <CodeBlock code={command} language="bash" />}
         {(risk === SecurityRisk.HIGH || risk === SecurityRisk.MEDIUM) && (
-          <span className="text-xs text-status-fail-text">
+          <span className="text-xs text-tool-failure">
             {t(
               risk === SecurityRisk.HIGH
                 ? I18nKey.SECURITY$HIGH_RISK
@@ -39,6 +38,7 @@ export const bashVisualizer = defineVisualizer({
           <OutputPane
             output={textFromContent(observation.observation.content)}
             exitCode={observation.observation.exit_code}
+            expansionKey="bash-output"
           />
         )}
       </div>

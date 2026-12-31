@@ -1,3 +1,5 @@
+import * as attachmentDelivery from "#/utils/flush-pending-task-attachments";
+import { usePendingTaskAttachmentsStore } from "#/stores/pending-task-attachments-store";
 import React from "react";
 import { HttpError } from "@openhands/typescript-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,6 +21,17 @@ import {
 } from "#/utils/conversation-local-storage";
 import { resetPendingTaskMessageLinkState } from "#/utils/pending-task-message-link";
 import { getStoredConversationMetadata } from "#/api/conversation-metadata-store";
+import {
+  clearAutomationFormSession,
+  getAutomationFormSession,
+  initializeAutomationFormSession,
+} from "#/api/automation-form-session";
+import { consumeAutomationSetupHandoff } from "#/api/automation-setup-handoff-store";
+import { getActiveBackend } from "#/api/backend-registry/active-store";
+import {
+  sessionActivityKey,
+  useSessionActivityStore,
+} from "#/stores/session-activity-store";
 
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",
@@ -75,15 +88,67 @@ describe("useTaskPolling", () => {
     vi.clearAllMocks();
     localStorage.clear();
     sessionStorage.clear();
+    clearAutomationFormSession("task-123");
+    clearAutomationFormSession("conversation-1");
     resetPendingTaskMessageLinkState();
     useOptimisticUserMessageStore.getState().clearPendingMessages();
+    usePendingTaskAttachmentsStore.setState({ byTaskId: {} });
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     queryClient?.clear();
     vi.useRealTimers();
     localStorage.clear();
     sessionStorage.clear();
+  });
+
+  it("does not redirect after leaving while initial attachments are uploading", async () => {
+    let finish!: () => void;
+    const delivery = vi
+      .spyOn(attachmentDelivery, "flushPendingTaskAttachments")
+      .mockReturnValue(
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      );
+    vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue(
+      readyTask,
+    );
+    const { unmount } = renderHook(() => useTaskPollingController(), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(delivery).toHaveBeenCalled());
+    unmount();
+    await act(async () => finish());
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("opens the created conversation for draft recovery after an upload fails", async () => {
+    usePendingTaskAttachmentsStore.getState().setPendingTaskAttachments("123", {
+      content: "Read my file",
+      files: [new File(["notes"], "notes.txt")],
+      images: [],
+      imagesMarkedUploadAsFile: [],
+      conversationId: "conversation-1",
+      error: "Upload interrupted",
+      recoverInConversation: true,
+    });
+    vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue(
+      readyTask,
+    );
+    renderHook(() => useTaskPollingController(), { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        "/conversations/conversation-1?backend=default-local",
+        {
+          replace: true,
+        },
+      ),
+    );
+    expect(
+      usePendingTaskAttachmentsStore.getState().byTaskId["123"].files,
+    ).toHaveLength(1);
   });
 
   it("moves pending task drafts onto the real conversation before redirecting", async () => {
@@ -214,6 +279,26 @@ describe("useTaskPolling", () => {
     });
   });
 
+  it("carries an automation edit through sandbox provisioning to the real conversation", async () => {
+    const draft = {
+      kind: "prompt" as const,
+      prompt: "Review PRs",
+      editingAutomationId: "reviewer-123",
+      form: { name: "Unsaved reviewer name" },
+    };
+    initializeAutomationFormSession("task-123", draft);
+    vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue(
+      readyTask,
+    );
+
+    renderHook(() => useTaskPollingController(), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+    expect(getAutomationFormSession("conversation-1")).toMatchObject(draft);
+    expect(consumeAutomationSetupHandoff("conversation-1")).toBe(true);
+    expect(getAutomationFormSession("task-123")).toBeNull();
+  });
+
   it("marks the sidebar conversation list stale once the task is ready", async () => {
     vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue(
       readyTask,
@@ -239,6 +324,58 @@ describe("useTaskPolling", () => {
       true,
     );
     expect(queryClient.getQueryState(startTasksKey)?.isInvalidated).toBe(true);
+  });
+
+  it("records on the startup session whether the task's sandbox is warm", async () => {
+    // Arrange
+    useSessionActivityStore.setState({ entries: {} });
+    vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue({
+      ...readyTask,
+      status: "WAITING_FOR_SANDBOX",
+      app_conversation_id: null,
+      sandbox_from_warm_pool: true,
+    });
+    const { backend, orgId } = getActiveBackend();
+    const key = sessionActivityKey(backend.id, orgId, "task-123");
+
+    // Act
+    renderHook(() => useTaskPollingController(), { wrapper: createWrapper() });
+
+    // Assert
+    await waitFor(() =>
+      expect(
+        useSessionActivityStore.getState().entries[key]?.at(-1),
+      ).toMatchObject({
+        currentStatus: "WAITING_FOR_SANDBOX",
+        sandboxFromWarmPool: true,
+      }),
+    );
+  });
+
+  it("records on the startup session that the task found no sandbox to reuse", async () => {
+    // Arrange
+    useSessionActivityStore.setState({ entries: {} });
+    vi.mocked(AgentServerConversationService.getStartTask).mockResolvedValue({
+      ...readyTask,
+      status: "WAITING_FOR_SANDBOX",
+      app_conversation_id: null,
+      sandbox_reuse_fallback: true,
+    });
+    const { backend, orgId } = getActiveBackend();
+    const key = sessionActivityKey(backend.id, orgId, "task-123");
+
+    // Act
+    renderHook(() => useTaskPollingController(), { wrapper: createWrapper() });
+
+    // Assert
+    await waitFor(() =>
+      expect(
+        useSessionActivityStore.getState().entries[key]?.at(-1),
+      ).toMatchObject({
+        currentStatus: "WAITING_FOR_SANDBOX",
+        sandboxReuseFallback: true,
+      }),
+    );
   });
 
   it("handles a ready task once when multiple components consume polling state", async () => {

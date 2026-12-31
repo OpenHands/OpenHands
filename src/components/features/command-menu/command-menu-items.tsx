@@ -3,17 +3,18 @@ import {
   Bot,
   Brain,
   Container,
+  Gauge,
+  FolderKanban,
   Home,
   Keyboard,
   KeyRound,
   ListTodo,
+  FlaskConical,
   PanelsTopLeft,
   Route,
-  Search,
   Settings,
   ShieldCheck,
   Sparkles,
-  Wrench,
   Zap,
 } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
@@ -23,9 +24,13 @@ import {
   hasAutomationInterface,
 } from "#/manifests/automation-interface";
 import { getLockedCloudHost } from "#/api/agent-server-config";
-import { getActiveBackend } from "#/api/backend-registry/active-store";
+import type { BackendKind } from "#/api/backend-registry/types";
 import { LOCKED_CLOUD_SETTINGS_NAV_PATH } from "#/constants/settings-nav";
 import { isApplePlatform } from "#/utils/utils";
+import {
+  turnIntoProjectLabel,
+  type TurnIntoProjectCommand,
+} from "#/hooks/mutation/use-turn-into-project";
 
 const ICON_SIZE = 18;
 
@@ -33,17 +38,16 @@ export const COMMAND_MENU_ROUTE = {
   conversations: "/conversations",
   customize: "/customize",
   automations: automationListPath(),
-  mcp: "/mcp",
   settings: "/settings",
-  agentSettings: "/settings/agents",
-  llmSettings: "/settings/llm",
+  agentSettings: "/agents",
   metaLlmSettings: "/settings/meta-llm",
   condenserSettings: "/settings/condenser",
   agentContextSettings: "/settings/agent-context",
   verificationSettings: "/settings/verification",
+  conversationLimitsSettings: "/settings/conversation-limits",
   runtimeSettings: "/settings/runtime",
   appSettings: "/settings/app",
-  secretsSettings: "/settings/secrets",
+  experimentalSettings: "/settings/experimental",
 } as const;
 
 export type CommandMenuGroupId = "navigation" | "settings" | "actions";
@@ -51,18 +55,19 @@ export type CommandMenuItemId =
   | "new-chat"
   | "customize"
   | "automations"
-  | "mcp"
   | "settings"
   | "agent-settings"
-  | "llm-settings"
+  | "provider-connections-settings"
   | "meta-llm-settings"
   | "condenser-settings"
   | "agent-context-settings"
   | "verification-settings"
+  | "conversation-limits-settings"
   | "runtime-settings"
   | "app-settings"
-  | "secrets-settings"
-  | "toggle-sidebar";
+  | "experimental-settings"
+  | "toggle-sidebar"
+  | "turn-into-project";
 
 export interface CommandMenuItemDefinition {
   id: CommandMenuItemId;
@@ -117,9 +122,30 @@ export const COMMAND_MENU_GROUP_ORDER: CommandMenuGroupId[] = [
 
 export const createCommandMenuItems = ({
   toggleSidebar,
+  backendKind,
+  includeDesktopSidebarToggle,
+  turnIntoProject,
+  agentProfilesAvailable,
+  providerConnectionsAvailable = true,
 }: {
   toggleSidebar: () => void;
+  backendKind: BackendKind;
+  includeDesktopSidebarToggle: boolean;
+  agentProfilesAvailable: boolean;
+  providerConnectionsAvailable?: boolean;
+  /** The open conversation's Turn into project command, while Projects is on. */
+  turnIntoProject?: TurnIntoProjectCommand;
 }): CommandMenuItemDefinition[] => {
+  const desktopSidebarToggleItem: CommandMenuItemDefinition = {
+    id: "toggle-sidebar",
+    group: "actions",
+    titleKey: I18nKey.COMMAND_MENU$TOGGLE_SIDEBAR_TITLE,
+    descriptionKey: I18nKey.COMMAND_MENU$TOGGLE_SIDEBAR_DESCRIPTION,
+    keywordsKey: I18nKey.COMMAND_MENU$TOGGLE_SIDEBAR_KEYWORDS,
+    icon: <Keyboard size={ICON_SIZE} />,
+    perform: toggleSidebar,
+  };
+
   const items: CommandMenuItemDefinition[] = [
     {
       id: "new-chat",
@@ -155,15 +181,6 @@ export const createCommandMenuItems = ({
         ]
       : []),
     {
-      id: "mcp",
-      group: "navigation",
-      titleKey: I18nKey.COMMAND_MENU$MCP_TITLE,
-      descriptionKey: I18nKey.COMMAND_MENU$MCP_DESCRIPTION,
-      keywordsKey: I18nKey.COMMAND_MENU$MCP_KEYWORDS,
-      icon: <Wrench size={ICON_SIZE} />,
-      to: COMMAND_MENU_ROUTE.mcp,
-    },
-    {
       id: "settings",
       group: "settings",
       titleKey: I18nKey.COMMAND_MENU$SETTINGS_TITLE,
@@ -181,14 +198,17 @@ export const createCommandMenuItems = ({
       icon: <Bot size={ICON_SIZE} />,
       to: COMMAND_MENU_ROUTE.agentSettings,
     },
+    // Provider connections are listed and edited on the Agent page, below
+    // the agent profile list, so this entry lands where they are managed.
     {
-      id: "llm-settings",
+      id: "provider-connections-settings",
       group: "settings",
-      titleKey: I18nKey.COMMAND_MENU$LLM_SETTINGS_TITLE,
-      descriptionKey: I18nKey.COMMAND_MENU$LLM_SETTINGS_DESCRIPTION,
-      keywordsKey: I18nKey.COMMAND_MENU$LLM_SETTINGS_KEYWORDS,
-      icon: <Search size={ICON_SIZE} />,
-      to: COMMAND_MENU_ROUTE.llmSettings,
+      titleKey: I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_TITLE,
+      descriptionKey:
+        I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_DESCRIPTION,
+      keywordsKey: I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_KEYWORDS,
+      icon: <KeyRound size={ICON_SIZE} />,
+      to: COMMAND_MENU_ROUTE.agentSettings,
     },
     {
       id: "meta-llm-settings",
@@ -227,6 +247,15 @@ export const createCommandMenuItems = ({
       to: COMMAND_MENU_ROUTE.verificationSettings,
     },
     {
+      id: "conversation-limits-settings",
+      group: "settings",
+      titleKey: I18nKey.SETTINGS$NAV_CONVERSATION_LIMITS,
+      descriptionKey: I18nKey.SETTINGS$PAGE_CONVERSATION_LIMITS_SUBLINE,
+      keywordsKey: I18nKey.COMMAND_MENU$CONVERSATION_LIMITS_SETTINGS_KEYWORDS,
+      icon: <Gauge size={ICON_SIZE} />,
+      to: COMMAND_MENU_ROUTE.conversationLimitsSettings,
+    },
+    {
       id: "runtime-settings",
       group: "settings",
       titleKey: I18nKey.SETTINGS$NAV_RUNTIME,
@@ -245,34 +274,50 @@ export const createCommandMenuItems = ({
       to: COMMAND_MENU_ROUTE.appSettings,
     },
     {
-      id: "secrets-settings",
+      id: "experimental-settings",
       group: "settings",
-      titleKey: I18nKey.COMMAND_MENU$SECRETS_SETTINGS_TITLE,
-      descriptionKey: I18nKey.COMMAND_MENU$SECRETS_SETTINGS_DESCRIPTION,
-      keywordsKey: I18nKey.COMMAND_MENU$SECRETS_SETTINGS_KEYWORDS,
-      icon: <KeyRound size={ICON_SIZE} />,
-      to: COMMAND_MENU_ROUTE.secretsSettings,
+      titleKey: I18nKey.SETTINGS$NAV_EXPERIMENTAL,
+      descriptionKey: I18nKey.SETTINGS$PAGE_EXPERIMENTAL_SUBLINE,
+      keywordsKey: I18nKey.COMMAND_MENU$EXPERIMENTAL_SETTINGS_KEYWORDS,
+      icon: <FlaskConical size={ICON_SIZE} />,
+      to: COMMAND_MENU_ROUTE.experimentalSettings,
     },
-    {
-      id: "toggle-sidebar",
-      group: "actions",
-      titleKey: I18nKey.COMMAND_MENU$TOGGLE_SIDEBAR_TITLE,
-      descriptionKey: I18nKey.COMMAND_MENU$TOGGLE_SIDEBAR_DESCRIPTION,
-      keywordsKey: I18nKey.COMMAND_MENU$TOGGLE_SIDEBAR_KEYWORDS,
-      icon: <Keyboard size={ICON_SIZE} />,
-      perform: toggleSidebar,
-    },
+    ...(includeDesktopSidebarToggle ? [desktopSidebarToggleItem] : []),
+    ...(turnIntoProject
+      ? [
+          {
+            id: "turn-into-project",
+            group: "actions",
+            titleKey: turnIntoProjectLabel(turnIntoProject.action),
+            descriptionKey:
+              turnIntoProject.action === "open"
+                ? I18nKey.COMMAND_MENU$OPEN_ITS_PROJECT_DESCRIPTION
+                : I18nKey.COMMAND_MENU$TURN_INTO_PROJECT_DESCRIPTION,
+            keywordsKey: I18nKey.COMMAND_MENU$TURN_INTO_PROJECT_KEYWORDS,
+            icon: <FolderKanban size={ICON_SIZE} />,
+            perform: turnIntoProject.run,
+          } satisfies CommandMenuItemDefinition,
+        ]
+      : []),
   ];
 
   // Locked-to-Cloud (SaaS / self-hosted OHE) lists only the Application page;
   // the OHE settings shell owns the rest (OHE-3168).
   const isLockedToCloud = getLockedCloudHost() !== null;
   // Locally each agent profile has its own condenser.
-  const isCloud = getActiveBackend().backend.kind === "cloud";
+  const isCloud = backendKind === "cloud";
 
   return items.filter(
     (item) =>
-      (isCloud || item.to !== COMMAND_MENU_ROUTE.condenserSettings) &&
+      (isCloud ||
+        (item.to !== COMMAND_MENU_ROUTE.condenserSettings &&
+          item.to !== COMMAND_MENU_ROUTE.metaLlmSettings)) &&
+      (agentProfilesAvailable ||
+        item.to !== COMMAND_MENU_ROUTE.agentSettings) &&
+      (providerConnectionsAvailable ||
+        item.id !== "provider-connections-settings") &&
+      // Experimental features live on a local agent server.
+      (!isCloud || item.to !== COMMAND_MENU_ROUTE.experimentalSettings) &&
       (!isLockedToCloud ||
         item.group !== "settings" ||
         item.to === COMMAND_MENU_ROUTE.settings ||

@@ -1,9 +1,9 @@
 import React from "react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 import { extensionModuleCardPillClassName } from "#/utils/extension-module-card-classes";
+import { AppearancePortal } from "#/components/shared/appearance-portal";
 
 /** @deprecated Use {@link extensionModuleCardPillClassName} from `#/utils/extension-module-card-classes`. */
 export const SKILL_CARD_PILL_CLASS = extensionModuleCardPillClassName;
@@ -241,26 +241,25 @@ export function SkillCardPillRow({ pills, testId }: SkillCardPillRowProps) {
         ) : null}
       </div>
 
-      {isOverflowOpen &&
-        popoverBox &&
-        typeof document !== "undefined" &&
-        createPortal(
-          // Stop card-level click activation when interacting with the list.
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- dialog surface must swallow clicks
+      {isOverflowOpen && popoverBox && typeof document !== "undefined" && (
+        <AppearancePortal>
+          {/* Stop card-level click activation when interacting with the list. */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- dialog surface must swallow clicks */}
           <div
             ref={popoverRef}
             role="dialog"
             data-testid={`${testId}-overflow-popover`}
             className={cn(
-              "z-9999 flex w-max skill-pill-popover-width flex-col gap-1.5",
+              "z-9999 flex w-max skill-pill-popover-width flex-col gap-1.5 fixed top-(--overflow-popover-top) left-(--overflow-popover-left)",
               "rounded-md border border-border-subtle",
               "bg-surface p-2 shadow-lg",
             )}
-            style={{
-              position: "fixed",
-              top: popoverBox.top,
-              left: popoverBox.left,
-            }}
+            style={
+              {
+                "--overflow-popover-top": `${popoverBox.top}px`,
+                "--overflow-popover-left": `${popoverBox.left}px`,
+              } as React.CSSProperties
+            }
             onMouseDown={stopCardActivation}
             onClick={(event) => {
               event.preventDefault();
@@ -276,9 +275,9 @@ export function SkillCardPillRow({ pills, testId }: SkillCardPillRowProps) {
                 {pill.node}
               </div>
             ))}
-          </div>,
-          document.body,
-        )}
+          </div>
+        </AppearancePortal>
+      )}
     </div>
   );
 }

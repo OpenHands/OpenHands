@@ -3,13 +3,13 @@ name: pr
 # Lints PR titles (Conventional Commits) and applies `type:` labels that drive
 # release notes + the version release-please derives (OpenHands/release-actions).
 #
-# pull_request_target (not pull_request) so it also runs on fork PRs, where the
-# label step needs a writable token. Safe ONLY because the reusable workflow
-# never checks out PR code (reads the title from the payload) and this caller
-# does NOT pass `secrets: inherit` (so the App token stays out of scope). Don't
-# add a checkout step or `secrets: inherit`.
+# Plain pull_request: GitHub blocks pull_request_target in public repositories
+# by default since 2026-12-02. Fork and Dependabot PRs get a read-only token
+# here, so on those the title is linted and `pr label` (pr-label.yml) applies
+# the `type:` label afterwards. Don't add `secrets: inherit`: the title
+# workflow needs none.
 on:
-  pull_request_target:
+  pull_request:
     # synchronize: re-run on each push so the check stays green on release-please's
     # force-pushed release PR.
     types: [opened, edited, reopened, synchronize]

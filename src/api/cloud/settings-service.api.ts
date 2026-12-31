@@ -247,6 +247,57 @@ export interface CloudIntegrationsConfig {
    * for an OpenHands Enterprise install, or null when it reports neither.
    */
   deploymentMode: string | null;
+  /**
+   * Whether the instance's Settings > MCP page also lists organization MCP
+   * servers (`feature_flags.enable_org_mcp_servers`).
+   */
+  isOrgMcpServersEnabled: boolean;
+  /**
+   * Whether the self-hosted instance has Agent Profiles turned on
+   * (`feature_flags.enable_agent_profiles_page`). OpenHands Cloud reports it
+   * false and still runs profiles.
+   */
+  isAgentProfilesEnabled: boolean;
+  /**
+   * Whether the instance enables service accounts, and with them automations
+   * that run as a service account.
+   */
+  isServiceAccountsEnabled: boolean;
+  /**
+   * Whether git connections are individual rows (`feature_flags.enable_oauth_v2_login`),
+   * so a user can have several of one type, such as two GitLab hosts.
+   */
+  isOauthV2LoginEnabled: boolean;
+  /** Whether the instance enables Model Router profile switching. */
+  isModelRouterEnabled: boolean;
+  /** Whether the instance turns Factories on (`feature_flags.enable_factories`). */
+  isFactoriesEnabled: boolean;
+  /**
+   * Whether the instance turns factory dashboards on
+   * (`feature_flags.enable_factory_dashboards`).
+   */
+  isFactoryDashboardsEnabled?: boolean;
+  /**
+   * Whether the instance shows the Marketplace under Customize
+   * (`feature_flags.enable_marketplace`).
+   */
+  isMarketplaceEnabled?: boolean;
+  /**
+   * Whether Cloud-backed Canvas deployments should expose the unified Agent
+   * Profiles UI (`feature_flags.enable_unified_agent_profiles`).
+   */
+  isUnifiedAgentProfilesEnabled?: boolean;
+  /**
+   * Whether the instance serves organization-approved Apps
+   * (`feature_flags.enable_canvas_apps`).
+   */
+  isCanvasAppsEnabled?: boolean;
+  /**
+   * Whether a Super Admin turned All Hands Mode on for the instance
+   * (`feature_flags.enable_all_hands_mode`). An organization also has to turn
+   * it on: see `useAllHandsModeEnabled`.
+   */
+  isAllHandsModeEnabled?: boolean;
 }
 
 export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsConfig> {
@@ -259,6 +310,17 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
       enable_jira_dc?: boolean;
       enable_linear?: boolean;
       deployment_mode?: string;
+      enable_org_mcp_servers?: boolean;
+      enable_agent_profiles_page?: boolean;
+      enable_service_accounts?: boolean;
+      enable_oauth_v2_login?: boolean;
+      enable_model_router?: boolean;
+      enable_factories?: boolean;
+      enable_factory_dashboards?: boolean;
+      enable_marketplace?: boolean;
+      enable_unified_agent_profiles?: boolean;
+      enable_canvas_apps?: boolean;
+      enable_all_hands_mode?: boolean;
     };
   }>({
     backend,
@@ -272,6 +334,22 @@ export async function fetchCloudIntegrationsConfig(): Promise<CloudIntegrationsC
     isLinearEnabled: config.feature_flags?.enable_linear === true,
     isSlackEnabled: config.slack_enabled === true,
     deploymentMode: config.feature_flags?.deployment_mode ?? null,
+    isOrgMcpServersEnabled:
+      config.feature_flags?.enable_org_mcp_servers === true,
+    isAgentProfilesEnabled:
+      config.feature_flags?.enable_agent_profiles_page === true,
+    isServiceAccountsEnabled:
+      config.feature_flags?.enable_service_accounts === true,
+    isOauthV2LoginEnabled: config.feature_flags?.enable_oauth_v2_login === true,
+    isModelRouterEnabled: config.feature_flags?.enable_model_router === true,
+    isFactoriesEnabled: config.feature_flags?.enable_factories === true,
+    isFactoryDashboardsEnabled:
+      config.feature_flags?.enable_factory_dashboards === true,
+    isMarketplaceEnabled: config.feature_flags?.enable_marketplace === true,
+    isUnifiedAgentProfilesEnabled:
+      config.feature_flags?.enable_unified_agent_profiles === true,
+    isCanvasAppsEnabled: config.feature_flags?.enable_canvas_apps === true,
+    isAllHandsModeEnabled: config.feature_flags?.enable_all_hands_mode === true,
   };
 }
 

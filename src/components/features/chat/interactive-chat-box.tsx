@@ -17,6 +17,7 @@ import { isTaskPolling } from "#/utils/utils";
 import { setConversationState } from "#/utils/conversation-local-storage";
 
 interface InteractiveChatBoxProps {
+  inputRef?: React.RefObject<HTMLDivElement | null>;
   onSubmit: (message: string, images: File[], files: File[]) => void;
   disabled?: boolean;
   hasStartedConversation?: boolean;
@@ -28,6 +29,7 @@ interface InteractiveChatBoxProps {
 
 export function InteractiveChatBox({
   onSubmit,
+  inputRef,
   disabled = false,
   hasStartedConversation,
   showGitControlBar = true,
@@ -92,10 +94,6 @@ export function InteractiveChatBox({
     [handleInterceptedSubmit, persistDraft, routeConversationId],
   );
 
-  const handleSuggestionsClick = (suggestion: string) => {
-    handleSubmit(suggestion);
-  };
-
   const isDisabled =
     disabled ||
     curAgentState === AgentState.AWAITING_USER_CONFIRMATION ||
@@ -104,6 +102,7 @@ export function InteractiveChatBox({
   return (
     <div data-testid="interactive-chat-box">
       <CustomChatInput
+        inputRef={inputRef}
         disabled={isDisabled}
         isNewConversationPending={disabled}
         hasStartedConversation={hasStartedConversation}
@@ -113,8 +112,8 @@ export function InteractiveChatBox({
         onFilesPaste={handleUpload}
       />
       {showGitControlBar ? (
-        <div className="mt-3 pb-3" data-testid="chat-git-control-bar">
-          <GitControlBar onSuggestionsClick={handleSuggestionsClick} />
+        <div className="mt-2 pb-2" data-testid="chat-git-control-bar">
+          <GitControlBar />
         </div>
       ) : null}
     </div>

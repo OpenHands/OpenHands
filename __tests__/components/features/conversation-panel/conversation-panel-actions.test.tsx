@@ -1,4 +1,18 @@
-import { screen, waitFor, within, act } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  CONVERSATION_QUERY_KEYS,
+  DEFAULT_CONVERSATION_PAGE_SIZE,
+} from "#/hooks/query/query-keys";
+import { ConversationPanel } from "#/components/features/conversation-panel/conversation-panel";
+import { NavigationProvider } from "#/context/navigation-context";
+import {
+  screen,
+  waitFor,
+  within,
+  act,
+  fireEvent,
+} from "@testing-library/react";
+
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -27,6 +41,16 @@ import { ExecutionStatus } from "#/types/agent-server/core";
 import { useArchivedConversationsStore } from "#/stores/archived-conversations-store";
 import { usePinnedConversationsStore } from "#/stores/pinned-conversations-store";
 import { useConversationPanelPreferencesStore } from "#/stores/conversation-panel-preferences-store";
+import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
+
+const { translate } = vi.hoisted(() => ({ translate: (key: string) => key }));
+vi.mock("react-i18next", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react-i18next")>()),
+  useTranslation: () => ({
+    t: translate,
+    i18n: { language: "en", exists: () => false },
+  }),
+}));
 
 const mockStopConversationMutate = vi.fn();
 vi.mock("#/hooks/mutation/use-unified-stop-conversation", () => ({
@@ -40,6 +64,227 @@ vi.mock("#/utils/custom-toast-handlers", () => ({
 
 describe("ConversationPanel conversation actions", () => {
   setupConversationPanelTest();
+
+  it("inspects and deletes a corrupted row alongside an intact conversation", async () => {
+    const damaged = createMockConversation({
+      id: "1d5d3612-14f6-4730-86b3-62a74362659a",
+      title: "Fork from earlier message",
+      broken_reason: "state",
+    });
+    const intact = createMockConversation({
+      id: "intact",
+      title: "Keep this conversation",
+    });
+    const search = vi.mocked(
+      AgentServerConversationService.searchConversations,
+    );
+    search.mockResolvedValue({ items: [damaged, intact], next_page_id: null });
+    const deleteConversation = vi
+      .spyOn(AgentServerConversationService, "deleteConversation")
+      .mockImplementation(async () => {
+        search.mockResolvedValue({ items: [intact], next_page_id: null });
+      });
+    const user = userEvent.setup();
+    renderConversationPanel();
+
+    const summary = (
+      await screen.findByText("CONVERSATION_PANEL$CORRUPTED")
+    ).closest("summary")!;
+    await user.click(summary);
+    expect(
+      screen.getByText("CONVERSATION_PANEL$CORRUPTED_STATE"),
+    ).toBeVisible();
+    expect(screen.getByText(damaged.id)).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: "COMMON$DELETE_CONVERSATION" }),
+    );
+    await user.click(screen.getByTestId("confirm-button"));
+
+    await waitFor(() =>
+      expect(screen.queryByText(damaged.title!)).not.toBeInTheDocument(),
+    );
+    expect(deleteConversation).toHaveBeenCalledExactlyOnceWith(
+      damaged.id,
+      expect.objectContaining({ kind: "local" }),
+      { broken: true },
+    );
+    expect(screen.getByText(intact.title!)).toBeVisible();
+  });
+
+  it("starts the selected Cloud metadata request on navigation, but not a modified click", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <RouterStub />
+      </ActiveBackendProvider>,
+    );
+    const cards = await screen.findAllByTestId("conversation-card");
+    const link = cards[0].closest("a")!;
+    const cid = link
+      .getAttribute("href")!
+      .split("/conversations/")[1]
+      .split("?")[0];
+    vi.spyOn(
+      AgentServerConversationService,
+      "batchGetAppConversations",
+    ).mockResolvedValue([]);
+    fireEvent.click(link, { ctrlKey: true });
+    expect(
+      AgentServerConversationService.batchGetAppConversations,
+    ).not.toHaveBeenCalled();
+    fireEvent.click(link);
+    expect(
+      AgentServerConversationService.batchGetAppConversations,
+    ).toHaveBeenCalledWith([cid]);
+  });
+
+  it("shows startup activity on a pending launch and switches to its error indicator", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
+    const id = useConversationLaunchStore.getState().begin({
+      backendId: cloudBackend.id,
+      orgId: "org-2",
+      message: "Investigate the startup indicator",
+      files: [],
+    });
+    try {
+      renderWithProviders(
+        <ActiveBackendProvider>
+          <RouterStub />
+        </ActiveBackendProvider>,
+      );
+      expect(
+        await screen.findByRole("img", {
+          name: "CONVERSATION$STARTING_CONVERSATION",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("SIDEBAR$NEW_CHAT")).toHaveAttribute(
+        "aria-busy",
+        "true",
+      );
+      act(() =>
+        useConversationLaunchStore
+          .getState()
+          .update(id, { error: "Start failed" }),
+      );
+      expect(
+        screen.queryByRole("img", {
+          name: "CONVERSATION$STARTING_CONVERSATION",
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId("conversation-status-error"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Investigate the startup indicator"),
+      ).not.toHaveAttribute("aria-busy");
+    } finally {
+      act(() => useConversationLaunchStore.getState().remove(id));
+    }
+  });
+
+  it("keeps pending titles in retained cards until generation finishes", async () => {
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
+    const conversation = createMockConversation({
+      id: "title-transition",
+      title: "Review the login flow",
+      title_generation: {
+        status: "pending",
+        title: "Review the login flow",
+        deadline_at: new Date(Date.now() + 60000).toISOString(),
+      },
+    });
+    vi.mocked(
+      AgentServerConversationService.searchConversations,
+    ).mockResolvedValue({
+      items: [conversation],
+      next_page_id: null,
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    renderWithProviders(
+      <QueryClientProvider client={client}>
+        <ActiveBackendProvider>
+          <ConversationPanel />
+        </ActiveBackendProvider>
+      </QueryClientProvider>,
+    );
+    const card = await screen.findByTestId("conversation-card");
+    expect(within(card).getByText("SIDEBAR$NEW_CHAT")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    act(() =>
+      client.setQueryData(
+        CONVERSATION_QUERY_KEYS.paginated(
+          DEFAULT_CONVERSATION_PAGE_SIZE,
+          cloudBackend.id,
+          "org-2",
+        ),
+        {
+          pages: [
+            {
+              items: [
+                {
+                  ...conversation,
+                  title: "Login flow review",
+                  title_generation: {
+                    ...conversation.title_generation,
+                    status: "generated",
+                    title: "Login flow review",
+                  },
+                },
+              ],
+              next_page_id: null,
+            },
+          ],
+          pageParams: [null],
+        },
+      ),
+    );
+    expect(
+      await within(card).findByText("Login flow review"),
+    ).not.toHaveAttribute("aria-busy");
+  });
+
+  it("refreshes a retained row's relative timestamp as time passes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = Date.now();
+    vi.mocked(
+      AgentServerConversationService.searchConversations,
+    ).mockResolvedValue({
+      items: [
+        createMockConversation({
+          id: "clock",
+          updated_at: new Date(now - 120000).toISOString(),
+        }),
+      ],
+      next_page_id: null,
+    });
+    const navigate = vi.fn();
+    const panel = (isNavigating: boolean) => (
+      <NavigationProvider
+        value={{
+          currentPath: "/",
+          conversationId: null,
+          isNavigating,
+          navigate,
+        }}
+      >
+        <ConversationPanel />
+      </NavigationProvider>
+    );
+    const { rerender } = renderWithProviders(panel(false));
+    const [card] = await screen.findAllByTestId("conversation-card");
+    expect(card.querySelector("time")).toHaveTextContent("2m");
+
+    vi.setSystemTime(now + 120000);
+    rerender(panel(true));
+    expect(card.querySelector("time")).toHaveTextContent("4m");
+  });
 
   it("should cancel deleting a conversation", async () => {
     const user = userEvent.setup();
@@ -1216,7 +1461,114 @@ describe("ConversationPanel conversation actions", () => {
     ).not.toBeInTheDocument();
   });
 
-  describe("New Conversation in Sandbox", () => {
+  describe("Edit tags", () => {
+    const taggedConversation = () =>
+      createMockConversation({
+        id: "tagged",
+        title: "Tagged Conversation",
+        tags: { team: "web", acpserver: "codex" },
+      });
+
+    const openTagEditor = async (conversation: AppConversation) => {
+      vi.spyOn(
+        AgentServerConversationService,
+        "searchConversations",
+      ).mockResolvedValue({ items: [conversation], next_page_id: null });
+      const user = userEvent.setup();
+      renderWithProviders(
+        <ActiveBackendProvider>
+          <RouterStub />
+        </ActiveBackendProvider>,
+      );
+      const [card] = await screen.findAllByTestId("conversation-card");
+      await user.click(within(card).getByTestId("ellipsis-button"));
+      await user.click(screen.getByTestId("edit-tags-button"));
+      expect(
+        screen.getByTestId("edit-conversation-tags-modal"),
+      ).toBeInTheDocument();
+      return user;
+    };
+
+    it("keeps the editor open through Cancel, backdrop and Escape while a save is pending, shows its rejection, and closes after a retry", async () => {
+      let rejectSave: (error: Error) => void = () => {};
+      const saveSpy = vi
+        .spyOn(AgentServerConversationService, "saveConversationTagEdits")
+        .mockImplementationOnce(
+          () =>
+            new Promise<AppConversation>((_resolve, reject) => {
+              rejectSave = reject;
+            }),
+        )
+        .mockResolvedValueOnce(taggedConversation());
+      const user = await openTagEditor(taggedConversation());
+
+      await user.type(screen.getByTestId("new-tag-key-input"), "owner");
+      await user.click(screen.getByTestId("confirm-button"));
+      await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+      expect(screen.getByTestId("new-tag-key-input")).toBeDisabled();
+      expect(screen.getByTestId("remove-tag-team")).toBeDisabled();
+
+      fireEvent.click(screen.getByTestId("cancel-button"));
+      await user.click(document.querySelector(".bg-black.opacity-60")!);
+      await user.keyboard("{Escape}");
+
+      expect(
+        screen.getByTestId("edit-conversation-tags-modal"),
+      ).toBeInTheDocument();
+
+      await act(async () => {
+        rejectSave(new Error("Tag key owner is not allowed"));
+      });
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Tag key owner is not allowed",
+      );
+      expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
+      expect(screen.getByTestId("new-tag-key-input")).toBeEnabled();
+
+      await user.click(screen.getByTestId("confirm-button"));
+
+      await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(2));
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("edit-conversation-tags-modal"),
+        ).not.toBeInTheDocument();
+      });
+    });
+
+    it("offers Edit tags on Cloud and saves to the organization the editor opened in", async () => {
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
+      const saveSpy = vi
+        .spyOn(AgentServerConversationService, "saveConversationTagEdits")
+        .mockResolvedValueOnce(taggedConversation());
+      const user = await openTagEditor(taggedConversation());
+
+      await user.click(screen.getByTestId("remove-tag-team"));
+      await user.type(screen.getByTestId("new-tag-key-input"), "team");
+      await user.type(screen.getByTestId("new-tag-value-input"), "core");
+      await user.click(screen.getByTestId("confirm-button"));
+
+      await waitFor(() => {
+        expect(saveSpy).toHaveBeenCalledWith(
+          "tagged",
+          { team: "web", acpserver: "codex" },
+          { acpserver: "codex", team: "core" },
+          expect.objectContaining({
+            backend: expect.objectContaining({ id: cloudBackend.id }),
+            orgId: "org-2",
+          }),
+        );
+      });
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId("edit-conversation-tags-modal"),
+        ).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe("New Conversation", () => {
     // Sandboxes exist on Cloud backends only; the local adapter never sets a
     // sandbox id, so these rows render against the Cloud backend. The
     // provider is needed for the panel to see that backend when it launches.
@@ -1242,73 +1594,158 @@ describe("ConversationPanel conversation actions", () => {
       return user;
     };
 
-    it("starts a new conversation in the row's sandbox and opens it", async () => {
-      // Arrange
+    it.each([
+      {
+        option: "new-conversation-new-workspace-button",
+        sandboxWorkspace: "new",
+      },
+      {
+        option: "new-conversation-same-workspace-button",
+        sandboxWorkspace: "same",
+      },
+    ])(
+      "starts a $sandboxWorkspace workspace conversation from the row and opens it",
+      async ({ option, sandboxWorkspace }) => {
+        // Arrange
+        const navigate = vi.fn();
+        vi.spyOn(AgentProfilesService, "listProfiles").mockResolvedValue({
+          profiles: [],
+          active_agent_profile_id: null,
+        });
+        const startTask: AppConversationStartTask = {
+          id: "9f",
+          created_by_user_id: null,
+          status: "WORKING",
+          detail: null,
+          app_conversation_id: null,
+          agent_server_url: null,
+          request: {},
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+        const createSpy = vi
+          .spyOn(AgentServerConversationService, "createConversation")
+          .mockResolvedValue(startTask);
+        const user = await openRowMenu(
+          createMockConversation({
+            id: "sandboxed",
+            title: "Sandboxed Conversation",
+            sandbox_id: "oh-agent-server-abc",
+            sandbox_status: "RUNNING",
+          }),
+          navigate,
+        );
+
+        // Act
+        await user.click(screen.getByTestId("new-conversation-button"));
+        await user.click(screen.getByTestId(option));
+
+        // Assert: a top-level conversation (no parent) started from the row's
+        // conversation in its sandbox. The backend takes the repositories
+        // from that conversation, so none is sent.
+        await waitFor(() => {
+          expect(createSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              sandboxId: "oh-agent-server-abc",
+              sourceConversationId: "sandboxed",
+              sandboxWorkspace,
+              parentConversationId: undefined,
+              metadata: null,
+            }),
+          );
+        });
+        await waitFor(() => {
+          expect(navigate).toHaveBeenCalledWith("/conversations/task-9f");
+        });
+      },
+    );
+
+    it("uses the latest navigation guard when starting from a retained row", async () => {
+      const user = userEvent.setup();
       const navigate = vi.fn();
+      setRegisteredBackends([cloudBackend]);
+      setActiveSelection({ backendId: cloudBackend.id, orgId: "org-2" });
       vi.spyOn(AgentProfilesService, "listProfiles").mockResolvedValue({
         profiles: [],
         active_agent_profile_id: null,
       });
-      const startTask: AppConversationStartTask = {
-        id: "9f",
-        created_by_user_id: null,
-        status: "WORKING",
-        detail: null,
-        app_conversation_id: null,
-        agent_server_url: null,
-        request: {},
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      const createSpy = vi
-        .spyOn(AgentServerConversationService, "createConversation")
-        .mockResolvedValue(startTask);
-      const user = await openRowMenu(
-        createMockConversation({
-          id: "sandboxed",
-          title: "Sandboxed Conversation",
-          sandbox_id: "oh-agent-server-abc",
-          sandbox_status: "RUNNING",
-        }),
-        navigate,
-      );
-
-      // Act
-      await user.click(
-        screen.getByTestId("new-conversation-in-sandbox-button"),
-      );
-
-      // Assert: only the sandbox is reused, so the new conversation is a
-      // top-level one (no parent) with no repository checkout of its own.
-      await waitFor(() => {
-        expect(createSpy).toHaveBeenCalledWith(
-          expect.objectContaining({
-            sandboxId: "oh-agent-server-abc",
-            parentConversationId: undefined,
-            metadata: null,
+      vi.mocked(
+        AgentServerConversationService.searchConversations,
+      ).mockResolvedValue({
+        items: [
+          createMockConversation({
+            id: "guarded",
+            sandbox_id: "owned-sandbox",
+            sandbox_status: "RUNNING",
           }),
-        );
+        ],
+        next_page_id: null,
       });
-      await waitFor(() => {
-        expect(navigate).toHaveBeenCalledWith("/conversations/task-9f");
-      });
+      const create = vi
+        .spyOn(AgentServerConversationService, "createConversation")
+        .mockResolvedValue({
+          id: "guard-task",
+          created_by_user_id: null,
+          status: "WORKING",
+          detail: null,
+          app_conversation_id: null,
+          agent_server_url: null,
+          request: {},
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+      const panel = (isNavigating: boolean) => (
+        <ActiveBackendProvider>
+          <NavigationProvider
+            value={{
+              currentPath: "/",
+              conversationId: null,
+              isNavigating,
+              navigate,
+            }}
+          >
+            <RouterStub />
+          </NavigationProvider>
+        </ActiveBackendProvider>
+      );
+      const { rerender } = renderWithProviders(panel(false));
+      const [card] = await screen.findAllByTestId("conversation-card");
+      await user.click(within(card).getByTestId("ellipsis-button"));
+
+      rerender(panel(true));
+      await user.click(screen.getByTestId("new-conversation-button"));
+      await user.click(
+        screen.getByTestId("new-conversation-same-workspace-button"),
+      );
+      expect(create).not.toHaveBeenCalled();
+
+      rerender(panel(false));
+      await user.click(within(card).getByTestId("ellipsis-button"));
+      await user.click(screen.getByTestId("new-conversation-button"));
+      await user.click(
+        screen.getByTestId("new-conversation-same-workspace-button"),
+      );
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ sandboxId: "owned-sandbox" }),
+      );
     });
 
-    it("offers no sandbox item for a conversation without a sandbox", async () => {
+    it("offers no New Conversation item for a conversation without a sandbox", async () => {
       // Arrange + Act
       await openRowMenu(
         createMockConversation({ id: "no-sandbox", sandbox_id: null }),
       );
 
-      // Assert: the menu opened, but without the sandbox item.
+      // Assert: the menu opened, but without the New Conversation item.
       expect(screen.getByTestId("edit-button")).toBeInTheDocument();
       expect(
-        screen.queryByTestId("new-conversation-in-sandbox-button"),
+        screen.queryByTestId("new-conversation-button"),
       ).not.toBeInTheDocument();
     });
 
     it.each<SandboxStatus>(["MISSING", "ERROR"])(
-      "offers no sandbox item when the sandbox is %s",
+      "offers no New Conversation item when the sandbox is %s",
       async (sandboxStatus) => {
         // Arrange: a MISSING runtime is only listed with archived rows shown.
         useConversationPanelPreferencesStore.setState({
@@ -1327,7 +1764,7 @@ describe("ConversationPanel conversation actions", () => {
         // Assert
         expect(screen.getByTestId("edit-button")).toBeInTheDocument();
         expect(
-          screen.queryByTestId("new-conversation-in-sandbox-button"),
+          screen.queryByTestId("new-conversation-button"),
         ).not.toBeInTheDocument();
       },
     );

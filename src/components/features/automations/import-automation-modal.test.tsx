@@ -109,6 +109,44 @@ describe("ImportAutomationModal", () => {
     expect(markup).toContain('data-testid="import-automation-confirm"');
   });
 
+  it("previews the entrypoint instead of a prompt for a script automation", () => {
+    const markup = renderToStaticMarkup(
+      <ImportAutomationModal
+        isOpen
+        spec={{
+          ...spec,
+          prompt: null,
+          plugins: undefined,
+          script: { entrypoint: "python3 main.py", tarball_base64: "H4sIAA==" },
+        }}
+        isImporting={false}
+        onClose={vi.fn()}
+        onImport={vi.fn()}
+        onFile={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain(I18nKey.AUTOMATIONS$DETAIL$SCRIPT);
+    expect(markup).toContain("python3 main.py");
+    expect(markup).not.toContain(I18nKey.AUTOMATIONS$PROMPT);
+  });
+
+  it("previews the run budget the import keeps", () => {
+    const markup = renderToStaticMarkup(
+      <ImportAutomationModal
+        isOpen
+        spec={{ ...spec, max_budget_per_run: 0.025 }}
+        isImporting={false}
+        onClose={vi.fn()}
+        onImport={vi.fn()}
+        onFile={vi.fn()}
+      />,
+    );
+
+    expect(markup).toContain(I18nKey.AUTOMATIONS$DETAIL$RUN_BUDGET);
+    expect(markup).toContain("$0.025");
+  });
+
   it("does not render when closed", () => {
     const markup = renderToStaticMarkup(
       <ImportAutomationModal

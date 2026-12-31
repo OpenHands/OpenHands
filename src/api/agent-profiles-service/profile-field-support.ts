@@ -1,6 +1,6 @@
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 
-/** Local only: cloud launches do not enforce a profile's secret scope yet. */
+/** Cloud support is determined by the profile editor's launch-options response. */
 export function agentProfileSupportsSecretRefs(): boolean {
   return getActiveBackend().backend.kind !== "cloud";
 }
