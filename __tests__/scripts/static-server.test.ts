@@ -159,6 +159,7 @@ describe("static-server.mjs", () => {
           .match(/http:\/\/\S+/)?.[0];
         if (!url) throw new Error("Missing static server URL");
         const advertised = new URL(url);
+        expect(advertised.hostname).toBe(host === "::1" ? "[::1]" : host);
         expect(advertised.port).toBe(new URL(origin).port);
         expect(advertised.pathname).toBe("/canvas/");
         const { status, body } = await getText(url);
