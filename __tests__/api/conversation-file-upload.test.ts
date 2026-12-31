@@ -268,4 +268,24 @@ describe("uploadFilesToConversation", () => {
     expect(result.uploaded_files).toEqual(files.map((file) => file.name));
     expect(result.skipped_files).toEqual([]);
   });
+
+  it("disambiguates duplicate attachment filenames in the same batch", async () => {
+    const result = await uploadFilesToConversation("conv-1", [
+      makeFile("config.json"),
+      makeFile("config.json"),
+      makeFile("notes.txt"),
+    ]);
+
+    expect(fileUploadMock).toHaveBeenCalledTimes(3);
+    const uploadedPaths = fileUploadMock.mock.calls.map((call) => call[1]);
+    expect(uploadedPaths[0]).toMatch(/config\.json$/);
+    expect(uploadedPaths[1]).toMatch(/config-1\.json$/);
+    expect(uploadedPaths[2]).toMatch(/notes\.txt$/);
+    expect(result.uploaded_files).toEqual([
+      "config.json",
+      "config-1.json",
+      "notes.txt",
+    ]);
+    expect(result.skipped_files).toEqual([]);
+  });
 });
