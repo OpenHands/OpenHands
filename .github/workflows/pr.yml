@@ -1,21 +1,35 @@
 name: pr
 
-# Lints PR titles (Conventional Commits) and applies `type:` labels that drive
-# release notes + the version release-please derives (OpenHands/release-actions).
-#
-# Plain pull_request: GitHub blocks pull_request_target in public repositories
-# by default since 2026-12-02. Fork and Dependabot PRs get a read-only token
-# here, so on those the title is linted and `pr label` (pr-label.yml) applies
-# the `type:` label afterwards. Don't add `secrets: inherit`: the title
-# workflow needs none.
+# Validate titles with a read-only token, including fork and Dependabot PRs.
+# pr-label.yml applies release type labels separately with a writable token.
+# Neither workflow checks out or executes PR code.
 on:
   pull_request:
     # synchronize: re-run on each push so the check stays green on release-please's
     # force-pushed release PR.
     types: [opened, edited, reopened, synchronize]
 
+permissions:
+  pull-requests: read
+
 jobs:
   pr-title:
-    permissions:
-      pull-requests: write
-    uses: OpenHands/release-actions/.github/workflows/pr-title.yml@main
+    name: Lint PR title (conventional)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            perf
+            docs
+            chore
+            build
+            ci
+            refactor
+            style
+            test
+            revert

@@ -1,21 +1,65 @@
 name: pr label
 
-# Applies the `type:` label on fork and Dependabot PRs, where `pr` runs on
-# plain pull_request with a read-only token and can only lint the title.
-# workflow_run runs this file from main, in the base repository, with a
-# writable token. Safe because the reusable workflow never checks out PR code
-# and reads the PR's title from GitHub's API. Don't add `secrets: inherit`.
+# Runs from main with a writable token, without checking out or running PR code.
+# Read the current title through GitHub's API, never from a downloaded artifact.
 on:
   workflow_run:
     workflows: [pr]
     types: [completed]
 
 jobs:
-  pr-title:
+  label:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      (github.event.workflow_run.head_repository.full_name != github.repository ||
-      github.event.workflow_run.actor.login == 'dependabot[bot]')
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
     permissions:
       pull-requests: write
-    uses: OpenHands/release-actions/.github/workflows/pr-title.yml@main
+    steps:
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+            // Fork workflow runs can have an empty pull_requests array.
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              owner, repo, state: 'open',
+              head: `${run.head_repository.owner.login}:${run.head_branch}`,
+              per_page: 100,
+            });
+            const pr = pulls.find(pull =>
+              pull.head.sha === run.head_sha &&
+              pull.head.repo?.full_name === run.head_repository.full_name
+            );
+            if (!pr) {
+              core.info(`No open PR at ${run.head_sha}; nothing to do.`);
+              return;
+            }
+
+            const types = new Set([
+              'feat', 'fix', 'perf', 'docs', 'chore', 'build',
+              'ci', 'refactor', 'style', 'test', 'revert',
+            ]);
+            const match = pr.title.match(/^(\w+)(?:\([^)]*\))?(!)?:/);
+            const type = match?.[1].toLowerCase();
+            if (!types.has(type)) {
+              core.setFailed('Current PR title has no recognized conventional type.');
+              return;
+            }
+            const desired = `type: ${type}`;
+            const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
+              owner, repo, issue_number: pr.number, per_page: 100,
+            });
+            const managed = new Set([...types].map(value => `type: ${value}`));
+            for (const label of labels) {
+              if (label.name !== desired && managed.has(label.name)) {
+                await github.rest.issues.removeLabel({
+                  owner, repo, issue_number: pr.number, name: label.name,
+                });
+              }
+            }
+            await github.rest.issues.addLabels({
+              owner, repo, issue_number: pr.number, labels: [desired],
+            });
+            core.info(`Applied "${desired}" to PR #${pr.number}.`);
