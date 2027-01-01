@@ -424,6 +424,7 @@ export interface FactoryInstalledMetricCard {
     window?: string | null;
     group_by?: string | null;
     headline?: string | null;
+    compare?: string | null;
     max_rows?: number | null;
   } | null;
 }
