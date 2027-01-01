@@ -25,7 +25,10 @@ import {
 } from "#/manifests/automation-interface";
 import { getLockedCloudHost } from "#/api/agent-server-config";
 import type { BackendKind } from "#/api/backend-registry/types";
-import { LOCKED_CLOUD_SETTINGS_NAV_PATH } from "#/constants/settings-nav";
+import {
+  LOCKED_CLOUD_SETTINGS_NAV_PATH,
+  PROVIDER_CONNECTIONS_HASH,
+} from "#/constants/settings-nav";
 import { isApplePlatform } from "#/utils/utils";
 import {
   turnIntoProjectLabel,
@@ -126,13 +129,13 @@ export const createCommandMenuItems = ({
   includeDesktopSidebarToggle,
   turnIntoProject,
   agentProfilesAvailable,
-  providerConnectionsAvailable = true,
+  providerConnectionsAvailable,
 }: {
   toggleSidebar: () => void;
   backendKind: BackendKind;
   includeDesktopSidebarToggle: boolean;
   agentProfilesAvailable: boolean;
-  providerConnectionsAvailable?: boolean;
+  providerConnectionsAvailable: boolean;
   /** The open conversation's Turn into project command, while Projects is on. */
   turnIntoProject?: TurnIntoProjectCommand;
 }): CommandMenuItemDefinition[] => {
@@ -198,8 +201,6 @@ export const createCommandMenuItems = ({
       icon: <Bot size={ICON_SIZE} />,
       to: COMMAND_MENU_ROUTE.agentSettings,
     },
-    // Provider connections are listed and edited on the Agent page, below
-    // the agent profile list, so this entry lands where they are managed.
     {
       id: "provider-connections-settings",
       group: "settings",
@@ -208,7 +209,7 @@ export const createCommandMenuItems = ({
         I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_DESCRIPTION,
       keywordsKey: I18nKey.COMMAND_MENU$PROVIDER_CONNECTIONS_SETTINGS_KEYWORDS,
       icon: <KeyRound size={ICON_SIZE} />,
-      to: COMMAND_MENU_ROUTE.agentSettings,
+      to: `${COMMAND_MENU_ROUTE.agentSettings}${PROVIDER_CONNECTIONS_HASH}`,
     },
     {
       id: "meta-llm-settings",
@@ -313,7 +314,8 @@ export const createCommandMenuItems = ({
         (item.to !== COMMAND_MENU_ROUTE.condenserSettings &&
           item.to !== COMMAND_MENU_ROUTE.metaLlmSettings)) &&
       (agentProfilesAvailable ||
-        item.to !== COMMAND_MENU_ROUTE.agentSettings) &&
+        (item.id !== "agent-settings" &&
+          item.id !== "provider-connections-settings")) &&
       (providerConnectionsAvailable ||
         item.id !== "provider-connections-settings") &&
       // Experimental features live on a local agent server.

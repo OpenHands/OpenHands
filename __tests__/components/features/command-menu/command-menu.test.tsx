@@ -309,7 +309,7 @@ describe("CommandMenu", () => {
 
     await userEvent.click(option);
 
-    expect(navigate).toHaveBeenCalledWith(COMMAND_MENU_ROUTE.agentSettings);
+    expect(navigate).toHaveBeenCalledWith("/agents#provider-connections");
   });
 
   it("keeps translated search fields separated", async () => {

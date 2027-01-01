@@ -1,24 +1,25 @@
-import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "test-utils";
 import { AgentProfilesLocalView } from "#/components/features/settings/agent-profiles/agent-profiles-local-view";
 import * as activeBackendContext from "#/contexts/active-backend-context";
 import * as useAgentProfilesHook from "#/hooks/query/use-agent-profiles";
-import * as useLlmProfilesHook from "#/hooks/query/use-llm-profiles";
-import * as useCanManageOrgProfilesHook from "#/hooks/use-can-manage-org-profiles";
+import ProfilesService from "#/api/profiles-service/profiles-service.api";
+import { MemoryRouter, Link } from "react-router";
+import AgentsRoute from "#/routes/agent-profiles-settings";
+import * as orgService from "#/api/cloud/organization-service.api";
 import ProviderConnectionsService, {
   type ProviderConnection,
 } from "#/api/provider-connections-service/provider-connections-service.api";
 import type { Backend } from "#/api/backend-registry/types";
 
-// These tests mount the real `/settings/agents` list view
-// (`AgentProfilesLocalView`, the component `AgentProfilesSettingsRoute`
+// These tests mount the real `/agents` list view
+// (`AgentProfilesLocalView`, the component `AgentsRoute`
 // renders). The editor path is not exercised, so the heavy neighbours are
 // stubbed: the connection modals' provider/model catalogue. The model list is
 // a module-level array so its reference is stable across renders.
-vi.mock("#/hooks/use-can-manage-org-profiles", () => ({
-  useCanManageOrgProfiles: vi.fn(),
-}));
+
 vi.mock("#/contexts/active-backend-context", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("#/contexts/active-backend-context")>();
@@ -29,7 +30,7 @@ vi.mock("#/hooks/query/use-search-providers", () => ({
 }));
 const STUB_MODELS: unknown[] = [];
 vi.mock("#/hooks/query/use-agent-profiles");
-vi.mock("#/hooks/query/use-llm-profiles");
+
 vi.mock("#/hooks/query/use-provider-models", () => ({
   useProviderModels: () => ({ data: STUB_MODELS, isLoading: false }),
 }));
@@ -60,9 +61,6 @@ const providerConnection: ProviderConnection = {
 };
 
 const useActiveBackendMock = vi.mocked(activeBackendContext.useActiveBackend);
-const useCanManageOrgProfilesMock = vi.mocked(
-  useCanManageOrgProfilesHook.useCanManageOrgProfiles,
-);
 
 function stubBackend(backend: Backend, orgId: string | null) {
   useActiveBackendMock.mockReturnValue({
@@ -81,20 +79,14 @@ function stubLists() {
     isSuccess: true,
     refetch: vi.fn(),
   } as unknown as ReturnType<typeof useAgentProfilesHook.useAgentProfiles>);
-  vi.mocked(useLlmProfilesHook.useLlmProfiles).mockReturnValue({
-    data: { profiles: [], active_profile: null },
-    isLoading: false,
-    error: null,
-    isError: false,
-    isFetching: false,
-    isSuccess: true,
-    refetch: vi.fn(),
-  } as unknown as ReturnType<typeof useLlmProfilesHook.useLlmProfiles>);
+  vi.spyOn(ProfilesService, "listProfiles").mockResolvedValue({
+    profiles: [],
+    active_profile: null,
+  });
 }
 
 beforeEach(() => {
   stubLists();
-  useCanManageOrgProfilesMock.mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -121,27 +113,43 @@ describe("provider connections gating on the agent profiles page", () => {
       screen.queryByTestId("provider-connections-management"),
     ).not.toBeInTheDocument();
     expect(listSpy).not.toHaveBeenCalled();
+    expect(ProfilesService.listProfiles).not.toHaveBeenCalled();
   });
 
-  it("lists connections on a cloud backend with an organization bound", async () => {
+  it("waits for Cloud management permission before fetching either list", async () => {
     // Arrange
     stubBackend(cloudBackend, "org-1");
+    let grant!: () => void;
+    vi.spyOn(orgService, "getCloudOrganizationMe").mockReturnValue(
+      new Promise((resolve) => {
+        grant = () => resolve({ orgId: "org-1", userId: "u", role: "admin" });
+      }),
+    );
     vi.spyOn(ProviderConnectionsService, "list").mockResolvedValue([
       providerConnection,
     ]);
 
     renderWithProviders(<AgentProfilesLocalView />);
+    expect(ProviderConnectionsService.list).not.toHaveBeenCalled();
+    expect(ProfilesService.listProfiles).not.toHaveBeenCalled();
+    grant();
 
     // Assert
     expect(
       await screen.findByTestId("provider-connection-row"),
     ).toBeInTheDocument();
+    expect(ProfilesService.listProfiles).toHaveBeenCalled();
   });
 
   it("hides connections from a cloud member who cannot manage profiles", async () => {
     // Arrange
     stubBackend(cloudBackend, "org-1");
-    useCanManageOrgProfilesMock.mockReturnValue(false);
+    vi.spyOn(orgService, "getCloudOrganizationMe").mockResolvedValue({
+      orgId: "org-1",
+      userId: "u",
+      role: "member",
+      permissions: [],
+    });
     vi.spyOn(ProviderConnectionsService, "list").mockResolvedValue([
       providerConnection,
     ]);
@@ -153,6 +161,39 @@ describe("provider connections gating on the agent profiles page", () => {
     expect(
       screen.queryByTestId("provider-connections-management"),
     ).not.toBeInTheDocument();
+    expect(ProviderConnectionsService.list).not.toHaveBeenCalled();
+    expect(ProfilesService.listProfiles).not.toHaveBeenCalled();
+  });
+
+  it("scrolls to connections on direct and repeated navigation, not plain Agents", async () => {
+    stubBackend(localBackend, null);
+    vi.spyOn(ProviderConnectionsService, "list").mockResolvedValue([]);
+    const scroll = vi
+      .spyOn(HTMLElement.prototype, "scrollIntoView")
+      .mockClear();
+    const agents = "/agents";
+    const target = "/agents#provider-connections";
+    renderWithProviders(
+      <MemoryRouter initialEntries={[target]}>
+        <Link to={agents}>{agents}</Link>
+        <Link to={target}>{target}</Link>
+        <AgentsRoute />
+      </MemoryRouter>,
+    );
+    const expectScroll = async () => {
+      const section = await screen.findByTestId(
+        "provider-connections-management",
+      );
+      await waitFor(() => expect(scroll.mock.contexts).toContain(section));
+      scroll.mockClear();
+    };
+    await expectScroll();
+    await userEvent.click(screen.getByText(agents));
+    expect(scroll).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByText(target));
+    await expectScroll();
+    await userEvent.click(screen.getByText(target));
+    await expectScroll();
   });
 
   it("lists connections on a local backend for every user", async () => {
