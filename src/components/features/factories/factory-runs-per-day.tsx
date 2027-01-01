@@ -13,6 +13,7 @@ import {
 } from "#/hooks/query/use-factory-runs-per-day";
 import { I18nKey } from "#/i18n/declaration";
 import type { Automation } from "#/types/automation";
+import type { CardSize } from "#/components/features/factories/factory-cards";
 import { cn } from "#/utils/utils";
 
 const TEST_ID = "factory-overview-runs-per-day";
@@ -37,9 +38,11 @@ const Swatch = ({ color }: { color: string }) => (
 export function FactoryRunsPerDay({
   automations,
   isLoading: isLoadingAutomations,
+  size,
 }: {
   automations: readonly Automation[];
   isLoading: boolean;
+  size: CardSize;
 }) {
   const { t, i18n } = useTranslation("openhands");
   const { days, isLoading, isError } = useFactoryRunsPerDay(automations);
@@ -116,14 +119,17 @@ export function FactoryRunsPerDay({
         firstLabel={date(first.day)}
         lastLabel={date(last.day)}
       />
-      <div className="mt-2 flex justify-end gap-3 text-xs text-muted">
-        {series.map(({ id, label, color }) => (
-          <span key={id} className="flex items-center gap-1.5">
-            <Swatch color={color} />
-            {label}
-          </span>
-        ))}
-      </div>
+      {/* A Small card has no height to spare; the tooltips name the series. */}
+      {size === "small" ? null : (
+        <div className="mt-2 flex justify-end gap-3 text-xs text-muted">
+          {series.map(({ id, label, color }) => (
+            <span key={id} className="flex items-center gap-1.5">
+              <Swatch color={color} />
+              {label}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
 } from "#/components/features/factories/factory-card-options";
 import {
   findFactoryCard,
+  type CardSize,
   type DropPlace,
   type FactoryCard,
   type MetricFactoryCard,
@@ -240,12 +241,14 @@ export function FactoryRunOverview({
     card: FactoryCard,
     placementId: string,
     title: string,
+    size: CardSize,
   ) => {
     if (card.kind === "runs-per-day") {
       return (
         <FactoryRunsPerDay
           automations={automations}
           isLoading={isListLoading}
+          size={size}
         />
       );
     }
@@ -341,7 +344,12 @@ export function FactoryRunOverview({
                 layout.move(id, step);
               }}
             >
-              {renderBody(card, placementId, cardTitle(card, entry))}
+              {renderBody(
+                card,
+                placementId,
+                cardTitle(card, entry),
+                entry.size,
+              )}
             </FactoryCardFrame>
           ) : null;
         })}
