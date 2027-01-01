@@ -167,7 +167,9 @@ export function ChatInputAgentModelPicker({
 
   const hasLlmSurface =
     pickerKind === "model"
-      ? Boolean(modelState.displayModel)
+      ? // An ACP conversation can have a null llm_model while its session has
+        // already reported selectable models (#19429).
+        Boolean(modelState.displayModel) || modelState.showAcpPicker
       : !llmProfileState.isLoading &&
         (llmProfileState.profiles.length > 0 ||
           Boolean(onAddProfileToConversation));
@@ -266,7 +268,13 @@ export function ChatInputAgentModelPicker({
       ) {
         return modelState.displayModel.slice(0, -(acpEffortLabel.length + 3));
       }
-      return modelState.displayModel;
+      return (
+        modelState.displayModel ??
+        (modelState.showAcpPicker
+          ? (modelState.agentDefaultLabel ??
+            t(I18nKey.SETTINGS$AGENT_MODEL_AGENT_DEFAULT))
+          : null)
+      );
     }
     return (
       llmProfileState.currentProfileName ??
