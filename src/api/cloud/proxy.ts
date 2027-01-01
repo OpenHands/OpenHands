@@ -1,3 +1,4 @@
+import { HttpError } from "@openhands/typescript-client";
 import type { CloudRequestOptions } from "@openhands/typescript-client/clients";
 import type { Backend } from "../backend-registry/types";
 import {
@@ -69,16 +70,27 @@ function streamRequestHeaders(
   };
 }
 
-async function streamError(response: Response) {
-  let body: string;
+async function streamError(response: Response): Promise<HttpError> {
+  let rawBody: string;
   try {
-    body = await response.text();
+    rawBody = await response.text();
   } catch {
-    body = "";
+    rawBody = "";
   }
-  return new Error(
+  let parsedBody: unknown = rawBody;
+  if (rawBody) {
+    try {
+      parsedBody = JSON.parse(rawBody);
+    } catch {
+      parsedBody = rawBody;
+    }
+  }
+  return new HttpError(
+    response.status,
+    response.statusText,
+    parsedBody,
     `Cloud proxy stream failed (${response.status} ${response.statusText})${
-      body ? `: ${body}` : ""
+      rawBody ? `: ${rawBody}` : ""
     }`,
   );
 }
