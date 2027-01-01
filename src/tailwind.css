@@ -1609,6 +1609,24 @@ code .token {
   margin-top: 5px;
 }
 
+/* Native folder previews stay under body without becoming Canvas roots themselves.
+   Standalone body scoping is preserved; embedded roots do not scope the clone.
+   Only this shell receives defaults. The separate alpha token prevents color minification
+   from quantizing .35 to 8-bit hex; inline var() bindings retain renderer cascade. */
+[data-agent-server-ui-drag-image] {
+  --folder-drag-image-position: fixed;
+  --folder-drag-image-top: 0;
+  --folder-drag-image-left: -9999px;
+  --folder-drag-image-margin: 0;
+  --folder-drag-image-pointer-events: none;
+  --folder-drag-image-radius: 0.5rem;
+  --folder-drag-image-padding: 0.25rem;
+  --folder-drag-image-background: var(--oh-surface-raised);
+  --folder-drag-image-shadow-alpha: 0.35;
+  --folder-drag-image-shadow: 0 8px 24px
+    rgba(0, 0, 0, var(--folder-drag-image-shadow-alpha));
+}
+
 /* Keep the managed-agent chooser bounded independently of session count. */
 @utility managed-agent-menu-height {
   max-height: 40vh;

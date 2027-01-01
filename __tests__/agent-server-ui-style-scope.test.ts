@@ -15,6 +15,35 @@ describe("transformAgentServerUISelector", () => {
     ).toBe(`${AGENT_SERVER_UI_SCOPE_SELECTOR} .button-base`);
   });
 
+  it("keeps only the exact owned drag-image shell outside the root", () => {
+    const selector = "[data-agent-server-ui-drag-image]";
+    expect(
+      transformAgentServerUISelector(
+        AGENT_SERVER_UI_SCOPE_SELECTOR,
+        selector,
+        `${AGENT_SERVER_UI_SCOPE_SELECTOR} ${selector}`,
+      ),
+    ).toBe(selector);
+  });
+
+  it.each([
+    "[data-agent-server-ui-drag-image] .truncate",
+    "[data-agent-server-ui-drag-image]:hover",
+    "[data-agent-server-ui-drag-image-other]",
+    '[data-agent-server-ui-drag-image="true"]',
+    ".host [data-agent-server-ui-drag-image]",
+    ".other",
+  ])("still scopes selectors other than the exact shell: %s", (selector) => {
+    const prefixed = `${AGENT_SERVER_UI_SCOPE_SELECTOR} ${selector}`;
+    expect(
+      transformAgentServerUISelector(
+        AGENT_SERVER_UI_SCOPE_SELECTOR,
+        selector,
+        prefixed,
+      ),
+    ).toBe(prefixed);
+  });
+
   it("replaces :host selectors with the scoped root", () => {
     expect(
       transformAgentServerUISelector(
