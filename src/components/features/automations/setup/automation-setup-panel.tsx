@@ -1092,6 +1092,10 @@ export function AutomationSetupPanel({
   } = form;
   const isEventSelectionMissing =
     triggerKind === "event" && parseAutomationEventKeys(eventKey).length === 0;
+  const isOnceScheduleMissing =
+    triggerKind === "cron" &&
+    frequency === "once" &&
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(scheduleDateTime.trim());
   const eventTypeOptions =
     reportedEventKeys(deploymentCapabilities.data, eventSource) ?? [];
   const hasExistingCustomBundle = Boolean(
@@ -1816,7 +1820,7 @@ export function AutomationSetupPanel({
     });
   };
   const validateRequiredFields = (): boolean => {
-    if (isEventSelectionMissing) return false;
+    if (isEventSelectionMissing || isOnceScheduleMissing) return false;
     const runBudgetProblem = runBudgetError ?? runBudgetNotice;
     if (runBudgetProblem) {
       setStatusMessage({ kind: "error", text: runBudgetProblem });
@@ -1878,7 +1882,13 @@ export function AutomationSetupPanel({
     return true;
   };
   const handleSaveDraft = async () => {
-    if (isEventSelectionMissing || runBudgetError || runBudgetBlocked) return;
+    if (
+      isEventSelectionMissing ||
+      isOnceScheduleMissing ||
+      runBudgetError ||
+      runBudgetBlocked
+    )
+      return;
     setIsSubmitting(true);
     setSaveState("saving");
     try {
