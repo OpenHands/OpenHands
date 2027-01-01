@@ -1,4 +1,10 @@
-import { createElement, useMemo, useRef, useState } from "react";
+import {
+  createElement,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import {
@@ -35,6 +41,7 @@ import { McpLogoBadge } from "#/components/features/mcp-logo-badge";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsDropdownInput } from "#/components/features/settings/settings-dropdown-input";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
+import { useDockedCardReserve } from "#/hooks/use-docked-card-reserve";
 import { I18nKey } from "#/i18n/declaration";
 import { buildAssistedMessage } from "#/manifests/automation-setup";
 import { useStartSetupConversation } from "#/manifests/manifest-actions";
@@ -123,6 +130,7 @@ export function TemplateSetupPage({
   const startConversation = useStartSetupConversation(setup.visibleFields);
   const assistedLaunchInFlight = useRef(false);
   const [isAskingForHelp, setIsAskingForHelp] = useState(false);
+  const { dockRef, dockHeight } = useDockedCardReserve();
   const catalogEntry = useMemo(() => findCatalogEntry(entry.id), [entry.id]);
 
   const customizedDraft = useMemo(
@@ -241,8 +249,15 @@ export function TemplateSetupPage({
         ) : null}
       </AutomationPageHeader>
 
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="automation-setup-scroll-gutter custom-scrollbar-always min-h-0 flex-1 overflow-y-auto px-5 pb-52 pt-8">
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        style={
+          {
+            "--automation-setup-dock-height": dockHeight,
+          } as CSSProperties
+        }
+      >
+        <div className="automation-setup-scroll-gutter automation-setup-dock-reserve custom-scrollbar-always min-h-0 flex-1 overflow-y-auto px-5 pt-8">
           <div className="automation-setup-content mx-auto flex w-full min-w-0 flex-col gap-6">
             <TemplateHero entry={entry} catalogEntry={catalogEntry} />
 
@@ -284,6 +299,7 @@ export function TemplateSetupPage({
         <div className="automation-setup-scroll-gutter custom-scrollbar-always pointer-events-none absolute inset-0 z-20 overflow-y-scroll px-5 [&::-webkit-scrollbar-thumb]:bg-transparent">
           <div className="automation-setup-content relative mx-auto h-full w-full min-w-0">
             <div
+              ref={dockRef}
               data-testid="template-setup-docked-composer"
               className="automation-setup-composer-dock pointer-events-auto absolute inset-x-0 bottom-5"
             >
