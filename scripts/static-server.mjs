@@ -107,6 +107,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     vscodeBasePath: null,
     // Also settable via the --disable-telemetry flag below.
     disableTelemetry: isEnvFlagEnabled(env.AGENT_CANVAS_DISABLE_TELEMETRY),
+    skipOnboarding: isEnvFlagEnabled(env.AGENT_CANVAS_SKIP_ONBOARDING),
     // Resolved after the argument loop so a bad policy cannot break --help.
     featurePolicy: null,
   };
@@ -169,6 +170,9 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
         break;
       case "--disable-telemetry":
         config.disableTelemetry = true;
+        break;
+      case "--skip-onboarding":
+        config.skipOnboarding = true;
         break;
       case "--allow-lan-session-key":
         config.allowLanSessionKey = true;
@@ -295,6 +299,10 @@ OPTIONS:
                                baked in. Injects
                                window.__AGENT_CANVAS_DO_NOT_TRACK__ = true.
                                Equivalent to AGENT_CANVAS_DISABLE_TELEMETRY=1.
+  --skip-onboarding           Skip first-run onboarding on a pre-configured
+                               shared server. Does not skip authentication or
+                               locked-to-Cloud login. Equivalent to
+                               AGENT_CANVAS_SKIP_ONBOARDING=1.
   --base-path <path>           Mount the SPA under <path> (default: /).
                                For example, --base-path /canvas serves
                                index.html and assets under /canvas.
@@ -407,6 +415,7 @@ function makeConfigInjectionScript(
   basePath,
   vscodeBasePath,
   disableTelemetry,
+  skipOnboarding,
   featurePolicy,
 ) {
   const parts = [];
@@ -467,6 +476,10 @@ function makeConfigInjectionScript(
     parts.push(`window.__AGENT_CANVAS_DO_NOT_TRACK__=true;`);
   }
 
+  if (skipOnboarding) {
+    parts.push(`window.__AGENT_CANVAS_SKIP_ONBOARDING__=true;`);
+  }
+
   if (featurePolicy) {
     parts.push(
       `window.__AGENT_CANVAS_FEATURE_POLICY__=${serializeForInlineScript(featurePolicy)};`,
@@ -494,6 +507,7 @@ async function serveInjectedIndexHtml(
     basePath,
     vscodeBasePath,
     disableTelemetry,
+    skipOnboarding,
     featurePolicy,
   } = {},
 ) {
@@ -512,6 +526,7 @@ async function serveInjectedIndexHtml(
     basePath,
     vscodeBasePath,
     disableTelemetry,
+    skipOnboarding,
     featurePolicy,
   );
   // Inject right before </head> so the key is available before any app code runs.
@@ -563,6 +578,7 @@ function needsRuntimeInjection(injectionOpts) {
     injectionOpts.lockToCloud ||
     injectionOpts.vscodeBasePath ||
     injectionOpts.disableTelemetry ||
+    injectionOpts.skipOnboarding ||
     injectionOpts.featurePolicy ||
     (injectionOpts.basePath && injectionOpts.basePath !== "/"),
   );
@@ -719,6 +735,7 @@ export function startStaticServer(config) {
     basePath: normalizeBasePath(config.basePath),
     vscodeBasePath: config.vscodeBasePath || null,
     disableTelemetry: config.disableTelemetry || false,
+    skipOnboarding: config.skipOnboarding || false,
     featurePolicy: config.featurePolicy || null,
   };
   const basePath = injectionOpts.basePath;
