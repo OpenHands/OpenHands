@@ -60,7 +60,12 @@ const RUNS_POLL_INTERVAL_MS = 3000;
 let captureMock: ReturnType<typeof vi.spyOn>;
 
 vi.mock("#/hooks/query/use-settings", () => ({
-  useSettings: () => ({ data: { user_consents_to_analytics: true } }),
+  useSettings: () => ({
+    data: {
+      user_consents_to_analytics: true,
+      provider_tokens_set: { gitlab: "https://gitlab.example.com" },
+    },
+  }),
 }));
 
 const localBackend: Backend = {
@@ -701,20 +706,30 @@ describe("useImportAutomation — factories", () => {
     expect(AutomationService.createAutomation).toHaveBeenCalledWith(
       spec,
       "factory-1",
+      undefined,
     );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["automations"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["factories"] });
   });
 
-  it("imports with no factory by default", async () => {
-    const { result } = setup();
+  it.each([
+    ["https://gitlab.example.com/acme/tools", "gitlab"],
+    ["git@gitlab.example.com:acme/tools.git", "gitlab"],
+    ["https://other.example.com/acme/tools", undefined],
+  ])(
+    "imports %s outside a factory using only connected hosts",
+    async (repository, provider) => {
+      const { result } = setup();
+      const imported = { ...spec, repository };
 
-    act(() => result.current.mutate(spec));
+      act(() => result.current.mutate(imported));
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(AutomationService.createAutomation).toHaveBeenCalledWith(
-      spec,
-      undefined,
-    );
-  });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(AutomationService.createAutomation).toHaveBeenCalledWith(
+        imported,
+        undefined,
+        provider,
+      );
+    },
+  );
 });

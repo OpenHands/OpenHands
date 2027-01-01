@@ -8,7 +8,12 @@ import type { Backend } from "#/api/backend-registry/types";
 import type { Automation, AutomationSpec } from "#/types/automation";
 import type { ScalarMetricCardReadRequest } from "#/types/factory-cards";
 import type { GitSyncStatus } from "#/types/git-sync";
-import { AutomationImportRunBudgetError } from "#/utils/automation-export";
+import {
+  AutomationImportRunBudgetError,
+  parseAutomationFile,
+  serializeAutomation,
+} from "#/utils/automation-export";
+import { withPresetSources } from "#/utils/automation-preset-sources";
 import { bytesToBase64 } from "#/utils/base64";
 import AutomationService from "./automation-service.api";
 
@@ -452,6 +457,31 @@ describe("AutomationService.createAutomation", () => {
       },
     );
     expect(created.enabled).toBe(false);
+  });
+
+  it("keeps the provider of a self-hosted repository on export and import", async () => {
+    const repo = {
+      url: "https://gitlab.example.com/acme/tools",
+      ref: "release",
+      provider: "gitlab",
+    };
+    const automation = withPresetSources({
+      ...createdAutomation,
+      preset_metadata: { repos: [repo] },
+    });
+    const file = JSON.stringify(serializeAutomation(automation));
+
+    await AutomationService.createAutomation(
+      parseAutomationFile(JSON.parse(file)),
+      undefined,
+      "gitlab",
+    );
+
+    expect(localAxios.post).toHaveBeenCalledWith(
+      "/api/automation/v1/preset/prompt",
+      expect.objectContaining({ repos: [repo] }),
+      expect.any(Object),
+    );
   });
 
   it("uses the prompt preset path when no plugins are configured", async () => {

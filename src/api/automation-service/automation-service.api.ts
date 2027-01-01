@@ -22,6 +22,7 @@ import type {
   AutomationRunsResponse,
   ChangeRunAsRequest,
 } from "#/types/automation";
+import type { Provider } from "#/types/settings";
 import axios from "axios";
 import {
   clearPendingLocalTelemetryRevocation,
@@ -755,21 +756,25 @@ function generatePendingImportEvent(): string {
 function buildCreateAutomationRequest(
   spec: AutomationSpec,
   factoryId?: string,
+  repositoryProvider?: Provider,
 ) {
   if (!spec.prompt) {
     throw new Error("An automation prompt is required for import.");
   }
 
   const { importDefaults } = getImportExportSpec();
+  const provider =
+    spec.repository &&
+    !spec.repository.includes("://") &&
+    !spec.repository.startsWith("git@")
+      ? importDefaults.repoProvider
+      : repositoryProvider;
   const repos = spec.repository
     ? [
         {
           url: spec.repository,
           ...(spec.branch && { ref: spec.branch }),
-          ...(!spec.repository.includes("://") &&
-            !spec.repository.startsWith("git@") && {
-              provider: importDefaults.repoProvider,
-            }),
+          ...(provider && { provider }),
         },
       ]
     : undefined;
@@ -1092,6 +1097,8 @@ class AutomationService {
     spec: AutomationSpec,
     /** Create the automation in this factory (OpenHands/automation#751). */
     factoryId?: string,
+    /** Resolved from the target deployment's connected repository hosts. */
+    repositoryProvider?: Provider,
   ): Promise<Automation> {
     const active = getActiveBackend();
     const maxBudgetPerRun = spec.max_budget_per_run ?? null;
@@ -1118,7 +1125,11 @@ class AutomationService {
         factoryId,
       );
     }
-    const { path, body } = buildCreateAutomationRequest(spec, factoryId);
+    const { path, body } = buildCreateAutomationRequest(
+      spec,
+      factoryId,
+      repositoryProvider,
+    );
 
     let created: Automation;
     if (active.backend.kind === "cloud") {

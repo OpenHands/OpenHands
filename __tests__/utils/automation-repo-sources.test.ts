@@ -280,6 +280,21 @@ describe("buildAutomationRepoSources", () => {
     ]);
   });
 
+  it("matches scp-style addresses only under a connected provider base", () => {
+    const hosts = { gitlab: "https://example.com/gitlab" };
+    const connected = "git@example.com:gitlab/acme/tools.git";
+    const outside = "git@example.com:gitlabber/acme/tools.git";
+    const other = "git@other.example.com:gitlab/acme/tools.git";
+
+    expect(
+      buildAutomationRepoSources([connected, outside, other], [], hosts),
+    ).toEqual([
+      { url: connected, provider: "gitlab" },
+      { url: outside },
+      { url: other },
+    ]);
+  });
+
   it("sends a picked Bitbucket Data Center repository with its provider", () => {
     const url = automationRepositoryAddress(
       "bitbucket_data_center",
