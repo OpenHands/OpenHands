@@ -50,11 +50,20 @@ back with corrective guidance):
   conversation's uncommitted or committed work. isolation="shared" puts the
   child in this conversation's exact directory; only choose it when the child
   genuinely must see work in progress, and expect the two agents to conflict.
+* "wait_for_response" waits until the child finishes and returns its finish
+  message in the follow-up result. By default the call returns immediately.
+* "timeout_seconds" applies only when wait_for_response is true; it must be a
+  positive number and defaults to 180 seconds. A timeout is reported as an error.
+* "delete_on_finish" and "delete_on_timeout" apply to target="local" only, and
+  only when wait_for_response is true. They delete the child after its finish
+  message is captured or after a wait timeout, respectively.
 
 What comes back: this tool is acknowledged immediately, before the conversation
 exists. The real outcome arrives moments later as a follow-up message starting
 with "${CHILD_CONVERSATION_RESULT_PREFIX.trim()}" that carries the child's
 conversation id, URL, target and initial status — or an error with guidance.
+With wait_for_response=true, the follow-up arrives after the child finishes (or
+times out) and includes finished/finish_message or an error plus cleanup_outcome.
 Wait for it, then tell the user what you launched and give them the URL. If it
 reports an error, fix the parameters and call this tool again.`;
 
@@ -96,6 +105,26 @@ export const LAUNCH_CHILD_CONVERSATION_CLIENT_TOOL: ClientToolSpec = {
         enum: [...CHILD_CONVERSATION_ISOLATIONS],
         description:
           "target='local' only. 'worktree' (default) gives the child its own git worktree and branch; 'shared' runs it in this conversation's exact directory.",
+      },
+      wait_for_response: {
+        type: "boolean",
+        description:
+          "Wait for the child conversation to finish and return its finish message. When false or omitted, returns immediately.",
+      },
+      timeout_seconds: {
+        type: "number",
+        description:
+          "Maximum seconds to wait when wait_for_response=true. Must be positive. Defaults to 180.",
+      },
+      delete_on_finish: {
+        type: "boolean",
+        description:
+          "target='local' only. When wait_for_response=true, delete the child after capturing its finish message.",
+      },
+      delete_on_timeout: {
+        type: "boolean",
+        description:
+          "target='local' only. When wait_for_response=true, stop and delete the child if waiting times out.",
       },
     },
     required: ["target", "task"],
