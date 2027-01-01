@@ -50,9 +50,9 @@ function eventTriggerExtras(
   );
 }
 
-function scheduleFields(
+export function scheduleFields(
   schedule: string | undefined,
-  timezone: string | undefined,
+  timezone?: string,
 ): AutomationSetupFormPatch {
   const zone = timezone?.trim() ?? "";
   return {
