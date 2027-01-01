@@ -299,6 +299,8 @@ export function createMarsTunnelBridge({
 
   /** When createSession saw each session READY; see READY_FRESH_MS. */
   const readyAt = new Map();
+  /** Connection that created each session, so a team switch does not orphan it. */
+  const sessionOwnerById = new Map();
   async function wake(options) {
     const session = await ensureAwake(options);
     readyAt.set(options.sessionId, Date.now());
@@ -609,6 +611,9 @@ export function createMarsTunnelBridge({
       if (!target) return authState();
       await registry.detachOwnedBy(target);
       readyAt.clear();
+      for (const [sessionId, ownerId] of sessionOwnerById) {
+        if (ownerId === target) sessionOwnerById.delete(sessionId);
+      }
       const kind = store.list().find((c) => c.id === target)?.kind;
       if (kind === CREDENTIAL_KIND_OAUTH) {
         // DigitalOcean revokes access tokens only, so revoke a current one:
@@ -653,6 +658,7 @@ export function createMarsTunnelBridge({
     async destroySession(sessionId) {
       await client.destroySession(sessionId);
       readyAt.delete(sessionId);
+      sessionOwnerById.delete(sessionId);
       await registry.detach(sessionId);
     },
     async deleteAgentConfig(configId) {
@@ -694,13 +700,23 @@ export function createMarsTunnelBridge({
      * starts PROVISIONING, which ensureSessionAwake already polls through.
      */
     async createSession(configId, name) {
-      const session = await client.createSessionFromConfig(configId, name);
+      // Pin the creating connection across both the POST and readiness poll
+      // (up to 300 s) so switching teams meanwhile does not send polls to a
+      // different team and orphan a live session.
+      const connectionId = api
+        ? (store.getActive()?.id ?? null)
+        : requireActiveConnectionId();
+      const pinned = api ?? clientFor(() => tokenFor(connectionId));
+      const session = await pinned.createSessionFromConfig(configId, name);
       const sessionId = session?.session_id;
       if (!sessionId) {
         throw new MarsApiError("DigitalOcean returned no session.");
       }
+      if (connectionId) {
+        sessionOwnerById.set(sessionId, connectionId);
+      }
       return wake({
-        api: client,
+        api: pinned,
         sessionId,
         timeoutMs: CREATE_SESSION_READY_TIMEOUT_MS,
       });
@@ -708,11 +724,16 @@ export function createMarsTunnelBridge({
 
     /**
      * Connect to a session's agent-server over a port-forward tunnel. The
-     * connection is bound to the active credential: tunnel dials read that
+     * connection is bound to the active credential (or the connection that
+     * created this session, if still signed in): tunnel dials read that
      * credential's current token and are cut off when it signs out.
      */
     openTunnel({ sessionId, localPort } = {}) {
-      const connectionId = requireActiveConnectionId();
+      const pinnedOwner = sessionId ? sessionOwnerById.get(sessionId) : null;
+      const connectionId =
+        pinnedOwner && store.getToken(pinnedOwner)
+          ? pinnedOwner
+          : requireActiveConnectionId();
       return connectSession({ sessionId, localPort, connectionId });
     },
 
