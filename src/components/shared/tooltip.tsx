@@ -1,6 +1,7 @@
 import { Tooltip as HeroTooltip } from "@heroui/react";
 import React, { type ReactElement, type ReactNode } from "react";
 import { mergeProps, mergeRefs } from "react-aria";
+import { Focusable } from "react-aria-components";
 import { cn } from "#/utils/utils";
 
 export interface TooltipProps {
@@ -57,21 +58,24 @@ export function Tooltip({
       isDisabled={isDisabled}
       shouldSkipAnimation={disableAnimation}
     >
-      <HeroTooltip.Trigger
-        render={({
-          ref,
-          role: _role,
-          tabIndex: _tabIndex,
-          className: _className,
-          ...triggerProps
-        }) =>
-          // Keep the child's semantics, tab order and layout; only compose tooltip events.
-          React.cloneElement(child, {
-            ...mergeProps(triggerProps, child.props),
-            ref: mergeRefs(ref, child.props.ref),
-          })
-        }
-      />
+      {/* RAC's nested react-aria has a different focus context from HeroUI's hook. */}
+      <Focusable>
+        <HeroTooltip.Trigger
+          render={({
+            ref,
+            role: _role,
+            tabIndex: _tabIndex,
+            className: _className,
+            ...triggerProps
+          }) =>
+            // Keep the child's semantics, tab order and layout; only compose tooltip events.
+            React.cloneElement(child, {
+              ...mergeProps(triggerProps, child.props),
+              ref: mergeRefs(ref, child.props.ref),
+            })
+          }
+        />
+      </Focusable>
       <HeroTooltip.Content
         placement={
           placement?.replace("-", " ") as React.ComponentProps<
