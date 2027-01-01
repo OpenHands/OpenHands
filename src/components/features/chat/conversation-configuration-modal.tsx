@@ -442,6 +442,11 @@ export function ConversationConfigurationModal({
   const [profileName, setProfileName] = React.useState("");
   const [isProfileNameUserEdited, setIsProfileNameUserEdited] =
     React.useState(false);
+  // The name this form just saved. The refetched profile list contains it
+  // while the form finishes adding the route, so it must not read as taken.
+  const [savedProfileName, setSavedProfileName] = React.useState<string | null>(
+    null,
+  );
   const [saveControl, setSaveControl] =
     React.useState<SdkSectionSaveControl | null>(null);
   const automaticCreateBooleanKeys = React.useRef<Set<string> | null>(null);
@@ -577,8 +582,11 @@ export function ConversationConfigurationModal({
   const isProfileNameFormatValid = isProfileNameValid(trimmedProfileName, {
     isRequired: true,
   });
+  const isProfileNameTaken =
+    trimmedProfileName !== savedProfileName &&
+    existingProfileNames.has(trimmedProfileName);
   const isProfileNameAvailable =
-    isProfileNameFormatValid && !existingProfileNames.has(trimmedProfileName);
+    isProfileNameFormatValid && !isProfileNameTaken;
   const createProfileInitialValues = React.useMemo<SettingsFormValues>(
     () => ({
       ...Object.fromEntries(
@@ -877,6 +885,7 @@ export function ConversationConfigurationModal({
     setEditingNewProfile(false);
     setProfileName("");
     setIsProfileNameUserEdited(false);
+    setSavedProfileName(null);
     setSaveControl(null);
     automaticCreateBooleanKeys.current = null;
   };
@@ -946,6 +955,7 @@ export function ConversationConfigurationModal({
         },
         activeConversationRuntime,
       );
+      setSavedProfileName(trimmedProfileName);
       await queryClient.invalidateQueries({ queryKey: llmProfilesQueryKey });
       const newProfile = { name: trimmedProfileName, model: modelValue };
       if (isProfileAlreadyAdded(effectiveModelRoutes, newProfile)) {
@@ -1261,11 +1271,11 @@ export function ConversationConfigurationModal({
                   onChange={(nextName) => {
                     setProfileName(nextName);
                     setIsProfileNameUserEdited(nextName !== "");
+                    setSavedProfileName(null);
                   }}
                   isRequired
                   error={
-                    isProfileNameFormatValid &&
-                    existingProfileNames.has(trimmedProfileName)
+                    isProfileNameFormatValid && isProfileNameTaken
                       ? t(I18nKey.SETTINGS$LLM_PROFILE_NAME_TAKEN)
                       : undefined
                   }
