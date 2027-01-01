@@ -312,3 +312,110 @@ as an additional backend and switch between local and remote from the UI.
    - **Session API key** — the `LOCAL_BACKEND_API_KEY` you chose in step 3.
 2. Save. The new backend should show as "Connected". Pick it from the
    backend switcher to talk to the remote machine.
+
+## Appendix: ARM64 VMs (e.g. an OCI `A1.Flex` free-tier instance)
+
+This appendix answers the questions raised when replicating a self-hosted
+deployment on an Oracle Cloud Infrastructure `VM.Standard.A1.Flex` instance
+(2 OCPUs / 12 GB RAM, arm64). Everything below uses only mechanisms already
+documented in this guide and the root [README](../README.md).
+
+### Is arm64 supported?
+
+Yes, on both documented deployment paths:
+
+- **Docker image** — `ghcr.io/openhands/agent-canvas` ships as a multi-arch
+  manifest with `linux/amd64` and `linux/arm64` variants, each built natively
+  on its own runner (see
+  [`.github/workflows/docker.yml`](../.github/workflows/docker.yml)). You can
+  verify this on the VM before committing to it:
+
+  ```bash
+  docker manifest inspect ghcr.io/openhands/agent-canvas:1.54.0 | grep -B1 -A3 arm64
+  ```
+
+- **Host install (`npx`)** — the launcher in step 3 runs Node.js and `uv`,
+  and both publish `linux-arm64` builds, so those steps work unchanged on an
+  arm64 VM.
+
+### Running the container deployment on the VM
+
+The container deployment is the `docker run` invocation from the root
+README's "Option 2: With a Docker Sandbox", adapted for a headless VM: drop
+`--rm`/`-it` and add a restartpolicy so it survives crashes and reboots:
+
+```bash
+export PROJECTS_PATH="$HOME/projects"   # directory containing your project folders
+mkdir -p "$PROJECTS_PATH"
+docker run -d --restart unless-stopped \
+  -p 127.0.0.1:8000:8000 \
+  -e AGENT_CANVAS_ALLOW_LAN_SESSION_KEY=true \
+  -v openhands-state:/home/openhands/.openhands \
+  -v "${PROJECTS_PATH}:/projects" \
+  ghcr.io/openhands/agent-canvas:1.54.0
+```
+
+This one image is the whole stack from the diagram above: the agent server,
+the automation backend, the static frontend, and the ingress proxy on
+`127.0.0.1:8000`. The firewall posture from step 2 applies unchanged — on OCI
+that means the security list/NSG: allow inbound 22 from your IP only, keep
+8000/18000/18001 private. Reach the UI through an SSH tunnel
+(`ssh -L 8000:localhost:8000 <vm>`) or the nginx + TLS front from step 4.
+
+> [!NOTE]
+> No Docker Compose file ships in this repository for the Canvas stack (the
+> compose file under `examples/acp-docker/` is for a standalone ACP agent
+> server, not for this deployment). For Kubernetes, use the
+> [`helm/agent-canvas`](../helm/agent-canvas) chart. When you pull a newer
+> image tag, keep the same volume mounts so state and upgrades don't drift
+> apart.
+
+### What to back up to move an installation
+
+All persisted state lives in the `openhands-state` volume (container path
+`/home/openhands/.openhands`), which the entrypoint lays out as:
+
+| Path (inside the volume) | Contents |
+| --- | --- |
+| `agent-canvas/` | settings, `secret-key.txt`, `api-key.txt`, `automation-kv-secret.txt` |
+| `agent-canvas/conversations/` | conversation history |
+| `agent-canvas/bash_events/` | bash command history |
+| `automation/automations.db` | automation definitions |
+
+Project workspaces are **not** in the volume — they are the host directory
+mounted at `/projects` (`$PROJECTS_PATH`). Back that up separately. On the
+host-install path (`npx`) the equivalent state lives in `~/.openhands` on the
+host. The README documents `docker volume inspect openhands-state` for
+inspecting the volume; a tar snapshot works the same way:
+
+```bash
+# On the source machine
+docker run --rm -v openhands-state:/state -v "$PWD:/backup" alpine \
+  tar czf /backup/openhands-state.tar.gz -C /state .
+tar czf projects.tar.gz "$PROJECTS_PATH"
+```
+
+On a fresh host, restore the volume and start with the same mounts:
+
+```bash
+docker volume create openhands-state
+docker run --rm -v openhands-state:/state -v "$PWD:/backup" alpine \
+  sh -c 'tar xzf /backup/openhands-state.tar.gz -C /state'
+# ...then the docker run command from above...
+```
+
+After the restored stack starts, open the UI and enter the API key (either the
+restored one from `agent-canvas/api-key.txt`, or a fresh value — the README
+shows how to print it with
+`docker exec <container> sh -c 'cat "$STATE_DIR/api-key.txt"'`). Model
+credentials stay in Canvas's state storage (entered through the UI); they are
+never baked into the image, the repository, or these docs, and the backup
+commands above only move the state volume and your project files.
+
+### Sizing for 2 OCPU / 12 GB RAM
+
+The guide already states that 2 vCPU / 4 GB RAM is plenty for a single user
+(step 1), so an A1.Flex free-tier instance with 2 OCPUs / 12 GB RAM exceeds
+that; no project-specific resource limits are required. Free-tier A1 capacity
+is availability-dependent in your home region — if provisioning is refused for
+capacity, retry later or move the shape to a paid tenancy.
