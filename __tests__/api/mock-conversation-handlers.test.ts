@@ -12,6 +12,7 @@ import {
 import { TABLE_DEMO_CONVERSATION_ID } from "#/fixtures/table-demo-conversation";
 import { server } from "#/mocks/node";
 import { ExecutionStatus } from "#/types/agent-server/core";
+import { countGitChangeDiffStats } from "#/utils/git-diff-stats";
 
 const API_BASE = "http://localhost:3000";
 
@@ -117,6 +118,30 @@ describe("mock conversation handlers", () => {
       "src/utils/new-helper.ts",
       "src/old-module.py",
     ]);
+  });
+
+  it("returns a deleted file's base text for the mock git diff", async () => {
+    const conversationUrl = "http://localhost:3000/api/conversations/1";
+    const deleted = await AgentServerGitService.getGitChangeDiff(
+      "1",
+      conversationUrl,
+      null,
+      "workspace/project/src/old-module.py",
+    );
+
+    expect(deleted.modified).toBe("");
+    expect(countGitChangeDiffStats(deleted)).toEqual({
+      additions: 0,
+      deletions: 5,
+    });
+
+    const edited = await AgentServerGitService.getGitChangeDiff(
+      "1",
+      conversationUrl,
+      null,
+      "workspace/project/src/components/hello.tsx",
+    );
+    expect(edited.modified).not.toBe("");
   });
 
   it("returns the table demo conversation via MSW batch lookup", async () => {
