@@ -48,10 +48,15 @@ jobs:
           deadline=$(( $(date +%s) + TIMEOUT_SECONDS ))
           while :; do
             # Newest check run with this exact name on this commit ("missing" until CI creates it).
-            state="$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$COMMIT_SHA/check-runs" \
+            # A poll that fails (a network error, a 5xx, an error page that is not
+            # JSON) says nothing about the check, so it must not end the wait under
+            # `set -e`: keep polling until the deadline.
+            if ! state="$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$COMMIT_SHA/check-runs" \
               -f per_page=100 \
               --jq '([.check_runs[] | select(.name == env.REQUIRED_CHECK)] | sort_by(.started_at) | last) as $r
-                    | if $r == null then "missing none" else "\($r.status) \($r.conclusion // "none")" end')"
+                    | if $r == null then "missing none" else "\($r.status) \($r.conclusion // "none")" end')"; then
+              state="unreadable none"
+            fi
             check_status="${state%% *}"
             check_conclusion="${state#* }"
 
@@ -65,6 +70,7 @@ jobs:
                 exit 1
                 ;;
               missing) echo "Check not created yet; waiting…" ;;
+              unreadable) echo "::warning::Could not read the check runs of $COMMIT_SHA; polling again." ;;
               *) echo "Check status: $check_status; waiting…" ;;
             esac
 
