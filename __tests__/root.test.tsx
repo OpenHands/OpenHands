@@ -1368,6 +1368,26 @@ describe("App root viewport sizing", () => {
   });
 });
 
+describe("App root browser translation", () => {
+  it("opts the document shell out of automatic browser translation", () => {
+    // Arrange — the translation engine rewrites React-managed text nodes and
+    // the next commit then throws removeChild on a detached node.
+    const layout = Layout({ children: <div /> }) as ReactElement<{
+      translate: string;
+      children: ReactNode;
+    }>;
+    const body = Children.toArray(layout.props.children)[1] as ReactElement<{
+      translate: string;
+    }>;
+
+    // Assert — the document and the app root both opt out, which is what
+    // browser translation honours; the built-in language switcher stays the
+    // supported way to translate the UI.
+    expect(layout.props.translate).toBe("no");
+    expect(body.props.translate).toBe("no");
+  });
+});
+
 describe("App root document links", () => {
   it("declares the SVG favicon used by the browser tab", () => {
     // Act

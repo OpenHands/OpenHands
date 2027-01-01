@@ -101,9 +101,13 @@ const BackendFormModal = React.lazy(() =>
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" translate="no" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
+        {/* Browser translation rewrites React-managed text nodes, and the next
+            commit then throws removeChild on a detached node. Opt the shell
+            out; Settings -> Application -> Language translates the UI. */}
+        <meta name="google" content="notranslate" />
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover"
@@ -114,7 +118,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           dangerouslySetInnerHTML={{ __html: COLOR_THEME_BOOTSTRAP_SCRIPT }}
         />
       </head>
-      <body data-agent-server-ui="" className="m-0">
+      <body data-agent-server-ui="" className="m-0" translate="no">
         <AgentServerUIRoot contentClassName="h-dvh min-h-0">
           <ColorThemeApplier />
           {children}
