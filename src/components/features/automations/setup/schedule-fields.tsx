@@ -234,7 +234,7 @@ export function ScheduleFields({
               aria-label={t(I18nKey.AUTOMATION_SETUP$AT)}
               data-testid="automation-setup-datetime"
               type="datetime-local"
-              value={scheduleDateTime || defaultScheduleDateTimeLocal()}
+              value={scheduleDateTime}
               onChange={(event) => setScheduleDateTime(event.target.value)}
               className={cn(
                 formControlFieldClassName,

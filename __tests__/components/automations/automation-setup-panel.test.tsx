@@ -6254,4 +6254,29 @@ describe("AutomationSetupPanel", () => {
       });
     });
   });
+
+  it("keeps a cleared Once date empty and does not save 0 9 * * *", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    await user.type(
+      screen.getByTestId("automation-setup-prompt"),
+      "Run once when scheduled",
+    );
+    await user.click(screen.getByTestId("automation-setup-frequency-once"));
+
+    const dateInput = screen.getByTestId(
+      "automation-setup-datetime",
+    ) as HTMLInputElement;
+    expect(dateInput.value).not.toBe("");
+
+    await user.clear(dateInput);
+    expect(dateInput.value).toBe("");
+
+    await user.click(screen.getByTestId("automation-setup-save-draft"));
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    expect(AutomationService.createAutomationDraft).not.toHaveBeenCalled();
+    expect(AutomationService.createServerDraft).not.toHaveBeenCalled();
+  });
 });
