@@ -10,6 +10,7 @@ import { TextShimmer } from "#/components/shared/text-shimmer";
 import { MessageTimestamp } from "./message-timestamp";
 import { MarkdownRenderer } from "../markdown/markdown-renderer";
 import { PendingStopIcon } from "./pending-stop-icon";
+import { AssistantChatPre } from "./chat-markdown-path-code";
 import { useEventExpansionKey } from "./row-expansion-context";
 import { usePersistentExpansion } from "#/stores/message-expansion-store";
 import {
@@ -19,6 +20,11 @@ import {
 } from "./user-message-body";
 import { copyToClipboard } from "#/utils/copy-to-clipboard";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
+
+const assistantMarkdownComponents = {
+  ...chatBubbleMarkdownComponents,
+  pre: AssistantChatPre,
+};
 
 export type ChatMessagePendingStatus = "sending" | "error";
 
@@ -166,7 +172,11 @@ export function ChatMessage({
         includeStandard
         includeHeadings
         allowHtml
-        components={chatBubbleMarkdownComponents}
+        components={
+          type === "agent"
+            ? assistantMarkdownComponents
+            : chatBubbleMarkdownComponents
+        }
         streaming={isStreaming}
       >
         {message}
