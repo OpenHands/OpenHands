@@ -143,11 +143,29 @@ describe("ActivityLogItem — logs button", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("pins the backend and organization on a conversation link under a base path", () => {
+    const cloud: Backend = { ...localBackend, id: "cloud-1", kind: "cloud" };
+    setRegisteredBackends([cloud]);
+    setActiveSelection({ backendId: cloud.id, orgId: "org-1" });
+    vi.stubEnv("VITE_BASE_PATH", "/canvas");
+    try {
+      renderItem(makeRun({ conversation_id: "conv-abc" }));
+      expect(screen.getByRole("link")).toHaveAttribute(
+        "href",
+        "/canvas/conversations/conv-abc?backend=cloud-1&org=org-1",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("renders the logs button inside the row link without breaking its href", () => {
     renderItem(makeRun({ conversation_id: "conv-abc" }));
 
     const link = screen.getByRole("link") as HTMLAnchorElement;
-    expect(link.getAttribute("href")).toBe("/conversations/conv-abc");
+    expect(link.getAttribute("href")).toBe(
+      "/conversations/conv-abc?backend=local-1",
+    );
     // The button lives inside the link, so the click handler must
     // preventDefault + stopPropagation (implementation contract verified
     // by the modal-opens test above) to avoid following the link.

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MessageSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
 import { I18nKey } from "#/i18n/declaration";
 import TerminalIcon from "#/icons/terminal.svg?react";
 import {
@@ -61,6 +62,7 @@ function formatRunCost(cost: number | null | undefined): string | null {
 
 export function ActivityLogItem({ run, automation }: ActivityLogItemProps) {
   const { t, i18n } = useTranslation("openhands");
+  const backendPath = useBackendScopedPath();
   const hasConversation = !!run.conversation_id;
   const hasBashCommand = !!run.bash_command_id;
   // Only surface "Conversation not created" when the run has reached a
@@ -174,7 +176,7 @@ export function ActivityLogItem({ run, automation }: ActivityLogItemProps) {
     <>
       {hasConversation && run.conversation_id ? (
         <a
-          href={getConversationUrl(run.conversation_id)}
+          href={backendPath(getConversationUrl(run.conversation_id))}
           className="flex items-center justify-between px-5 py-3 transition-colors cursor-pointer hover:bg-surface-raised focus:bg-surface-raised focus:outline-none"
           aria-label={t(I18nKey.AUTOMATIONS$DETAIL$VIEW_CONVERSATION_FOR_RUN, {
             timestamp: formattedTimestamp,
