@@ -44,10 +44,10 @@ import {
 // Configuration
 // ═══════════════════════════════════════════════════════════════════════════
 
-function parseArgs() {
-  const args = process.argv.slice(2);
+export function parseArgs(argv = process.argv.slice(2)) {
+  const args = argv;
   const config = {
-    port: 8000,
+    port: undefined,
     host: null,
     routes: {},
     defaultBackend: null,
@@ -147,7 +147,17 @@ ROUTE MATCHING:
 `);
 }
 
-function buildConfig(args, env = process.env) {
+function parsePort(value) {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+  const parsed = typeof value === "number" ? value : Number.parseInt(value, 10);
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 65535
+    ? parsed
+    : undefined;
+}
+
+export function buildConfig(args, env = process.env) {
   let routes = { ...args.routes };
 
   // Merge env routes
@@ -161,7 +171,7 @@ function buildConfig(args, env = process.env) {
   }
 
   return {
-    port: args.port || parseInt(env.INGRESS_PORT, 10) || 8000,
+    port: parsePort(args.port) ?? parsePort(env.INGRESS_PORT) ?? 8000,
     host: resolveBindHost({ flag: args.host, env: env.INGRESS_HOST }),
     routes,
     defaultBackend: args.defaultBackend || env.INGRESS_DEFAULT || null,
