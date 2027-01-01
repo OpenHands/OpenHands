@@ -27,8 +27,9 @@ const {
   mockGetCloudStartTask,
   mockPickCloudBackend,
   mockGetCachedAgentServerVersion,
-  mockGetSettings,
-  mockListMetaProfiles,
+  mockFetchCloudSettings,
+  mockFetchCloudMetaProfiles,
+  mockGetCloudOrganizations,
   mockBatchGetAppConversations,
   mockListAgentProfiles,
   mockListLlmProfiles,
@@ -42,8 +43,9 @@ const {
   mockGetCloudStartTask: vi.fn(),
   mockPickCloudBackend: vi.fn(),
   mockGetCachedAgentServerVersion: vi.fn(),
-  mockGetSettings: vi.fn(),
-  mockListMetaProfiles: vi.fn(),
+  mockFetchCloudSettings: vi.fn(),
+  mockFetchCloudMetaProfiles: vi.fn(),
+  mockGetCloudOrganizations: vi.fn(),
   mockBatchGetAppConversations: vi.fn(),
   mockListAgentProfiles: vi.fn(),
   mockListLlmProfiles: vi.fn(),
@@ -116,12 +118,16 @@ vi.mock("#/utils/custom-toast-handlers", () => ({
   displaySuccessToastWithLink: vi.fn(),
 }));
 
-vi.mock("#/api/settings-service/settings-service.api", () => ({
-  default: { getSettings: mockGetSettings },
+vi.mock("#/api/cloud/settings-service.api", () => ({
+  fetchCloudSettingsForBackend: mockFetchCloudSettings,
 }));
 
-vi.mock("#/api/meta-profiles-service/meta-profiles-service.api", () => ({
-  default: { listMetaProfiles: mockListMetaProfiles },
+vi.mock("#/api/cloud/meta-profiles-service.api", () => ({
+  fetchCloudMetaProfiles: mockFetchCloudMetaProfiles,
+}));
+
+vi.mock("#/api/cloud/organization-service.api", () => ({
+  getCloudOrganizations: mockGetCloudOrganizations,
 }));
 
 const PARENT_ID = "parent-conversation-id";
@@ -187,10 +193,14 @@ describe("handleLaunchChildConversationAction", () => {
     mockUpdateTitle.mockResolvedValue(undefined);
     mockSendMessage.mockResolvedValue(undefined);
     mockGetCachedAgentServerVersion.mockReturnValue("1.37.1");
-    mockGetSettings.mockResolvedValue({
+    mockFetchCloudSettings.mockResolvedValue({
       run_router_at_conversation_start: false,
     });
-    mockListMetaProfiles.mockResolvedValue({
+    mockGetCloudOrganizations.mockResolvedValue({
+      organizations: [{ id: "org-cloud-1", name: "Cloud Org" }],
+      currentOrgId: "org-cloud-1",
+    });
+    mockFetchCloudMetaProfiles.mockResolvedValue({
       meta_profiles: [],
       active_meta_profile: null,
     });
@@ -640,18 +650,20 @@ describe("handleLaunchChildConversationAction", () => {
         nextToolCallId(),
       );
 
-      expect(mockListMetaProfiles).not.toHaveBeenCalled();
+      expect(mockFetchCloudSettings).toHaveBeenCalledWith(cloudBackend);
+      expect(mockGetCloudOrganizations).not.toHaveBeenCalled();
+      expect(mockFetchCloudMetaProfiles).not.toHaveBeenCalled();
       const [request] = mockCreateCloudAppConversation.mock.calls.at(-1) as [
         Record<string, unknown>,
       ];
       expect(request).not.toHaveProperty("agent_launch_additions");
     });
 
-    it("stamps the router instruction when the toggle is on and a meta-profile is active", async () => {
-      mockGetSettings.mockResolvedValue({
+    it("stamps the router instruction from the target cloud backend when the toggle is on and a meta-profile is active", async () => {
+      mockFetchCloudSettings.mockResolvedValue({
         run_router_at_conversation_start: true,
       });
-      mockListMetaProfiles.mockResolvedValue({
+      mockFetchCloudMetaProfiles.mockResolvedValue({
         meta_profiles: [{ name: "router" }],
         active_meta_profile: "router",
       });
@@ -667,6 +679,12 @@ describe("handleLaunchChildConversationAction", () => {
         nextToolCallId(),
       );
 
+      expect(mockFetchCloudSettings).toHaveBeenCalledWith(cloudBackend);
+      expect(mockGetCloudOrganizations).toHaveBeenCalledWith(cloudBackend);
+      expect(mockFetchCloudMetaProfiles).toHaveBeenCalledWith({
+        backend: cloudBackend,
+        orgId: "org-cloud-1",
+      });
       expect(mockCreateCloudAppConversation).toHaveBeenCalledWith(
         expect.objectContaining({
           agent_launch_additions: {
@@ -677,6 +695,28 @@ describe("handleLaunchChildConversationAction", () => {
         }),
         cloudBackend,
       );
+    });
+
+    it("fails closed without crashing launch when cloud settings or org resolution fails", async () => {
+      mockFetchCloudSettings.mockRejectedValueOnce(new Error("cloud offline"));
+      mockCreateCloudAppConversation.mockResolvedValue({
+        id: "start-task-id",
+        app_conversation_id: "cloud-child-id",
+        status: "READY",
+      });
+
+      await handleLaunchChildConversationAction(
+        action({ target: "cloud" }),
+        PARENT_ID,
+        nextToolCallId(),
+      );
+
+      expect(mockFetchCloudSettings).toHaveBeenCalledWith(cloudBackend);
+      expect(mockFetchCloudMetaProfiles).not.toHaveBeenCalled();
+      const [request] = mockCreateCloudAppConversation.mock.calls.at(-1) as [
+        Record<string, unknown>,
+      ];
+      expect(request).not.toHaveProperty("agent_launch_additions");
     });
 
     // Cloud provisions the sandbox asynchronously and only fills in
