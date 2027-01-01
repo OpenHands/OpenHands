@@ -764,7 +764,7 @@ describe("conversation-panel-list-helpers", () => {
       { ...base, id: "t3", title: "t3" },
       { ...base, id: "t4", title: "t4", tags: null },
     ];
-    expect(collectTagFacets(conversations)).toEqual([
+    expect(collectTagFacets(conversations, true)).toEqual([
       "automationsetup=draft",
       "origin=slack",
       "owner=alice",
@@ -780,6 +780,56 @@ describe("conversation-panel-list-helpers", () => {
     expect(formatTagFacetLabel("automationsetup=draft", t)).toBe(
       "Automation setup: Draft",
     );
+  });
+
+  it("names a project facet like its card chip while Projects is on", () => {
+    const projects = {
+      enabled: true,
+      names: new Map([["415ad1a5206d487c9181d611ecf361e3", "QA D3 Tag"]]),
+    };
+    const t = (key: I18nKey) => key;
+
+    // Ids match in either form; unknown or still-loading ids stay raw.
+    expect(
+      formatTagFacetLabel(
+        "project=415ad1a5-206d-487c-9181-d611ecf361e3",
+        t,
+        projects,
+      ),
+    ).toBe("Project: QA D3 Tag");
+    expect(formatTagFacetLabel("project=feedface", t, projects)).toBe(
+      "Project: feedface",
+    );
+    expect(
+      formatTagFacetLabel("project=415ad1a5206d487c9181d611ecf361e3", t, {
+        ...projects,
+        enabled: false,
+      }),
+    ).toBe("project=415ad1a5206d487c9181d611ecf361e3");
+  });
+
+  it("drops Projects board facets while Projects is off", () => {
+    const conversations: AppConversation[] = [
+      {
+        ...base,
+        id: "member",
+        title: "member",
+        tags: { project: "p1", resolved: "auto", team: "docs" },
+      },
+      // `resolved` outside a project is an ordinary user tag.
+      { ...base, id: "loose", title: "loose", tags: { resolved: "yes" } },
+    ];
+
+    expect(collectTagFacets(conversations, false)).toEqual([
+      "resolved=yes",
+      "team=docs",
+    ]);
+    expect(collectTagFacets(conversations, true)).toEqual([
+      "project=p1",
+      "resolved=auto",
+      "resolved=yes",
+      "team=docs",
+    ]);
   });
 
   const tagFilterFixtures: AppConversation[] = [
@@ -975,7 +1025,7 @@ describe("grouping by tag", () => {
       make("e", { turnedintoproject: "p1" }),
     ];
 
-    const groups = groupConversationsByTag(items, "updated", labels);
+    const groups = groupConversationsByTag(items, "updated", labels, false);
 
     const idsByGroup = Object.fromEntries(
       groups.map((g) => [g.id, g.conversations.map((c) => c.id).sort()]),
@@ -997,6 +1047,7 @@ describe("grouping by tag", () => {
       ],
       "updated",
       labels,
+      false,
     );
 
     expect(groups.map((g) => g.id)).toEqual(["tag:team=b", "tag:team=a"]);
@@ -1007,9 +1058,44 @@ describe("grouping by tag", () => {
       [make("a", { team: "infra" })],
       "updated",
       { ...labels, formatTag: (facet) => `<${facet}>` },
+      false,
     );
 
     expect(groups[0]?.label).toBe("<team=infra>");
+  });
+
+  it("names project folders with Projects on and drops them with it off", () => {
+    const items = [
+      make("member", { project: "p1", resolved: "auto", team: "docs" }),
+      make("coordinator", { project: "p1" }),
+    ];
+    const projects = { enabled: true, names: new Map([["p1", "Atlas"]]) };
+
+    const on = groupConversationsByTag(
+      items,
+      "updated",
+      {
+        ...labels,
+        formatTag: (facet) => formatTagFacetLabel(facet, undefined, projects),
+      },
+      true,
+    );
+    const projectFolder = on.find((g) => g.id === "tag:project=p1");
+    expect(projectFolder?.label).toBe("Project: Atlas");
+    expect(projectFolder?.conversations.map((c) => c.id).sort()).toEqual([
+      "coordinator",
+      "member",
+    ]);
+
+    const off = groupConversationsByTag(items, "updated", labels, false);
+    expect(
+      Object.fromEntries(
+        off.map((g) => [g.id, g.conversations.map((c) => c.id)]),
+      ),
+    ).toEqual({
+      "tag:team=docs": ["member"],
+      __none_tag: ["coordinator"],
+    });
   });
 
   it("discovers each tag folder on the first page that contains it", () => {

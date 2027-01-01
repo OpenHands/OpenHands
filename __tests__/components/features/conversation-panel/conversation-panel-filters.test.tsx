@@ -91,7 +91,7 @@ describe("ConversationPanel filters and pagination", () => {
         createMockConversation({
           id: "1",
           title: "Manual 1",
-          tags: { project: "vault" },
+          tags: { team: "vault" },
         }),
         createMockConversation({ id: "2", title: "Manual 2" }),
         createMockConversation({
@@ -108,15 +108,15 @@ describe("ConversationPanel filters and pagination", () => {
     // Selecting a facet in the layouts menu narrows the list.
     await user.click(screen.getByTestId("conversation-layouts-toggle"));
     await user.click(screen.getByTestId("tag-filters-section"));
-    await user.click(screen.getByTestId("tag-facet-row-project=vault"));
+    await user.click(screen.getByTestId("tag-facet-row-team=vault"));
     expect(await screen.findByText("Manual 1")).toBeInTheDocument();
     expect(screen.queryByText("Manual 2")).not.toBeInTheDocument();
     expect(
       useConversationPanelPreferencesStore.getState().selectedTagFacets,
-    ).toEqual(["project=vault"]);
+    ).toEqual(["team=vault"]);
 
     // Deselecting the facet restores the full list.
-    await user.click(screen.getByTestId("tag-facet-row-project=vault"));
+    await user.click(screen.getByTestId("tag-facet-row-team=vault"));
     expect(await screen.findByText("Manual 2")).toBeInTheDocument();
 
     // The automation scope lives in the Advanced options modal.
@@ -139,7 +139,7 @@ describe("ConversationPanel filters and pagination", () => {
         createMockConversation({
           id: "1",
           title: "Manual 1",
-          tags: { project: "vault" },
+          tags: { team: "vault" },
         }),
         createMockConversation({ id: "2", title: "Manual 2" }),
       ],
@@ -155,13 +155,13 @@ describe("ConversationPanel filters and pagination", () => {
 
     await user.click(screen.getByTestId("conversation-layouts-toggle"));
     await user.click(screen.getByTestId("tag-filters-section"));
-    await user.click(screen.getByTestId("tag-facet-row-project=vault"));
+    await user.click(screen.getByTestId("tag-facet-row-team=vault"));
     await user.click(screen.getByTestId("conversation-layouts-toggle"));
 
     // With the menu closed, the strip is the only thing on screen that says
     // where Manual 2 went — the facet checkmark is two levels inside a menu.
     expect(
-      await screen.findByTestId("active-tag-filter-project=vault"),
+      await screen.findByTestId("active-tag-filter-team=vault"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Manual 2")).not.toBeInTheDocument();
 
