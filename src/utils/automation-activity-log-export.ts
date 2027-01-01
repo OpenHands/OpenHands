@@ -121,6 +121,7 @@ export function mapAutomationRunToExportRow(
 export async function fetchAllActivityLogExportRows(
   automation: Pick<Automation, "id" | "name" | "trigger">,
   conversationBaseUrl?: string,
+  scopeConversationUrl?: (url: string) => string,
 ): Promise<AutomationRunExportRow[]> {
   const rows: AutomationRunExportRow[] = [];
   let offset = 0;
@@ -133,9 +134,15 @@ export async function fetchAllActivityLogExportRows(
     });
 
     for (const run of page.runs) {
-      rows.push(
-        mapAutomationRunToExportRow(run, automation, conversationBaseUrl),
+      const row = mapAutomationRunToExportRow(
+        run,
+        automation,
+        conversationBaseUrl,
       );
+      if (row.conversation_url && scopeConversationUrl) {
+        row.conversation_url = scopeConversationUrl(row.conversation_url);
+      }
+      rows.push(row);
     }
     total = page.total;
     offset += page.runs.length;
@@ -152,11 +159,13 @@ export async function downloadActivityLogExport(options: {
   automation: Pick<Automation, "id" | "name" | "trigger">;
   format: ActivityLogExportFormat;
   conversationBaseUrl?: string;
+  scopeConversationUrl?: (url: string) => string;
 }): Promise<void> {
   const { automation, format, conversationBaseUrl } = options;
   const rows = await fetchAllActivityLogExportRows(
     automation,
     conversationBaseUrl,
+    options.scopeConversationUrl,
   );
 
   if (format === "json") {
