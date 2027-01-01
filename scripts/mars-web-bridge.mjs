@@ -944,8 +944,10 @@ export function createMarsWebBridge({
       }
       const pathOnly = url.split(/[?#]/)[0];
       if (pathOnly === HEALTH_PATH) {
-        // Unauthenticated on purpose: it only says the bridge is here.
-        writeJson(res, 200, { ok: true, authRequired: key !== null });
+        // Unauthenticated on purpose: it only says the bridge is here, and
+        // whether it can pair another device, so a page that cannot does not
+        // offer it.
+        writeJson(res, 200, { ok: true, authRequired: key !== null, canPair });
         return true;
       }
       if (pathOnly === OAUTH_CALLBACK_PATH) {

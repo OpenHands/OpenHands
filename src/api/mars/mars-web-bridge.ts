@@ -164,32 +164,53 @@ export function createMarsWebBridge(
   };
 }
 
-/** Whether the server this page came from hosts the MARS web bridge. */
-export async function probeMarsWebBridge(
-  baseUrl = "",
-  fetchImpl: typeof fetch = (...params) => fetch(...params),
-  timeoutMs = PROBE_TIMEOUT_MS,
-): Promise<boolean> {
+/** What `GET /mars/health` says about the bridge. */
+interface MarsWebBridgeHealth {
+  /** False when this server cannot pair another device (a separate MARS_WEB_KEY). */
+  canPair?: boolean;
+}
+
+/** The bridge's health answer, or null when this server does not host it. */
+async function readMarsWebBridgeHealth(
+  baseUrl: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<MarsWebBridgeHealth | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl(`${baseUrl}${MARS_WEB_HEALTH_PATH}`, {
       signal: controller.signal,
     });
-    if (!response.ok) return false;
+    if (!response.ok) return null;
     // A server that answers every path with index.html is also a 200; only
     // the bridge says `{ ok: true }`.
     try {
-      const body = (await response.json()) as { ok?: unknown };
-      return body?.ok === true;
+      const body = (await response.json()) as {
+        ok?: unknown;
+        canPair?: unknown;
+      };
+      if (body?.ok !== true) return null;
+      return typeof body.canPair === "boolean" ? { canPair: body.canPair } : {};
     } catch {
-      return false;
+      return null;
     }
   } catch {
-    return false;
+    return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Whether the server this page came from hosts the MARS web bridge. */
+export async function probeMarsWebBridge(
+  baseUrl = "",
+  fetchImpl: typeof fetch = (...params) => fetch(...params),
+  timeoutMs = PROBE_TIMEOUT_MS,
+): Promise<boolean> {
+  return (
+    (await readMarsWebBridgeHealth(baseUrl, fetchImpl, timeoutMs)) !== null
+  );
 }
 
 /**
@@ -201,7 +222,16 @@ export async function probeMarsWebBridge(
  */
 export async function installMarsWebBridge(): Promise<boolean> {
   if (typeof window === "undefined" || window.marsBridge) return false;
-  if (!(await probeMarsWebBridge())) return false;
-  window.marsBridge = createMarsWebBridge();
+  const health = await readMarsWebBridgeHealth(
+    "",
+    (...params) => fetch(...params),
+    PROBE_TIMEOUT_MS,
+  );
+  if (!health) return false;
+  const bridge = createMarsWebBridge();
+  // A server that cannot pair (a separate MARS_WEB_KEY) refuses every link,
+  // so the page does not offer Add another device at all.
+  if (health.canPair === false) delete bridge.createPairingLink;
+  window.marsBridge = bridge;
   return true;
 }
