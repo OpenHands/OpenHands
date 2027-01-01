@@ -73,6 +73,7 @@ interface AgentStatusScenario {
   disabled?: boolean;
   executionStatus?: ExecutionStatus | null;
   isPausing?: boolean;
+  isResuming?: boolean;
   subConversationTaskId?: string | null;
   subConversationTaskStatus?: AppConversationStartTaskStatus;
   taskStatus?: AppConversationStartTaskStatus;
@@ -90,6 +91,7 @@ function renderAgentStatus({
   disabled,
   executionStatus = ExecutionStatus.WAITING_FOR_CONFIRMATION,
   isPausing,
+  isResuming,
   subConversationTaskId = "sub-task-1",
   subConversationTaskStatus,
   taskStatus,
@@ -98,6 +100,7 @@ function renderAgentStatus({
   compact,
 }: AgentStatusScenario = {}) {
   const handleResumeAgent = vi.fn();
+  const handleRetryAgent = vi.fn();
   const handleStop = vi.fn();
   const setShouldShownAgentLoading = vi.fn();
 
@@ -135,8 +138,10 @@ function renderAgentStatus({
           className={className}
           disabled={disabled}
           handleResumeAgent={handleResumeAgent}
+          handleRetryAgent={handleRetryAgent}
           handleStop={handleStop}
           isPausing={isPausing}
+          isResuming={isResuming}
           compact={compact}
         />
       </ChatProgressContext.Provider>
@@ -146,6 +151,7 @@ function renderAgentStatus({
   return {
     ...view,
     handleResumeAgent,
+    handleRetryAgent,
     handleStop,
     setShouldShownAgentLoading,
   };
@@ -277,6 +283,7 @@ describe("AgentStatus", () => {
   it("reports loading changes after the component rerenders", () => {
     const {
       handleResumeAgent,
+      handleRetryAgent,
       handleStop,
       rerender,
       setShouldShownAgentLoading,
@@ -291,6 +298,7 @@ describe("AgentStatus", () => {
     rerender(
       <AgentStatus
         handleResumeAgent={handleResumeAgent}
+        handleRetryAgent={handleRetryAgent}
         handleStop={handleStop}
       />,
     );
@@ -311,10 +319,11 @@ describe("AgentStatus", () => {
   });
 
   it("forwards the active conversation to sub-conversation polling", () => {
-    const { handleResumeAgent, handleStop, rerender } = renderAgentStatus({
-      conversationId: "conversation-42",
-      subConversationTaskId: "sub-task-42",
-    });
+    const { handleResumeAgent, handleRetryAgent, handleStop, rerender } =
+      renderAgentStatus({
+        conversationId: "conversation-42",
+        subConversationTaskId: "sub-task-42",
+      });
     expect(
       agentStatusMocks.useSubConversationTaskPolling,
     ).toHaveBeenLastCalledWith("sub-task-42", "conversation-42");
@@ -323,6 +332,7 @@ describe("AgentStatus", () => {
     rerender(
       <AgentStatus
         handleResumeAgent={handleResumeAgent}
+        handleRetryAgent={handleRetryAgent}
         handleStop={handleStop}
       />,
     );
@@ -359,7 +369,7 @@ describe("AgentStatus", () => {
   });
 
   it("resumes a stopped agent", () => {
-    const { handleResumeAgent } = renderAgentStatus({
+    const { handleResumeAgent, handleRetryAgent } = renderAgentStatus({
       agentState: AgentState.STOPPED,
       executionStatus: ExecutionStatus.PAUSED,
     });
@@ -372,10 +382,11 @@ describe("AgentStatus", () => {
     fireEvent.click(playButton);
 
     expect(handleResumeAgent).toHaveBeenCalledTimes(1);
+    expect(handleRetryAgent).not.toHaveBeenCalled();
   });
 
   it("keeps a paused agent disabled when resuming is unavailable", () => {
-    const { handleResumeAgent } = renderAgentStatus({
+    const { handleResumeAgent, handleRetryAgent } = renderAgentStatus({
       agentState: AgentState.PAUSED,
       disabled: true,
       executionStatus: ExecutionStatus.PAUSED,
@@ -387,16 +398,10 @@ describe("AgentStatus", () => {
     fireEvent.click(playButton);
 
     expect(handleResumeAgent).not.toHaveBeenCalled();
+    expect(handleRetryAgent).not.toHaveBeenCalled();
   });
 
   it.each([
-    {
-      label: "agent failure",
-      scenario: {
-        agentState: AgentState.ERROR,
-        executionStatus: ExecutionStatus.ERROR,
-      },
-    },
     {
       label: "rate limiting",
       scenario: { agentState: AgentState.RATE_LIMITED },
@@ -421,6 +426,55 @@ describe("AgentStatus", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("stop-button")).not.toBeInTheDocument();
     expect(screen.queryByTestId("play-button")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("retry-button")).not.toBeInTheDocument();
+  });
+
+  it("retries a mid-turn execution error without re-sending the message", () => {
+    const { handleResumeAgent, handleRetryAgent } = renderAgentStatus({
+      agentState: AgentState.ERROR,
+      executionStatus: ExecutionStatus.ERROR,
+    });
+
+    const retryButton = screen.getByTestId("retry-button");
+    expect(retryButton).toHaveAccessibleName(
+      I18nKey.CHAT_INTERFACE$MESSAGE_RETRY,
+    );
+    expect(retryButton).toBeEnabled();
+    expect(retryButton.parentElement).toHaveClass("cursor-pointer");
+    expect(
+      screen.getByText(I18nKey.AGENT_STATUS$ERROR_OCCURRED),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("circle-error-icon")).not.toBeInTheDocument();
+
+    fireEvent.click(retryButton);
+
+    expect(handleRetryAgent).toHaveBeenCalledTimes(1);
+    expect(handleResumeAgent).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a retry for a stuck run", () => {
+    renderAgentStatus({
+      agentState: AgentState.ERROR,
+      executionStatus: ExecutionStatus.STUCK,
+    });
+
+    expect(screen.getByTestId("circle-error-icon")).toBeInTheDocument();
+    expect(screen.queryByTestId("retry-button")).not.toBeInTheDocument();
+  });
+
+  it("disables the mid-turn retry while a resume is in flight", () => {
+    const { handleRetryAgent } = renderAgentStatus({
+      agentState: AgentState.ERROR,
+      executionStatus: ExecutionStatus.ERROR,
+      isResuming: true,
+    });
+
+    const retryButton = screen.getByTestId("retry-button");
+    expect(retryButton).toBeDisabled();
+
+    fireEvent.click(retryButton);
+
+    expect(handleRetryAgent).not.toHaveBeenCalled();
   });
 
   it("shows a non-interactive waiting indicator for user confirmation", () => {
@@ -479,7 +533,11 @@ describe("AgentStatus", () => {
     agentStatusMocks.useUnifiedWebSocketStatus.mockReturnValue("OPEN");
 
     const markup = renderToStaticMarkup(
-      <AgentStatus handleResumeAgent={vi.fn()} handleStop={vi.fn()} />,
+      <AgentStatus
+        handleResumeAgent={vi.fn()}
+        handleRetryAgent={vi.fn()}
+        handleStop={vi.fn()}
+      />,
     );
 
     expect(markup).toContain(I18nKey.CHAT_INTERFACE$AGENT_FINISHED_MESSAGE);
@@ -534,11 +592,16 @@ describe("AgentStatus", () => {
 
   it("keeps a non-transient status visible after a finished status expires", () => {
     vi.useFakeTimers();
-    const { container, handleResumeAgent, handleStop, rerender } =
-      renderAgentStatus({
-        agentState: AgentState.FINISHED,
-        executionStatus: ExecutionStatus.FINISHED,
-      });
+    const {
+      container,
+      handleResumeAgent,
+      handleRetryAgent,
+      handleStop,
+      rerender,
+    } = renderAgentStatus({
+      agentState: AgentState.FINISHED,
+      executionStatus: ExecutionStatus.FINISHED,
+    });
 
     act(() => {
       vi.advanceTimersByTime(1500);
@@ -554,6 +617,7 @@ describe("AgentStatus", () => {
     rerender(
       <AgentStatus
         handleResumeAgent={handleResumeAgent}
+        handleRetryAgent={handleRetryAgent}
         handleStop={handleStop}
       />,
     );
@@ -578,6 +642,7 @@ describe("AgentStatus", () => {
     rerender(
       <AgentStatus
         handleResumeAgent={handleResumeAgent}
+        handleRetryAgent={handleRetryAgent}
         handleStop={handleStop}
       />,
     );
