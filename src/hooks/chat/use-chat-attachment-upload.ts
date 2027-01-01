@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 export type ChatAttachmentUploadOptions = {
   fromPaste?: boolean;
@@ -25,8 +25,22 @@ export function useChatAttachmentUpload() {
     markImagesAsPasted,
   } = useConversationStore();
 
+  // Bumped on unmount so results from a composer that is gone are dropped.
+  const generationRef = useRef(0);
+  useEffect(
+    () => () => {
+      generationRef.current += 1;
+    },
+    [],
+  );
+
   const handleUpload = useCallback(
     async (selectedFiles: File[], _options?: ChatAttachmentUploadOptions) => {
+      // File reads outlive the composer: leaving it clears the store, and a
+      // read that settles afterwards must not repopulate another composer's
+      // attachments, clear its loading markers, or toast a stale error.
+      const generation = generationRef.current;
+      const isCurrent = () => generationRef.current === generation;
       const validation = validateFiles(selectedFiles, [...images, ...files]);
 
       if (!validation.isValid) {
@@ -49,6 +63,7 @@ export function useChatAttachmentUpload() {
           processFiles(validFiles),
           processImages(validImages),
         ]);
+        if (!isCurrent()) return;
 
         if (fileResults.successful.length > 0) {
           addFiles(fileResults.successful);
@@ -78,6 +93,7 @@ export function useChatAttachmentUpload() {
           );
         });
       } catch {
+        if (!isCurrent()) return;
         validFiles.forEach((file) => removeFileLoading(file.name));
         validImages.forEach((image) => removeImageLoading(image.name));
         displayErrorToast(
