@@ -36,6 +36,7 @@ import {
   networkEntryForOutput,
 } from "./lib/network-bodies.mjs";
 import { networkTiming, orderNetworkEntries } from "./lib/network-timing.mjs";
+import { discoverControls } from "./lib/browser-controls.mjs";
 import { buildLocator, toCss } from "./lib/selectors.mjs";
 import {
   RECORD_DEFAULTS,
@@ -986,6 +987,16 @@ const handlers = {
       saved,
     };
   },
+  async controls() {
+    try {
+      return await discoverControls(activePage);
+    } catch {
+      // Locator errors can quote page text before discovery has masked it.
+      throw new Error(
+        "Could not read the current controls. Run browser controls again once the page settles.",
+      );
+    }
+  },
   async testids({ selector, includeHidden }) {
     const items = await collectTestids(selector, Boolean(includeHidden));
     const ambiguous = items.filter((i) => i.domCount > 1).map((i) => i.testid);
@@ -1384,6 +1395,68 @@ const handlers = {
     });
     await activePage.mouse.up();
     return { dragged: source, by: { dx, dy: dy || 0 } };
+  },
+  async swipe({ selector, from, to, steps, holdMs }) {
+    // A one-finger swipe through Chromium's native touch input (CDP), the way
+    // a phone delivers it: touchStart, stepped touchMoves, a short rest, then
+    // touchEnd. --from/--to are offsets from the element's top-left corner.
+    const box = await locate(selector).first().boundingBox();
+    if (!box) throw new Error(`${selector} has no box to swipe on`);
+    const parse = (value, flag) => {
+      const [x, y] = String(value ?? "")
+        .split(",")
+        .map(Number);
+      if (!Number.isFinite(x) || !Number.isFinite(y))
+        throw new Error(`--${flag} needs X,Y offsets inside ${selector}`);
+      return [box.x + x, box.y + y];
+    };
+    const start = parse(from, "from");
+    const end = parse(to, "to");
+    const count = Math.max(1, Number(steps ?? 8));
+    const point = (step) => ({
+      x: start[0] + ((end[0] - start[0]) * step) / count,
+      y: start[1] + ((end[1] - start[1]) * step) / count,
+    });
+    const urlBefore = activePage.url();
+    const cdp = await activePage.context().newCDPSession(activePage);
+    try {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point(0)],
+      });
+      for (let step = 1; step <= count; step += 1) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [point(step)],
+        });
+      }
+      await activePage.waitForTimeout(Number(holdMs ?? 150));
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [point(count)],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
+    // Two frames so React state set by the touch handlers has rendered.
+    await activePage.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+    );
+    return {
+      selector,
+      box,
+      from: point(0),
+      to: point(count),
+      urlBefore,
+      url: activePage.url(),
+    };
   },
   async "upload-via"({ trigger, files, timeout }) {
     // The real file chooser opened by a menu item or button.

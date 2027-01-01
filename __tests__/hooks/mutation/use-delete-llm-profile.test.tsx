@@ -6,6 +6,7 @@ import { useDeleteLlmProfile } from "#/hooks/mutation/use-delete-llm-profile";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import {
+  AGENT_PROFILE_LAUNCH_OPTIONS_QUERY_KEYS,
   LLM_PROFILES_QUERY_KEYS,
   SETTINGS_QUERY_KEYS,
 } from "#/hooks/query/query-keys";
@@ -82,6 +83,38 @@ describe("useDeleteLlmProfile", () => {
     );
   });
 
+  it("leaves default as it was when the server refuses the delete", async () => {
+    const original = {
+      agent_kind: "openhands",
+      llm_profile_ref: "A",
+      available_llm_profile_refs: ["A"],
+    };
+    let storedDefault: Record<string, unknown> = { ...original };
+    updateDefaultAgentProfileMock.mockImplementation(
+      async (_client, change) => {
+        storedDefault = { ...storedDefault, ...change(storedDefault) };
+      },
+    );
+    vi.mocked(ProfilesService.listProfiles).mockResolvedValue({
+      profiles: [
+        { name: "A", api_key_set: true },
+        { name: "B", api_key_set: true },
+      ],
+      active_profile: "A",
+    } as never);
+    const refusal = new Error(
+      "LLM profile is referenced by 1 agent profile(s): reviewer",
+    );
+    vi.mocked(ProfilesService.deleteProfile).mockRejectedValue(refusal);
+
+    const { result } = renderHook(() => useDeleteLlmProfile(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync("A")).rejects.toBe(refusal);
+    });
+
+    expect(storedDefault).toEqual(original);
+  });
+
   afterEach(() => {
     queryClient.clear();
     vi.clearAllMocks();
@@ -131,6 +164,9 @@ describe("useDeleteLlmProfile", () => {
     expect(invalidateCacheSpy).toHaveBeenCalled();
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: LLM_PROFILES_QUERY_KEYS.all,
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: AGENT_PROFILE_LAUNCH_OPTIONS_QUERY_KEYS.all,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: SETTINGS_QUERY_KEYS.personal(),

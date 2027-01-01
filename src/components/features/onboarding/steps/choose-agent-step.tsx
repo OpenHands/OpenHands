@@ -12,6 +12,7 @@ import {
   buildAcpAgentSettingsDiff,
   getAcpProvidersForBackend,
 } from "#/constants/acp-providers";
+import type { ACPProviderKey } from "@openhands/typescript-client";
 import type { BackendKind } from "#/api/backend-registry/types";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import {
@@ -24,8 +25,7 @@ import {
 } from "#/utils/custom-toast-handlers";
 import { retrieveAxiosErrorMessage } from "#/utils/retrieve-axios-error-message";
 
-export type OnboardingAgentId =
-  "openhands" | "claude-code" | "codex" | "gemini-cli" | "pi" | "opencode";
+export type OnboardingAgentId = "openhands" | ACPProviderKey;
 
 function getAgentOptionIcon(id: string): AgentBrandIconKind {
   if (id === "openhands") return "openhands";
@@ -66,7 +66,7 @@ export function AgentOptionIcon({ id, muted }: { id: string; muted: boolean }) {
 interface AgentOption {
   id: OnboardingAgentId;
   label: string;
-  descriptionKey: I18nKey;
+  descriptionKey?: I18nKey;
 }
 
 // Onboarding tile list is *derived* from the ACP registry so adding a
@@ -191,9 +191,11 @@ export function ChooseAgentStep({
                     {option.label}
                   </span>
                 </div>
-                <span className="text-xs text-muted">
-                  {t(option.descriptionKey)}
-                </span>
+                {option.descriptionKey ? (
+                  <span className="text-xs text-muted">
+                    {t(option.descriptionKey)}
+                  </span>
+                ) : null}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
                 {isSelected ? (

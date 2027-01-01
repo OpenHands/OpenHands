@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
@@ -14,6 +14,10 @@ import {
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
 import type { Backend } from "#/api/backend-registry/types";
 import AutomationEvents, { clientLoader } from "#/routes/automation-events";
+import translations from "#/i18n/translation.json";
+
+const englishText = (key: string) =>
+  (translations as Record<string, Record<string, string> | undefined>)[key]?.en;
 
 // The pinned extensions release predates Events; exercise the real host admission
 // against a candidate with the same four Events fields as the next release.
@@ -398,7 +402,7 @@ describe("automation Events page", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows webhook results to readers without offering creation", async () => {
+  it("lets view-only members list and copy without offering writes", async () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id, orgId: "org-1" });
     server.use(
@@ -419,6 +423,266 @@ describe("automation Events page", () => {
     expect(
       screen.queryByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$ADD }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: I18nKey.AUTOMATIONS$EVENTS$COPY_URL }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: I18nKey.BUTTON$EDIT }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: I18nKey.BUTTON$DELETE }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("prefills edit, cancels without writing, and saves only changed fields", async () => {
+    let source = webhook;
+    const patches: unknown[] = [];
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json({ webhooks: [source], total: 1 }),
+      ),
+      http.patch(
+        "*/api/automation/v1/webhooks/webhook-1",
+        async ({ request }) => {
+          const patch = (await request.json()) as Partial<typeof webhook>;
+          patches.push(patch);
+          source = { ...source, ...patch };
+          return HttpResponse.json(source);
+        },
+      ),
+    );
+    renderEvents();
+    const edit = await screen.findByRole("button", {
+      name: I18nKey.BUTTON$EDIT,
+    });
+    await userEvent.click(edit);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByDisplayValue(webhook.name)).toBeInTheDocument();
+    expect(
+      dialog.getByDisplayValue(webhook.event_key_expr),
+    ).toBeInTheDocument();
+    expect(
+      dialog.getByDisplayValue(webhook.signature_header),
+    ).toBeInTheDocument();
+    expect(dialog.getByText(webhook.source)).toBeInTheDocument();
+    expect(dialog.getByText(webhook.webhook_url)).toBeInTheDocument();
+    // The test i18next mock renders keys, so resolve each term label through
+    // the English translations: a label whose text needs interpolation values
+    // the dialog does not pass would show a raw `{{...}}` placeholder.
+    const terms = screen.getByRole("dialog").querySelectorAll("dt");
+    expect(terms.length).toBeGreaterThan(0);
+    terms.forEach((term) => {
+      const english = englishText(term.textContent ?? "");
+      expect(english).toBeTruthy();
+      expect(english).not.toMatch(/\{\{/);
+    });
+    expect(dialog.getByRole("checkbox")).toBeChecked();
+    await userEvent.click(
+      dialog.getByRole("button", { name: I18nKey.BUTTON$CANCEL }),
+    );
+    expect(patches).toEqual([]);
+
+    await userEvent.click(edit);
+    const form = within(screen.getByRole("dialog"));
+    await userEvent.clear(form.getByDisplayValue(webhook.name));
+    await userEvent.type(
+      form.getByRole("textbox", {
+        name: I18nKey.AUTOMATION_SETUP$CUSTOM_WEBHOOK_NAME,
+      }),
+      "Renamed issues",
+    );
+    await userEvent.click(form.getByRole("checkbox"));
+    await userEvent.click(
+      form.getByRole("button", { name: I18nKey.BUTTON$SAVE }),
+    );
+    expect(await screen.findByText("Renamed issues")).toBeInTheDocument();
+    expect(
+      screen.getByText(I18nKey.AUTOMATIONS$INACTIVE, { exact: false }),
+    ).toBeInTheDocument();
+    expect(patches).toEqual([{ name: "Renamed issues", enabled: false }]);
+  });
+
+  it("names the source on delete, cancels without writing, and retries a failed delete", async () => {
+    let requests = 0;
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json({
+          webhooks: requests < 2 ? [webhook] : [],
+          total: requests < 2 ? 1 : 0,
+        }),
+      ),
+      http.delete("*/api/automation/v1/webhooks/webhook-1", () => {
+        requests += 1;
+        return new HttpResponse(null, { status: requests === 1 ? 500 : 204 });
+      }),
+    );
+    renderEvents();
+    const open = await screen.findByRole("button", {
+      name: I18nKey.BUTTON$DELETE,
+    });
+    await userEvent.click(open);
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      I18nKey.AUTOMATIONS$EVENTS$DELETE_CONFIRM_MESSAGE,
+    );
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: I18nKey.AUTOMATIONS$CANCEL,
+      }),
+    );
+    expect(requests).toBe(0);
+    await userEvent.click(open);
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", {
+      name: I18nKey.BUTTON$DELETE,
+    });
+    await userEvent.click(confirm);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      I18nKey.AUTOMATIONS$EVENTS$DELETE_ERROR,
+    );
+    expect(screen.getByText(webhook.name)).toBeInTheDocument();
+    await userEvent.click(confirm);
+    expect(
+      await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$EMPTY),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each(["admin", "owner"])(
+    "lets an Enterprise %s manage sources only in the active organization",
+    async (role) => {
+      const enterprise = {
+        ...cloudBackend,
+        host: "https://enterprise.example.com",
+      };
+      setRegisteredBackends([enterprise]);
+      setActiveSelection({ backendId: enterprise.id, orgId: "org-1" });
+      const writes: string[] = [];
+      server.use(
+        http.get("*/api/organizations/:orgId/me", ({ params }) =>
+          HttpResponse.json({
+            org_id: params.orgId,
+            user_id: "user-1",
+            role: params.orgId === "org-1" ? role : "member",
+            permissions:
+              params.orgId === "org-1"
+                ? ["view_automations", "manage_automations"]
+                : ["view_automations"],
+          }),
+        ),
+        http.get("*/api/automation/v1/webhooks", ({ request }) =>
+          HttpResponse.json({
+            webhooks: [{ ...webhook, name: request.headers.get("X-Org-Id") }],
+            total: 1,
+          }),
+        ),
+        http.delete("*/api/automation/v1/webhooks/:id", ({ request }) => {
+          writes.push(request.headers.get("X-Org-Id") ?? "missing");
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      renderEvents();
+      expect(
+        screen.queryByRole("button", { name: I18nKey.BUTTON$EDIT }),
+      ).not.toBeInTheDocument();
+      await screen.findByText("org-1");
+      expect(
+        screen.getByRole("button", { name: I18nKey.BUTTON$EDIT }),
+      ).toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole("button", { name: I18nKey.BUTTON$DELETE }),
+      );
+      act(() =>
+        setActiveSelection({ backendId: enterprise.id, orgId: "org-2" }),
+      );
+      await screen.findByText("org-2");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: I18nKey.BUTTON$EDIT }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: I18nKey.BUTTON$DELETE }),
+      ).not.toBeInTheDocument();
+      expect(writes).toEqual([]);
+    },
+  );
+
+  it.each(["edit", "delete"] as const)(
+    "refreshes the list when a stale %s returns 404",
+    async (action) => {
+      let removed = false;
+      const stale = () => {
+        removed = true;
+        return new HttpResponse(null, { status: 404 });
+      };
+      server.use(
+        http.get("*/api/automation/v1/webhooks", () =>
+          HttpResponse.json({
+            webhooks: removed ? [] : [webhook],
+            total: removed ? 0 : 1,
+          }),
+        ),
+        http.patch("*/api/automation/v1/webhooks/:id", stale),
+        http.delete("*/api/automation/v1/webhooks/:id", stale),
+      );
+      renderEvents();
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: action === "edit" ? I18nKey.BUTTON$EDIT : I18nKey.BUTTON$DELETE,
+        }),
+      );
+      const dialog = within(screen.getByRole("dialog"));
+      if (action === "edit")
+        await userEvent.click(dialog.getByRole("checkbox"));
+      await userEvent.click(
+        dialog.getByRole("button", {
+          name: action === "edit" ? I18nKey.BUTTON$SAVE : I18nKey.BUTTON$DELETE,
+        }),
+      );
+      expect(
+        await screen.findByText(I18nKey.AUTOMATIONS$EVENTS$SOURCE_GONE),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(webhook.name)).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps edit input after validation fails and blocks another submit while saving", async () => {
+    let rejectUpdate!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      rejectUpdate = resolve;
+    });
+    let requests = 0;
+    server.use(
+      http.get("*/api/automation/v1/webhooks", () =>
+        HttpResponse.json({ webhooks: [webhook], total: 1 }),
+      ),
+      http.patch("*/api/automation/v1/webhooks/:id", async () => {
+        requests += 1;
+        await pending;
+        return HttpResponse.json(
+          { detail: "Invalid event expression" },
+          { status: 422 },
+        );
+      }),
+    );
+    renderEvents();
+    await userEvent.click(
+      await screen.findByRole("button", { name: I18nKey.BUTTON$EDIT }),
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    const expression = dialog.getByDisplayValue(webhook.event_key_expr);
+    await userEvent.clear(expression);
+    await userEvent.type(expression, "invalid!");
+    const save = dialog.getByRole("button", { name: I18nKey.BUTTON$SAVE });
+    await userEvent.dblClick(save);
+    await waitFor(() => expect(requests).toBe(1));
+    expect(save).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    rejectUpdate();
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Invalid event expression",
+    );
+    expect(expression).toHaveValue("invalid!");
+    expect(save).toBeEnabled();
   });
 
   it.each([403, 404])(

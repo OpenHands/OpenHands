@@ -134,7 +134,9 @@ test.describe("mock-LLM folder browser → workspace → conversation", () => {
 
     // ── Open the "Open Workspace" dialog ──
     await test.step("open workspace dialog", async () => {
+      // The workspace chip opens a menu; "Browse Workspace…" opens the dialog.
       await page.getByTestId("open-workspace-button").click();
+      await page.getByTestId("workspace-option-browse").click();
       await expect(page.getByTestId("open-workspace-dialog-body")).toBeVisible({
         timeout: 10_000,
       });

@@ -20,7 +20,7 @@ interface ConversationGroup {
   id: string;
   label: string;
   conversations: AppConversation[];
-  launch: ConversationGroupLaunch;
+  launch: ConversationGroupLaunch | null;
 }
 
 interface ConversationGroupFolderListProps {
@@ -36,7 +36,10 @@ interface ConversationGroupFolderListProps {
   isCreatingConversationFlow: boolean;
   activeConversationId?: string | null;
   onLaunchFromGroup: (launch: ConversationGroupLaunch) => void;
-  renderConversationCard: (conversation: AppConversation) => ReactNode;
+  renderConversationCard: (
+    conversation: AppConversation,
+    groupId: string,
+  ) => ReactNode;
 }
 
 export function ConversationGroupFolderList({
@@ -182,7 +185,9 @@ export function ConversationGroupFolderList({
             handleDrop(group.id, computeDropPosition(event));
           }}
           onTogglePreviewExpanded={() => onToggleGroupPreviewExpanded(group.id)}
-          onLaunchFromGroup={() => onLaunchFromGroup(group.launch)}
+          onLaunchFromGroup={() => {
+            if (group.launch) onLaunchFromGroup(group.launch);
+          }}
           renderConversationCard={renderConversationCard}
         />
       ))}

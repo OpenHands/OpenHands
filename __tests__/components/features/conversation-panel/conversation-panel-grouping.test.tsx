@@ -201,3 +201,45 @@ describe("ConversationPanel grouped folder ordering", () => {
     ).toEqual(["ws:/workspace/beta", "ws:/workspace/alpha"]);
   });
 });
+
+describe("ConversationPanel By tag folders", () => {
+  setupConversationPanelTest();
+
+  it("opens the context menu only on the clicked copy of a conversation listed in several folders", async () => {
+    const user = userEvent.setup();
+    useConversationPanelPreferencesStore.setState({
+      organizeMode: "grouped",
+      groupBy: "tag",
+      groupFolderOrder: [],
+    });
+    vi.spyOn(
+      AgentServerConversationService,
+      "searchConversations",
+    ).mockResolvedValue({
+      items: [
+        createMockConversation({
+          id: "release-notes",
+          title: "Release notes",
+          tags: { project: "atlas", team: "docs" },
+        }),
+      ],
+      next_page_id: null,
+    });
+    renderConversationPanel();
+    const atlasFolder = await screen.findByTestId(
+      "thread-folder-tag-project-atlas",
+    );
+    const docsFolder = screen.getByTestId("thread-folder-tag-team-docs");
+
+    await user.click(within(atlasFolder).getByTestId("ellipsis-button"));
+
+    expect(
+      within(atlasFolder).getByTestId("conversation-card"),
+    ).toHaveAttribute("data-context-menu-open", "true");
+    expect(within(docsFolder).getByTestId("conversation-card")).toHaveAttribute(
+      "data-context-menu-open",
+      "false",
+    );
+    expect(screen.getAllByTestId("delete-button")).toHaveLength(1);
+  });
+});

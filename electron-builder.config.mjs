@@ -66,6 +66,7 @@ import { cp, rm } from "node:fs/promises";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSharedDefaults } from "./scripts/shared-defaults.mjs";
 
 // Arch the desktop runtimes are bundled for — "universal" (macOS) or a
 // single arch. The per-arch layouts live in scripts/download-arch-utils.mjs;
@@ -76,7 +77,9 @@ const isUniversal = ELECTRON_ARCH === "universal";
 // npm packages imported at runtime by code that isn't bundled through Vite
 // (main.mjs itself, and the child-process scripts it spawns):
 //   scripts/static-server.mjs  → sirv
-//   scripts/proxy-utils.mjs    → httpxy   (imported by ingress.mjs)
+//   scripts/proxy-utils.mjs    → httpxy   (imported by ingress.mjs, and by
+//                                          the MARS bridge main.mjs loads,
+//                                          through mars-guest-front.mjs)
 //   scripts/tunnel-client.mjs  → ws       (imported directly by main.mjs,
 //                                          not spawned — the MARS
 //                                          port-forward tunnel client)
@@ -124,6 +127,21 @@ function packagedResourcesDir(context) {
 async function afterPack(context) {
   await stripBundledNodeModules(context);
   await restoreBundledNodeNpm(context);
+  validatePackagedSharedDefaults(context);
+}
+
+/**
+ * Verify the packaged app's `config/defaults.json` satisfies the runtime
+ * contract required by the bundled launchers before installer packaging.
+ */
+function validatePackagedSharedDefaults(context) {
+  const defaultsPath = join(
+    packagedResourcesDir(context),
+    "app",
+    "config",
+    "defaults.json",
+  );
+  loadSharedDefaults(defaultsPath);
 }
 
 /**
@@ -144,7 +162,15 @@ async function stripBundledNodeModules(context) {
       sizeMb = Math.round(getDirSizeBytes(nm) / (1024 * 1024));
     } catch {}
 
-    await rm(nm, { recursive: true, force: true });
+    // On Windows a file another process still holds (a virus scan of the
+    // freshly copied tree) fails rmdir with ENOTEMPTY or EBUSY; Node retries
+    // those only when asked to.
+    await rm(nm, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    });
 
     const rel = relative(process.cwd(), nm);
     const human = sizeMb != null ? ` (~${sizeMb} MB)` : "";

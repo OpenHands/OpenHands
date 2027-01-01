@@ -36,7 +36,6 @@ export interface GitRepoDropdownProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
-  /** The error rendered by the caller, which this input should describe. */
   ariaDescribedBy?: string;
   ariaInvalid?: boolean;
   onChange?: (repository?: GitRepository) => void;
@@ -271,7 +270,7 @@ export function GitRepoDropdown({
     index: number,
     itemHighlightedIndex: number,
     itemSelectedItem: GitRepository | null,
-    itemGetItemProps: any, // eslint-disable-line @typescript-eslint/no-explicit-any
+    itemGetItemProps: any, // oxlint-disable-line typescript/no-explicit-any
   ) => (
     <DropdownItem
       key={item.id}
@@ -301,7 +300,12 @@ export function GitRepoDropdown({
 
     return (
       <div>
-        <Typography.Text className="text-xs text-content-2 font-semibold leading-4 pl-2">
+        <Typography.Text
+          size="xs"
+          weight="semibold"
+          leading="4"
+          className="text-content-2 pl-2"
+        >
           {t(I18nKey.COMMON$MOST_RECENT)}
         </Typography.Text>
       </div>
@@ -334,9 +338,11 @@ export function GitRepoDropdown({
               setInputValue(e.target.value);
             },
           })}
+          {...(ariaDescribedBy ? { "aria-describedby": ariaDescribedBy } : {})}
+          {...(ariaInvalid === undefined
+            ? {}
+            : { "aria-invalid": ariaInvalid })}
           data-testid="git-repo-dropdown"
-          aria-invalid={ariaInvalid || undefined}
-          aria-describedby={ariaDescribedBy}
         />
 
         <div className="absolute right-1 top-1/2 transform -translate-y-1/2 flex items-center">

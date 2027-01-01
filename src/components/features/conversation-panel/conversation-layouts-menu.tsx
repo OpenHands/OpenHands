@@ -54,6 +54,16 @@ const LAYOUT_PRESETS: LayoutPreset[] = [
     },
   },
   {
+    id: "by-tag",
+    icon: Tag,
+    labelKey: I18nKey.CONVERSATION_PANEL$BY_TAG,
+    settings: {
+      ...DEFAULT_LAYOUT_SETTINGS,
+      organizeMode: "grouped",
+      groupBy: "tag",
+    },
+  },
+  {
     id: "recent-activity",
     icon: Clock3,
     labelKey: I18nKey.CONVERSATION_PANEL$LAYOUT_RECENT_ACTIVITY,
@@ -109,7 +119,8 @@ export interface ConversationLayoutsMenuProps {
   /** Distinct automation names; the advanced modal owns their facet rows. */
   automationNameFacets: readonly string[];
   totalConversationsCount: number;
-  onRequestDeleteAll: () => void;
+  /** Leave out for a list the user cannot delete from; the row goes with it. */
+  onRequestDeleteAll?: () => void;
 }
 
 export function ConversationLayoutsMenu({
@@ -279,19 +290,23 @@ export function ConversationLayoutsMenu({
             }}
           />
 
-          <MenuSeparator />
-          <MenuRow
-            testId="delete-all-conversations"
-            icon={Trash2}
-            label={capitalizeLabel(t(I18nKey.CONVERSATION$DELETE_ALL))}
-            disabled={totalConversationsCount === 0}
-            destructive
-            onClick={() => {
-              if (totalConversationsCount === 0) return;
-              onRequestDeleteAll();
-              setMenuOpen(false);
-            }}
-          />
+          {onRequestDeleteAll ? (
+            <>
+              <MenuSeparator />
+              <MenuRow
+                testId="delete-all-conversations"
+                icon={Trash2}
+                label={capitalizeLabel(t(I18nKey.CONVERSATION$DELETE_ALL))}
+                disabled={totalConversationsCount === 0}
+                destructive
+                onClick={() => {
+                  if (totalConversationsCount === 0) return;
+                  onRequestDeleteAll();
+                  setMenuOpen(false);
+                }}
+              />
+            </>
+          ) : null}
         </div>
       ) : null}
 

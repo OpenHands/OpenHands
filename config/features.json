@@ -1,0 +1,10 @@
+{
+  "_comment": "Stable IDs for controls an operator can hide with AGENT_CANVAS_FEATURES or AGENT_CANVAS_FEATURES_FILE. Keep each description in step with the UI and each ID in sync with FEATURE_IDS in src/feature-policy/feature-policy.ts.",
+  "version": 1,
+  "features": [
+    {
+      "id": "backends.add",
+      "description": "Hides Add Backend in the expanded and collapsed backend selector and the Manage Backends window, including recovery. Existing backends can be selected and edited. Remove is hidden on the last backend. First-run backend setup, Cloud sign-in and DigitalOcean Managed Agents attachment remain available where supported."
+    }
+  ]
+}

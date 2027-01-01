@@ -8,7 +8,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
-import MCPPage from "#/routes/mcp";
+import { MCPPage } from "#/routes/mcp";
+import { MCPSettings } from "#/components/settings";
 import SettingsService from "#/api/settings-service/settings-service.api";
 import McpService from "#/api/mcp-service/mcp-service.api";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
@@ -34,8 +35,8 @@ function buildSettings(overrides: Partial<Settings> = {}): Settings {
   };
 }
 
-function renderPage() {
-  return render(<MCPPage />, {
+function renderPage(Component: typeof MCPPage = MCPPage) {
+  return render(<Component />, {
     wrapper: ({ children }) => (
       <QueryClientProvider
         client={
@@ -66,6 +67,16 @@ describe("MCPPage", () => {
     await screen.findByTestId("mcp-marketplace-section");
     expect(screen.getByTestId("mcp-installed-empty")).toBeInTheDocument();
     expect(screen.getByTestId("mcp-marketplace-grid")).toBeInTheDocument();
+  });
+
+  it("renders the published MCPSettings export without a router", async () => {
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
+
+    renderPage(MCPSettings);
+
+    expect(
+      await screen.findByTestId("mcp-marketplace-section"),
+    ).toBeInTheDocument();
   });
 
   it("lists GitHub, Slack, and Tavily as the first three marketplace tiles", async () => {
@@ -102,17 +113,13 @@ describe("MCPPage", () => {
     await waitFor(() => {
       expect(screen.getByTestId("mcp-install-modal")).toBeInTheDocument();
     });
+    expect(screen.getByTestId("mcp-install-field-url")).toHaveValue(
+      "https://mcp.slack.com/mcp",
+    );
+    expect(screen.getByTestId("mcp-install-field-api_key")).toBeRequired();
     expect(
-      screen.getByTestId("mcp-install-field-command-readonly"),
-    ).toHaveValue("npx -y @zencoderai/slack-mcp-server");
-    expect(
-      screen.getByTestId("mcp-install-field-SLACK_BOT_TOKEN"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId("mcp-install-field-SLACK_TEAM_ID"),
-    ).toBeInTheDocument();
-    expect(screen.queryByTestId("mcp-install-field-url")).toBeNull();
-    expect(screen.queryByTestId("mcp-install-field-api_key")).toBeNull();
+      screen.queryByTestId("mcp-install-field-command-readonly"),
+    ).toBeNull();
   });
 
   it("filters marketplace tiles by the search input", async () => {
@@ -365,9 +372,8 @@ describe("MCPPage", () => {
           ...MOCK_DEFAULT_USER_SETTINGS.agent_settings,
           mcp_config: {
             slack: {
-              command: "npx",
-              args: ["-y", "@zencoderai/slack-mcp-server"],
-              env: { SLACK_BOT_TOKEN: "xoxb-old", SLACK_TEAM_ID: "T01" },
+              url: "https://mcp.slack.com/mcp",
+              auth: { strategy: "bearer", value: "xoxp-old" },
             },
           },
         },
@@ -392,20 +398,16 @@ describe("MCPPage", () => {
       "MCP$INSTALL_BUTTON",
     );
 
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_BOT_TOKEN"), {
-      target: { value: "xoxb-new" },
-    });
-    fireEvent.change(screen.getByTestId("mcp-install-field-SLACK_TEAM_ID"), {
-      target: { value: "T02" },
+    fireEvent.change(screen.getByTestId("mcp-install-field-api_key"), {
+      target: { value: "xoxp-new" },
     });
     fireEvent.click(screen.getByTestId("mcp-install-submit"));
 
     await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
     expect(saveSpy).toHaveBeenCalledWith("slack_1", {
-      transport: "stdio",
-      command: "npx",
-      args: ["-y", "@zencoderai/slack-mcp-server"],
-      env: { SLACK_BOT_TOKEN: "xoxb-new", SLACK_TEAM_ID: "T02" },
+      transport: "http",
+      url: "https://mcp.slack.com/mcp",
+      auth: { strategy: "bearer", value: "xoxp-new" },
     });
   });
 

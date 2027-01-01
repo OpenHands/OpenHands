@@ -59,6 +59,16 @@ export const AGENT_SERVER_UI_DEFAULT_CSS_VARIABLES = {
   "--oh-interactive-hover-low": "var(--cool-grey-900)",
   "--oh-interactive-active": "var(--cool-grey-800)",
   "--oh-interactive-selected": "var(--cool-grey-600)",
+  "--oh-chip-selected": "var(--cool-grey-800)",
+  "--oh-chip-selected-hover":
+    "color-mix(in srgb, var(--oh-chip-selected) 88%, var(--oh-contrast))",
+  "--oh-chip-quiet-hover":
+    "color-mix(in srgb, var(--oh-contrast) 8%, transparent)",
+  "--oh-chip-locked": "color-mix(in srgb, var(--oh-contrast) 8%, transparent)",
+  "--oh-chip-border": "var(--oh-border-subtle)",
+  "--oh-chip-border-hover": "var(--oh-border)",
+  "--oh-chip-open-border":
+    "color-mix(in srgb, var(--oh-focus) 50%, var(--oh-border))",
   "--oh-context-window-foreground": "var(--oh-foreground)",
   "--oh-context-window-track-weight": "42%",
   "--oh-scrollbar": "color-mix(in srgb, var(--cool-grey-400) 30%, transparent)",

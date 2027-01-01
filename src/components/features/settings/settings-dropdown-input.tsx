@@ -14,10 +14,10 @@ interface SettingsDropdownInputProps {
   items: { key: React.Key; label: string }[];
   label?: ReactNode;
   ariaLabel?: string;
-  /** The error rendered by the caller, which this input should describe. */
   ariaDescribedBy?: string;
   ariaInvalid?: boolean;
   wrapperClassName?: string;
+  compact?: boolean;
   placeholder?: string;
   showOptionalTag?: boolean;
   isDisabled?: boolean;
@@ -31,6 +31,7 @@ interface SettingsDropdownInputProps {
    * input to "".
    */
   inputValue?: string;
+  defaultInputValue?: string;
   isClearable?: boolean;
   allowsCustomValue?: boolean;
   required?: boolean;
@@ -74,14 +75,20 @@ function ClearButton({
   );
 }
 
+const comboBoxPopoverClassName = "rounded-xl";
+const comboBoxListBoxClassName =
+  "settings-combobox-list-height overflow-y-auto overscroll-contain";
+
+const stopWheelPropagation: React.WheelEventHandler<HTMLElement> = (event) => {
+  event.stopPropagation();
+};
+
 function OpenOnClickInput({
   testId,
   name,
   className,
   placeholder,
   ariaLabel,
-  ariaDescribedBy,
-  ariaInvalid,
   onFocus,
 }: {
   testId: string;
@@ -89,8 +96,6 @@ function OpenOnClickInput({
   className?: string;
   placeholder?: string;
   ariaLabel?: string;
-  ariaDescribedBy?: string;
-  ariaInvalid?: boolean;
   onFocus?: React.FocusEventHandler<HTMLInputElement>;
 }) {
   const state = useContext(ComboBoxStateContext);
@@ -101,8 +106,6 @@ function OpenOnClickInput({
       className={className}
       placeholder={placeholder}
       aria-label={ariaLabel}
-      aria-describedby={ariaDescribedBy}
-      aria-invalid={ariaInvalid || undefined}
       onFocus={onFocus}
       onClick={() => {
         if (state && !state.isOpen) state.open(null, "manual");
@@ -118,6 +121,7 @@ export function SettingsDropdownInput({
   ariaDescribedBy,
   ariaInvalid,
   wrapperClassName,
+  compact = false,
   name,
   items,
   placeholder,
@@ -127,6 +131,7 @@ export function SettingsDropdownInput({
   defaultSelectedKey,
   selectedKey,
   inputValue,
+  defaultInputValue,
   // HeroUI v2's Autocomplete was clearable by default; the v3 ComboBox port
   // restored that default so callers keep the clear affordance unless they
   // explicitly opt out (#19648).
@@ -144,7 +149,11 @@ export function SettingsDropdownInput({
 
   return (
     <label
-      className={cn("flex flex-col gap-2.5 w-full min-w-0", wrapperClassName)}
+      className={cn(
+        "flex flex-col gap-2.5 w-full min-w-0",
+        compact && "w-fit max-w-full",
+        wrapperClassName,
+      )}
     >
       {label && (
         <div className="flex items-center gap-1">
@@ -156,10 +165,13 @@ export function SettingsDropdownInput({
         menuTrigger="focus"
         allowsEmptyCollection
         aria-label={ariaLabel ?? (typeof label === "string" ? label : name)}
+        aria-describedby={ariaDescribedBy}
+        isInvalid={ariaInvalid}
         defaultItems={items}
         defaultSelectedKey={defaultSelectedKey}
         selectedKey={selectedKey}
         inputValue={inputValue}
+        defaultInputValue={defaultInputValue}
         onSelectionChange={onSelectionChange}
         onInputChange={onInputChange}
         isDisabled={isDisabled || isLoading}
@@ -171,7 +183,7 @@ export function SettingsDropdownInput({
         <ComboBox.InputGroup
           className={cn(
             formControlSettingsFieldClassName,
-            "focus-within:border-contrast/40 dark:focus-within:border-contrast/40 focus-within:ring-1 focus-within:ring-contrast/20",
+            "pe-0 focus-within:border-contrast/40 dark:focus-within:border-contrast/40 focus-within:ring-1 focus-within:ring-contrast/20",
             inputWrapperClassName,
             inputClassName,
           )}
@@ -180,11 +192,9 @@ export function SettingsDropdownInput({
           <OpenOnClickInput
             testId={testId}
             name={name}
-            className="border-0 bg-transparent shadow-none outline-none focus:ring-0 focus-visible:ring-0 data-[focused=true]:ring-0"
+            className="min-w-0 flex-1 border-0 bg-transparent pe-3 shadow-none outline-none focus:ring-0 focus-visible:ring-0 data-[focused=true]:ring-0"
             placeholder={isLoading ? t(I18nKey.HOME$LOADING) : placeholder}
             ariaLabel={ariaLabel}
-            ariaDescribedBy={ariaDescribedBy}
-            ariaInvalid={ariaInvalid}
           />
           <ClearButton
             isClearable={isClearable}
@@ -193,11 +203,19 @@ export function SettingsDropdownInput({
             clearLabel={t(I18nKey.COMMON$CLEAR_SELECTION)}
           />
           <ComboBox.Trigger
-            className={heroUiAutocompleteSelectorButtonClassName}
+            className={cn(
+              heroUiAutocompleteSelectorButtonClassName,
+              "static translate-y-0",
+            )}
           />
         </ComboBox.InputGroup>
-        <ComboBox.Popover className="rounded-xl">
-          <ListBox<{ key: React.Key; label: string }>>
+        <ComboBox.Popover
+          className={comboBoxPopoverClassName}
+          onWheel={stopWheelPropagation}
+        >
+          <ListBox<{ key: React.Key; label: string }>
+            className={comboBoxListBoxClassName}
+          >
             {(item) => (
               <ListBox.Item
                 id={item.key as string | number}

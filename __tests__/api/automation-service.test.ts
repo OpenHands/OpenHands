@@ -53,8 +53,7 @@ vi.mock("axios", () => ({
             fn: (
               config: InternalAxiosRequestConfig,
             ) =>
-              | InternalAxiosRequestConfig
-              | Promise<InternalAxiosRequestConfig>,
+              InternalAxiosRequestConfig | Promise<InternalAxiosRequestConfig>,
           ) => {
             capturedInterceptors.push(fn);
           },
@@ -964,6 +963,66 @@ describe("AutomationService", () => {
         signature_scheme: "hmac_sha256_hex",
       });
       expect(result).toEqual(webhook);
+    });
+  });
+
+  describe("custom webhook mutations", () => {
+    const id = "source/id?";
+    const path = "/api/automation/v1/webhooks/source%2Fid%3F";
+    const patch = { enabled: false };
+
+    it("pins local PATCH and DELETE to the selected session", async () => {
+      mockPatch.mockResolvedValue({ data: patch });
+      mockDelete.mockResolvedValue({ status: 204 });
+      const active = { backend: localBackend, orgId: null };
+      const config = {
+        baseURL: localBackend.host,
+        headers: {
+          ...expectedAutomationTelemetryHeaders,
+          "X-Session-API-Key": "session-key",
+        },
+      };
+      mockGetActive.mockReturnValue({
+        backend: cloudBackend,
+        orgId: "other-org",
+      });
+
+      expect(
+        await AutomationService.updateCustomWebhook(id, patch, active),
+      ).toEqual(patch);
+      await AutomationService.deleteCustomWebhook(id, active);
+
+      expect(mockPatch).toHaveBeenCalledWith(path, patch, config);
+      expect(mockDelete).toHaveBeenCalledWith(path, config);
+      expect(mockCallCloudProxy).not.toHaveBeenCalled();
+    });
+
+    it("pins Cloud PATCH and DELETE to the selected organization", async () => {
+      mockCallCloudProxy
+        .mockResolvedValueOnce(patch)
+        .mockResolvedValueOnce(undefined);
+      const active = { backend: cloudBackend, orgId: "org-1" };
+      const request = {
+        ...active,
+        path,
+        headers: expectedAutomationTelemetryHeaders,
+      };
+      mockGetActive.mockReturnValue({
+        backend: cloudBackend,
+        orgId: "other-org",
+      });
+
+      expect(
+        await AutomationService.updateCustomWebhook(id, patch, active),
+      ).toEqual(patch);
+      await AutomationService.deleteCustomWebhook(id, active);
+
+      expect(mockCallCloudProxy.mock.calls).toEqual([
+        [{ ...request, method: "PATCH", body: patch }],
+        [{ ...request, method: "DELETE" }],
+      ]);
+      expect(mockPatch).not.toHaveBeenCalled();
+      expect(mockDelete).not.toHaveBeenCalled();
     });
   });
 

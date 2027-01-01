@@ -1,15 +1,19 @@
-import { GitBranch } from "lucide-react";
-import { FaDocker } from "react-icons/fa6";
+import { Container, GitBranch, Laptop } from "lucide-react";
 import type { WorkspaceMode } from "#/api/conversation-metadata-store";
-import RepoForkedIcon from "#/icons/repo-forked.svg?react";
 
 export function WorkspaceModeIcon({ mode }: { mode: WorkspaceMode }) {
   if (mode === "new_worktree") {
-    return <GitBranch className="size-3" strokeWidth={2} aria-hidden />;
+    return (
+      <GitBranch className="size-3.5 shrink-0" strokeWidth={1.85} aria-hidden />
+    );
   }
   if (mode === "docker_container") {
-    return <FaDocker className="size-3" aria-hidden />;
+    return (
+      <Container className="size-3.5 shrink-0" strokeWidth={1.85} aria-hidden />
+    );
   }
 
-  return <RepoForkedIcon width={12} height={12} aria-hidden />;
+  return (
+    <Laptop className="size-3.5 shrink-0" strokeWidth={1.85} aria-hidden />
+  );
 }

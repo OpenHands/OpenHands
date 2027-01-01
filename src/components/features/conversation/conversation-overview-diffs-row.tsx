@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GitCommitHorizontal } from "lucide-react";
 import { LuFileDiff } from "react-icons/lu";
 import { useTranslation } from "react-i18next";

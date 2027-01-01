@@ -116,9 +116,9 @@ function SlashCommandMenuItem({
         onSelect(item);
       }}
     >
-      <Text className="font-normal">{item.command}</Text>
+      <Text>{item.command}</Text>
       {description && (
-        <Text className="text-xs text-muted mt-0.5 truncate block">
+        <Text size="xs" className="text-muted mt-0.5 truncate block">
           {description}
         </Text>
       )}

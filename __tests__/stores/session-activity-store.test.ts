@@ -66,3 +66,29 @@ it("tracks the latest repeated phase without duplicating its history", () => {
   store.observe(key, "PREPARING_REPOSITORY");
   expect(storeEntry().currentStatus).toBe("PREPARING_REPOSITORY");
 });
+
+it("keeps whether the sandbox was warm when later phases do not say", () => {
+  // Arrange
+  const store = useSessionActivityStore.getState();
+  store.begin(key, "initialize");
+  store.observe(key, "WAITING_FOR_SANDBOX", true);
+
+  // Act
+  store.observe(key, "PREPARING_REPOSITORY");
+
+  // Assert
+  expect(storeEntry().sandboxFromWarmPool).toBe(true);
+});
+
+it("keeps that no sandbox could be reused when later phases do not say", () => {
+  // Arrange
+  const store = useSessionActivityStore.getState();
+  store.begin(key, "initialize");
+  store.observe(key, "WAITING_FOR_SANDBOX", false, true);
+
+  // Act
+  store.observe(key, "PREPARING_REPOSITORY");
+
+  // Assert
+  expect(storeEntry().sandboxReuseFallback).toBe(true);
+});

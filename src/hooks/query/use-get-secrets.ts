@@ -7,6 +7,7 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 interface UseSearchSecretsOptions {
   nameContains?: string;
   enabled?: boolean;
+  distinguishFetchFailure?: boolean;
 }
 
 /**
@@ -15,12 +16,23 @@ interface UseSearchSecretsOptions {
  * all filtering is done client-side.
  */
 export const useSearchSecrets = (options: UseSearchSecretsOptions = {}) => {
-  const { nameContains, enabled = true } = options;
+  const {
+    nameContains,
+    enabled = true,
+    distinguishFetchFailure = false,
+  } = options;
   const active = useActiveBackend();
 
   const query = useQuery<CustomSecretWithoutValue[], Error>({
-    queryKey: ["secrets", active.backend.id, active.orgId],
-    queryFn: SecretsService.getSecrets,
+    queryKey: [
+      "secrets",
+      active.backend.id,
+      active.orgId,
+      ...(distinguishFetchFailure ? ["strict"] : []),
+    ],
+    queryFn: distinguishFetchFailure
+      ? SecretsService.getSecretsOrThrow
+      : SecretsService.getSecrets,
     enabled,
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 15,

@@ -24,7 +24,11 @@ interface KebabMenuProps {
 export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
   const { t } = useTranslation("openhands");
   const [open, setOpen] = useState(false);
-  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>();
+  const [portalPosition, setPortalPosition] = useState<{
+    top?: number;
+    bottom?: number;
+    right: number;
+  }>();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
 
@@ -43,9 +47,7 @@ export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
       const overflowsBelow =
         rect.bottom + gap + menuHeight > window.innerHeight;
 
-      setPortalStyle({
-        position: "fixed",
-        zIndex: 9999,
+      setPortalPosition({
         // Flip above the trigger when the menu would clip at the viewport
         // bottom. Bottom-anchoring keeps it hugging the trigger at any height.
         ...(overflowsBelow
@@ -95,7 +97,7 @@ export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
   }, [open]);
 
   const menu =
-    open && portalStyle ? (
+    open && portalPosition ? (
       <ContextMenu
         ref={menuRef}
         theme="popover"
@@ -136,9 +138,26 @@ export function KebabMenu({ items, triggerClassName }: KebabMenuProps) {
         <KebabVerticalIcon className="size-4" />
       </button>
 
-      {open && portalStyle && typeof document !== "undefined" ? (
+      {open && portalPosition && typeof document !== "undefined" ? (
         <AppearancePortal>
-          <div style={portalStyle}>{menu}</div>
+          <div
+            className="fixed z-9999 top-(--automation-menu-top) bottom-(--automation-menu-bottom) right-(--automation-menu-right)"
+            style={
+              {
+                "--automation-menu-top":
+                  portalPosition.top === undefined
+                    ? undefined
+                    : `${portalPosition.top}px`,
+                "--automation-menu-bottom":
+                  portalPosition.bottom === undefined
+                    ? undefined
+                    : `${portalPosition.bottom}px`,
+                "--automation-menu-right": `${portalPosition.right}px`,
+              } as React.CSSProperties
+            }
+          >
+            {menu}
+          </div>
         </AppearancePortal>
       ) : null}
     </>

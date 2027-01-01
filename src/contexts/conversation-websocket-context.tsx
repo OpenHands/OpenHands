@@ -29,8 +29,6 @@ import {
   isUserMessageEvent,
   isActionEvent,
   isConversationStateUpdateEvent,
-  isFullStateConversationStateUpdateEvent,
-  isAgentStatusConversationStateUpdateEvent,
   isStatsConversationStateUpdateEvent,
   isGoalConversationStateUpdateEvent,
   isDisplayableErrorEvent,
@@ -65,6 +63,10 @@ import type {
 import { handleActionEventCacheInvalidation } from "#/utils/cache-utils";
 import { buildWebSocketUrl } from "#/utils/websocket-url";
 import { createSeqCursor, type SeqCursor } from "#/utils/session-seq-cursor";
+import {
+  reportedExecutionStatus,
+  trackReplayStatus,
+} from "#/utils/session-replay-status";
 import type {
   AppConversation,
   SendMessageRequest,
@@ -74,6 +76,7 @@ import { getAgentServerClientOptions } from "#/api/agent-server-client-options";
 import { getActiveBackend } from "#/api/backend-registry/active-store";
 import { useConversationStore } from "#/stores/conversation-store";
 import { trackError } from "#/utils/error-handler";
+import { buildUsageBreakdown } from "#/utils/conversation-metrics";
 import { getUnreadableEventFileReason } from "#/utils/unreadable-event-file-error";
 import { matchesPendingConversationId } from "#/utils/pending-task-message-link";
 import { useReadConversationFile } from "#/hooks/mutation/use-read-conversation-file";
@@ -160,42 +163,6 @@ function extractMessageEventText(
     .map((part) => part.text)
     .join("");
 }
-
-/** The execution status a state update reports, if it reports one. */
-const reportedExecutionStatus = (
-  event: Parameters<typeof isFullStateConversationStateUpdateEvent>[0],
-): ExecutionStatus | null => {
-  if (isFullStateConversationStateUpdateEvent(event)) {
-    return event.value.execution_status;
-  }
-  if (isAgentStatusConversationStateUpdateEvent(event)) {
-    return event.value;
-  }
-  return null;
-};
-
-/**
- * Follow the execution status through a replay: returns the newest status seen
- * so far, and the status to apply when this frame is the replay boundary
- * (`through_seq`). Runs for every replayed frame, including ones already in
- * the store.
- */
-const trackReplayStatus = (
-  event: { seq?: number } & Parameters<
-    typeof isConversationStateUpdateEvent
-  >[0],
-  throughSeq: number | null,
-  pending: ExecutionStatus | null,
-): { pending: ExecutionStatus | null; apply: ExecutionStatus | null } => {
-  const newest =
-    (isConversationStateUpdateEvent(event)
-      ? reportedExecutionStatus(event)
-      : null) ?? pending;
-  if (event.seq === undefined || event.seq !== throughSeq) {
-    return { pending: newest, apply: null };
-  }
-  return { pending: null, apply: newest };
-};
 
 /**
  * Route one frame of `/sockets/session/{id}`.
@@ -435,6 +402,7 @@ export function ConversationWebSocketProvider({
           cost: combined.cost,
           max_budget_per_task: combined.maxBudgetPerTask,
           usage: combined.usage,
+          usage_breakdown: buildUsageBreakdown(usageToMetrics),
         },
         sourceConversationId,
       );

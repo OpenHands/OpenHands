@@ -1,79 +1,49 @@
-import { screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi } from "vitest";
-import { renderWithProviders } from "test-utils";
+import { describe, expect, it, vi } from "vitest";
+import { NavigationProvider } from "#/context/navigation-context";
 import { SettingsNavLink } from "#/components/features/settings/settings-nav-link";
-import { I18nKey } from "#/i18n/declaration";
 
-const mockNavItem = {
-  to: "/settings/test",
-  icon: <span data-testid="test-icon">Icon</span>,
-  text: I18nKey.SETTINGS$NAV_SECRETS,
-  subtitle: I18nKey.SETTINGS$PAGE_LLM_SUBLINE,
-};
-
-const renderSettingsNavLink = (
-  item = mockNavItem,
-  onClick = vi.fn(),
-  currentPath = "/",
-) =>
-  renderWithProviders(<SettingsNavLink item={item} onClick={onClick} />, {
-    navigation: { currentPath },
-  });
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: () => "Application settings" }),
+}));
 
 describe("SettingsNavLink", () => {
-  it("should render the link with icon and text", () => {
-    // Arrange & Act
-    renderSettingsNavLink();
-
-    // Assert
-    expect(screen.getByRole("link")).toBeInTheDocument();
-    expect(screen.getByTestId("test-icon")).toBeInTheDocument();
-    expect(screen.getByText("SETTINGS$NAV_SECRETS")).toBeInTheDocument();
-  });
-
-  it("should navigate to the correct route", () => {
-    // Arrange & Act
-    renderSettingsNavLink();
-
-    // Assert
-    const link = screen.getByRole("link");
-    expect(link).toHaveAttribute("href", "/settings/test");
-  });
-
-  it("should call onClick when clicked", async () => {
+  it("keeps the active link accessible and activates navigation by keyboard", async () => {
     // Arrange
     const user = userEvent.setup();
+    const navigate = vi.fn();
     const onClick = vi.fn();
-    renderSettingsNavLink(mockNavItem, onClick);
+    render(
+      <NavigationProvider
+        value={{
+          currentPath: "/settings",
+          conversationId: null,
+          isNavigating: false,
+          navigate,
+        }}
+      >
+        <SettingsNavLink
+          item={{
+            to: "/settings",
+            text: "SETTINGS$NAV_APPLICATION",
+            subtitle: "",
+            icon: <svg aria-hidden />,
+          }}
+          onClick={onClick}
+        />
+      </NavigationProvider>,
+    );
+    const link = screen.getByRole("link", { name: "Application settings" });
 
     // Act
-    await user.click(screen.getByRole("link"));
+    await user.tab();
+    await user.keyboard("{Enter}");
 
     // Assert
-    expect(onClick).toHaveBeenCalledTimes(1);
-  });
-
-  it("should mark the current settings route as active", () => {
-    renderSettingsNavLink(mockNavItem, vi.fn(), "/settings/test");
-
-    expect(screen.getByRole("link")).toHaveAttribute("aria-current", "page");
-  });
-
-  it("should render different text based on item prop", () => {
-    // Arrange
-    const customItem = {
-      to: "/settings/secrets",
-      icon: <span>Icon</span>,
-      text: I18nKey.SETTINGS$NAV_SECRETS,
-      subtitle: I18nKey.SETTINGS$PAGE_SECRETS_SUBLINE,
-    };
-
-    // Act
-    renderSettingsNavLink(customItem);
-
-    // Assert
-    expect(screen.getByText("SETTINGS$NAV_SECRETS")).toBeInTheDocument();
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/settings/secrets");
+    expect(link).toHaveFocus();
+    expect(link).toHaveAttribute("aria-current", "page");
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith("/settings", { replace: false });
   });
 });

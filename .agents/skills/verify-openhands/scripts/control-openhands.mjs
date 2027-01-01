@@ -5,7 +5,7 @@
 // Run `control-openhands --help` or `control-openhands <command> --help`.
 
 import { spawn, spawnSync, execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -59,6 +59,7 @@ import {
   mapWords,
   unnamedControls,
 } from "./lib/testids.mjs";
+import { runPins } from "./lib/run-pins.mjs";
 import { tmuxPathFor } from "./lib/tmux-path.mjs";
 import { browserCallLimit } from "./lib/call-limit.mjs";
 import { keyDownArguments } from "./lib/held-keys.mjs";
@@ -571,6 +572,20 @@ function checkNewRunId(runId) {
   }
 }
 
+// The Agent Server derives its Fernet key as standard base64 of
+// sha256(OH_SECRET_KEY). Fernet accepts only URL-safe base64 since
+// cryptography 51, so a key whose digest encodes to '+' or '/' fails every
+// secret write with HTTP 500 (OpenHands/software-agent-sdk#7243). Draw keys
+// until the derived encoding has neither character; both encodings decode to
+// the same bytes, so the key stays valid once the SDK derives URL-safe keys.
+function sdkCompatibleSecretKey() {
+  for (;;) {
+    const key = randomBytes(32).toString("hex");
+    const derived = createHash("sha256").update(key).digest("base64");
+    if (!/[+/]/.test(derived)) return key;
+  }
+}
+
 async function cmdLaunch({ flags }) {
   // A named run must be new: reusing its directory would overwrite the keys
   // and run.json of a run that may still be live. `restart` reuses a run.
@@ -724,7 +739,7 @@ async function cmdLaunch({ flags }) {
   writeFileSync(join(priv, "session-key"), randomBytes(32).toString("hex"), {
     mode: 0o600,
   });
-  writeFileSync(join(priv, "encryption-key"), randomBytes(32).toString("hex"), {
+  writeFileSync(join(priv, "encryption-key"), sdkCompatibleSecretKey(), {
     mode: 0o600,
   });
 
@@ -747,6 +762,9 @@ async function cmdLaunch({ flags }) {
     DO_NOT_TRACK: "1",
     VITE_DO_NOT_TRACK: "1",
     OPENHANDS_SUPPRESS_BANNER: "1",
+    // The loopback ingress answers 403 to a Host that is neither loopback nor
+    // listed here (OpenHands/OpenHands#20061), so the run's lanUrl needs it.
+    OH_ALLOWED_HOSTS: LAN_HOST,
   });
   if (flags["sdk-path"])
     env.OH_AGENT_SERVER_LOCAL_PATH = resolve(flags["sdk-path"]);
@@ -845,7 +863,7 @@ async function cmdLaunch({ flags }) {
     ports,
     launcherArgs,
     startedAt: new Date().toISOString(),
-    pins: defaults().versions,
+    pins: runPins(defaults().versions, env),
     overrides: Object.fromEntries(
       Object.entries(env).filter(([k]) =>
         /^(OH_(AGENT_SERVER_|AUTOMATION_|CANVAS_ENABLE_VSCODE$)|MARS_WEB$)/.test(
@@ -978,6 +996,8 @@ function spawnLauncher(run) {
   env.LOCAL_BACKEND_API_KEY = readFileSync(join(priv, "session-key"), "utf8");
   env.OH_SECRET_KEY = readFileSync(join(priv, "encryption-key"), "utf8");
   if (saved.TMUX_TMPDIR) env.TMUX_TMPDIR = tmuxDirFor(run.dir);
+  // A run launched before lanUrl needed it gets it on its next restart.
+  env.OH_ALLOWED_HOSTS ??= LAN_HOST;
   const logFd = openSync(join(priv, "stack.log"), "a", 0o600);
   const child = spawn(process.execPath, run.launcherArgs, {
     cwd: repoRoot,
@@ -2266,6 +2286,14 @@ async function openWorkspace(run, name, { stay, mode } = {}) {
     selector: "testid=open-workspace-button",
     timeout: 30_000,
   });
+  // The Home workspace chip opens a menu first (#20435); its Browse item
+  // opens the workspace modal. Older launchers open the modal directly.
+  try {
+    await browserCall(run, "click", {
+      selector: "testid=workspace-option-browse",
+      timeout: 5_000,
+    });
+  } catch {}
   await browserCall(run, "click", { selector: "testid=workspace-dropdown" });
   await browserCall(run, "click", { selector: "testid=add-workspaces-button" });
   const walked = await browserCall(run, "pick-folder", {
@@ -2277,27 +2305,52 @@ async function openWorkspace(run, name, { stay, mode } = {}) {
     selector: "testid=workspace-launch-button",
     timeout: 30_000,
   });
-  // The mode selector (Local / Worktree) sits in the preview bar
-  // the launch click leaves behind.
-  let preview;
+  // The Environment chip (testid=workspace-mode-selector, Local /
+  // Worktree) sits in the composer's chip row (home-composer-actions)
+  // beside the workspace chip the launch click leaves behind.
+  let picked;
   if (mode !== undefined) {
+    const option = `testid=workspace-mode-selector-option-${mode}`;
     await browserCall(run, "click", {
       selector: "testid=workspace-mode-selector",
       timeout: 30_000,
     });
-    await browserCall(run, "click", {
-      selector: `testid=workspace-mode-selector-option-${mode}`,
-    });
-    preview = (
-      await browserCall(run, "text", {
-        selector: "testid=home-git-control-bar-preview",
+    if (!(await browserCall(run, "enabled", { selector: option })).enabled) {
+      const reason = (await browserCall(run, "text", { selector: option }))
+        .text;
+      await browserCall(run, "press", { key: "Escape" }).catch(() => {});
+      throw new CliError(
+        `Workspace mode ${mode} is disabled here: ${reason.replace(/\s+/g, " ")}`,
+        {
+          code: 1,
+          hint: "Read the menu: control-openhands browser snapshot 'testid=workspace-mode-selector-menu'",
+        },
+      );
+    }
+    await browserCall(run, "click", { selector: option });
+    // The chip's aria-label names the mode now in effect (Local / Worktree).
+    const label = (
+      await browserCall(run, "attr", {
+        selector: "testid=workspace-mode-selector",
+        name: "aria-label",
       })
-    ).text;
+    )["aria-label"];
+    // Home renders the chips in home-composer-actions; older builds had a
+    // separate home-git-control-bar-preview bar.
+    const row = (
+      await browserCall(run, "count", {
+        selector: "testid=home-composer-actions",
+      })
+    ).count
+      ? "testid=home-composer-actions"
+      : "testid=home-git-control-bar-preview";
+    const preview = (await browserCall(run, "text", { selector: row })).text;
+    picked = { mode: String(mode), label, preview };
   }
   return {
     workspace: want,
     steps: walked.steps,
-    ...(mode !== undefined ? { mode: String(mode), preview } : {}),
+    ...picked,
   };
 }
 
@@ -3031,6 +3084,7 @@ async function cmdBrowser({ positional, flags }) {
     case "forward":
     case "url":
     case "tabs":
+    case "controls":
       result = await browserCall(run, verb);
       break;
     case "downloads": {
@@ -3141,6 +3195,21 @@ async function cmdBrowser({ positional, flags }) {
         by: flags.by,
         steps: flags.steps,
         position: flags.position,
+      });
+      break;
+    case "swipe":
+      need(
+        1,
+        "control-openhands browser swipe 'testid=conversation-chat-panel' --from 48,422 --to 260,430",
+      );
+      if (!flags.from || !flags.to || flags.from === true || flags.to === true)
+        usage("browser swipe needs --from X,Y and --to X,Y");
+      result = await browserCall(run, "swipe", {
+        selector: sel,
+        from: flags.from,
+        to: flags.to,
+        steps: flags.steps,
+        holdMs: flags["hold-ms"],
       });
       break;
     case "upload-via":
@@ -4309,6 +4378,7 @@ const BROWSER_VERBS = new Set([
   "attr",
   "snapshot",
   "testids",
+  "controls",
   "screenshot",
   "record",
   "viewport",
@@ -4328,6 +4398,7 @@ const BROWSER_VERBS = new Set([
   "reset",
   "clipboard",
   "drag",
+  "swipe",
   "upload-via",
   "drop-files",
   "paste",
@@ -5111,7 +5182,7 @@ Essential pathways (driven through the real UI)
   conversation  start --prompt "..." [--wait] [--workspace PATH] | send | wait | status | list | events | pause
 
 Drive and observe
-  browser       goto/click/fill/press/wait/text/snapshot/testids/screenshot/viewport/errors/...
+  browser       goto/click/fill/press/wait/text/controls/snapshot/testids/screenshot/viewport/errors/...
 
 Evidence and map
   evidence      add | list | report — the run's pass/fail/blocked/not-run ledger
@@ -5163,7 +5234,9 @@ resolves to 127.0.0.1 itself. A page opened there is plain HTTP outside a
 secure context, as it is for a user who reaches the app over a LAN or VPN
 address: \`browser goto "$OH_VERIFY_LAN_URL/"\` (no --allow-external), then
 \`browser eval isSecureContext\` reads false. It needs no network interface
-and the services stay bound to loopback.
+and the services stay bound to loopback: launch lists the name in the
+launcher's OH_ALLOWED_HOSTS, without which the loopback ingress and static
+server answer 403 Forbidden to it.
 Idempotent: an alive current run is reused unless --new is given.
 --print-run prints only the run directory, for
   export OH_VERIFY_RUN=$(control-openhands launch --new --print-run)
@@ -5290,9 +5363,11 @@ NAME (no slash) resolves inside <run>/workspace, where 'fixture' creates repos.
 Drives Home > Open Workspace > workspace dropdown > + Add Workspace, walks the
 folder browser (folder-browser-up / folder-browser-entry-<name>) to PATH,
 clicks Use and Launch, then with --mode picks Local or Worktree in the
-preview bar's mode selector (printed back as mode and preview). The composer then
-carries the workspace chip; follow
-with 'conversation start --stay', or use 'conversation start --workspace PATH'.
+composer's Environment chip (testid=workspace-mode-selector). It prints mode,
+label (the chip's aria-label, e.g. Worktree) and preview (the text of the
+chip row, testid=home-composer-actions: qa-repo and Worktree on two lines).
+A mode the menu offers disabled fails with the menu's reason. The
+composer then carries the workspace chip; follow with 'conversation start --stay', or use 'conversation start --workspace PATH'.
 
 Example:
   control-openhands fixture git-repo --name qa-repo
@@ -5331,12 +5406,17 @@ Verbs
   drop-files <sel> <file...> [--stage enter|over]   files dragged in from the desktop
   paste <sel> [--text T] [--file F]...   a paste event carrying text and/or files
   drag <sel> <target-sel> [--position before|after] | drag <sel> --by DX,DY [--steps N]
+  swipe <sel> --from X,Y --to X,Y [--steps 8] [--hold-ms 150]
+        one-finger touch swipe (Chromium touch input); offsets from <sel>'s top-left corner.
+        Returns the box, the touch points and the URL before and after.
   choose <combobox-sel> <option label>   open an autocomplete, filter, click the option
   clipboard [--write TEXT]               read (or arrange) the clipboard; Copy buttons write it
   wait <sel> [--state visible|hidden|attached|detached] | wait-url <regex> | wait-text <text>
   text|value|count|visible|enabled|bbox <sel> | attr <sel> <name>
         (password values are masked in value, snapshot and testids; value --reveal shows one)
   snapshot [<sel>] [--max-lines N] [--feature ID --name N]   ARIA tree (saved as evidence)
+  controls                              list controls in the current dialog or page, with keyboard focus and states
+        (pass a selector to click/fill/press --selector; rediscover after a snapshot or page change)
   testids [<sel>] [--hidden] [--filter part]                 discover on-screen data-testid handles (--hidden adds hidden/off-screen)
   screenshot [<sel>] --feature ID --name N [--full-page]     PNG under evidence/<ID>/
   record start --feature ID --name N [--fps 10] [--max-seconds 600]   video of the active tab

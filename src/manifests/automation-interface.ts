@@ -33,6 +33,8 @@ import type {
   InterfaceTemplatesPage,
 } from "./types";
 
+export const AUTOMATION_EDITOR_PATH = "/automations/setup";
+
 /** The routes this host has registrations for, in `src/routes.ts`. */
 const MOUNTED_ROUTES = {
   list: "/automations",

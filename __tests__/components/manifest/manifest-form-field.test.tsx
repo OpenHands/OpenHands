@@ -49,10 +49,12 @@ const REPOSITORY_FIELD: SetupFormFieldDefinition = {
 function Harness({
   field = REPOSITORY_FIELD,
   initialValue = "",
+  error,
   onValueChange,
 }: {
   field?: SetupFormFieldDefinition;
   initialValue?: SetupFormValue;
+  error?: string;
   onValueChange: (value: SetupFormValue) => void;
 }) {
   const [value, setValue] = useState<SetupFormValue>(initialValue);
@@ -62,6 +64,7 @@ function Harness({
       name="repository"
       field={field}
       value={value}
+      error={error}
       options={[]}
       repository={null}
       disabled={false}
@@ -80,6 +83,7 @@ function renderRepositoryField(
   harness: {
     field?: SetupFormFieldDefinition;
     initialValue?: SetupFormValue;
+    error?: string;
   } = {},
 ) {
   setRegisteredBackends([backend]);
@@ -177,6 +181,46 @@ describe("SetupFormField llm-profile", () => {
       "placeholder",
       "MODEL$NO_SAVED_PROFILES",
     );
+  });
+});
+
+describe("SetupFormField validation accessibility", () => {
+  it.each(["textarea", "select", "plugin-sources", "tarball-upload"] as const)(
+    "associates the %s validation error with its control",
+    (type) => {
+      renderRepositoryField(LOCAL_BACKEND, {
+        field: { ...REPOSITORY_FIELD, type },
+        error: "Required answer missing",
+      });
+      const control = screen.getByTestId("setup-field-repository");
+      expect(control).toHaveAttribute("aria-invalid", "true");
+      expect(control).toHaveAccessibleDescription("Required answer missing");
+    },
+  );
+
+  it.each([false, true])(
+    "associates the cloud repository picker error (multiple=%s)",
+    async (multiple) => {
+      connectNatively("github");
+      renderRepositoryField(CLOUD_BACKEND, {
+        field: { ...REPOSITORY_FIELD, ...(multiple ? { multiple: true } : {}) },
+        error: "Repository required",
+      });
+      const control = await screen.findByTestId("git-repo-dropdown");
+      expect(control).toHaveAttribute("aria-invalid", "true");
+      expect(control).toHaveAccessibleDescription("Repository required");
+    },
+  );
+
+  it("associates the local multi-repository error with the add input", () => {
+    renderRepositoryField(LOCAL_BACKEND, {
+      field: REPOSITORIES_FIELD,
+      initialValue: [],
+      error: "Repository required",
+    });
+    const control = screen.getByTestId("setup-field-repository");
+    expect(control).toHaveAttribute("aria-invalid", "true");
+    expect(control).toHaveAccessibleDescription("Repository required");
   });
 });
 

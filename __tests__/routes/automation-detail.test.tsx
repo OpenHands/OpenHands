@@ -13,6 +13,7 @@ import AutomationService from "#/api/automation-service/automation-service.api";
 import { experimentalFeaturesService } from "#/api/experimental-features-service/experimental-features-service.api";
 import {
   getCloudOrganizationMember,
+  getCloudOrganizations,
   listCloudServiceAccounts,
 } from "#/api/cloud/organization-service.api";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
@@ -52,6 +53,7 @@ vi.mock("#/api/automation-service/automation-service.api", () => ({
     changeRunAs: vi.fn(),
     supportsFactories: vi.fn(),
     listFactories: vi.fn(),
+    getFactory: vi.fn(),
   },
 }));
 
@@ -89,13 +91,15 @@ vi.mock("#/hooks/use-automation-permissions", () => ({
   useIsAutomationOwner: () => permissionMocks.isOwner,
 }));
 
-// Mock only the member lookup the "Automation Runs As" field depends on; the
-// rest of the cloud organization service keeps its real implementation.
+// Mock only the member lookup the "Automation Runs As" field depends on and
+// the org list that holds the org's All Hands Mode setting; the rest of the
+// cloud organization service keeps its real implementation.
 vi.mock("#/api/cloud/organization-service.api", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("#/api/cloud/organization-service.api")
   >()),
   getCloudOrganizationMember: vi.fn(),
+  getCloudOrganizations: vi.fn(),
   listCloudServiceAccounts: vi.fn(),
 }));
 
@@ -111,6 +115,7 @@ vi.mock("#/api/cloud/settings-service.api", async (importOriginal) => ({
 function mockServiceAccountsEnabled(
   isServiceAccountsEnabled: boolean,
   isFactoriesEnabled = false,
+  isAllHandsModeEnabled = false,
 ) {
   const config: CloudIntegrationsConfig = {
     providersConfigured: [],
@@ -123,7 +128,9 @@ function mockServiceAccountsEnabled(
     isAgentProfilesEnabled: false,
     isServiceAccountsEnabled,
     isOauthV2LoginEnabled: false,
+    isModelRouterEnabled: false,
     isFactoriesEnabled,
+    isAllHandsModeEnabled,
   };
   vi.mocked(fetchCloudIntegrationsConfig).mockResolvedValue(config);
 }
@@ -998,6 +1005,7 @@ describe("AutomationDetail — runs as a service account", () => {
     permissionMocks.isOwner = false;
     setActiveSelection({ backendId: cloudBackend.id, orgId });
     vi.mocked(getCloudOrganizationMember).mockReset();
+    vi.mocked(getCloudOrganizations).mockReset();
     vi.mocked(listCloudServiceAccounts).mockReset();
     vi.mocked(listCloudServiceAccounts).mockResolvedValue([
       { id: saId, org_id: orgId, name: "ci-bot", is_disabled: false },
@@ -1079,6 +1087,50 @@ describe("AutomationDetail — runs as a service account", () => {
       saId,
       expect.anything(),
     );
+  });
+
+  it("shows the automation's All Hands Mode while its organization has the mode on", async () => {
+    // Arrange
+    mockServiceAccountsEnabled(true, false, true);
+    vi.mocked(getCloudOrganizations).mockResolvedValue({
+      items: [{ id: orgId, name: "Acme", enable_all_hands_mode: true }],
+      currentOrgId: orgId,
+    });
+    vi.mocked(AutomationService.getAutomation).mockResolvedValue({
+      ...serviceAutomation,
+      all_hands_mode: true,
+    });
+
+    // Act
+    renderDetail();
+
+    // Assert
+    expect(
+      await screen.findByTestId("automation-all-hands-mode"),
+    ).toHaveTextContent(I18nKey.AUTOMATIONS$GIT_SYNC$ENABLED);
+  });
+
+  it("leaves the automation's All Hands Mode out while its organization has the mode off", async () => {
+    // Arrange
+    mockServiceAccountsEnabled(true, false, true);
+    vi.mocked(getCloudOrganizations).mockResolvedValue({
+      items: [{ id: orgId, name: "Acme", enable_all_hands_mode: false }],
+      currentOrgId: orgId,
+    });
+    vi.mocked(AutomationService.getAutomation).mockResolvedValue({
+      ...serviceAutomation,
+      all_hands_mode: true,
+    });
+
+    // Act
+    renderDetail();
+    await screen.findByText("ci-bot");
+    await waitFor(() => expect(getCloudOrganizations).toHaveBeenCalled());
+
+    // Assert
+    expect(
+      screen.queryByTestId("automation-all-hands-mode"),
+    ).not.toBeInTheDocument();
   });
 
   it("falls back to the raw id when the service account list is unavailable", async () => {
@@ -1236,23 +1288,128 @@ describe("AutomationDetail — runs as a service account", () => {
         factories: [coreFactory],
         total: 1,
       });
+      vi.mocked(AutomationService.getFactory).mockResolvedValue(coreFactory);
       vi.mocked(AutomationService.updateAutomation).mockResolvedValue(
         automation,
       );
     });
 
-    async function openChangeFactory() {
+    async function openChangeFactory(via: "field" | "menu" = "field") {
       const user = userEvent.setup();
       renderDetail();
       await screen.findByText(automation.name);
+      if (via === "field") {
+        await user.click(
+          await screen.findByTestId("automation-factory-change"),
+        );
+        return user;
+      }
       await user.click(screen.getByLabelText(I18nKey.AUTOMATIONS$ACTIONS_MENU));
       await user.click(
-        screen.getByRole("button", {
-          name: I18nKey.AUTOMATIONS$CHANGE_FACTORY,
-        }),
+        screen
+          .getAllByRole("button", { name: I18nKey.AUTOMATIONS$CHANGE_FACTORY })
+          .find(
+            (button) =>
+              button.getAttribute("data-testid") === "context-menu-list-item",
+          )!,
       );
       return user;
     }
+
+    it("shows no factory until the automation is put in one", async () => {
+      // Act
+      renderDetail();
+      await screen.findByText(automation.name);
+
+      // Assert
+      expect(
+        await screen.findByTestId("automation-factory-none"),
+      ).toBeVisible();
+    });
+
+    it("names the factory the automation is in and links to it", async () => {
+      // Arrange
+      vi.mocked(AutomationService.getAutomation).mockResolvedValue({
+        ...automation,
+        factory_id: "f-core",
+      });
+
+      // Act
+      renderDetail();
+      await screen.findByText(automation.name);
+
+      // Assert
+      const link = await screen.findByTestId("automation-factory-link");
+      await waitFor(() => expect(link).toHaveTextContent(coreFactory.name));
+      expect(link).toHaveAttribute(
+        "href",
+        expect.stringContaining("/factories/f-core"),
+      );
+    });
+
+    it("shows a neutral label, not Loading, when the factory cannot be loaded", async () => {
+      // Arrange
+      vi.mocked(AutomationService.getAutomation).mockResolvedValue({
+        ...automation,
+        factory_id: "f-core",
+      });
+      vi.mocked(AutomationService.getFactory).mockRejectedValue(
+        new Error("Service unavailable"),
+      );
+
+      // Act
+      renderDetail();
+      await screen.findByText(automation.name);
+
+      // Assert
+      const link = await screen.findByTestId("automation-factory-link");
+      await waitFor(() =>
+        expect(link).toHaveTextContent(
+          I18nKey.AUTOMATIONS$CHANGE_FACTORY_TARGET,
+        ),
+      );
+      expect(link).not.toHaveTextContent(I18nKey.HOME$LOADING);
+    });
+
+    it("stays open while the change is saved, so its result is reported", async () => {
+      // Arrange
+      let finishSave: () => void = () => {};
+      vi.mocked(AutomationService.updateAutomation).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishSave = () => resolve(automation);
+          }),
+      );
+      const user = await openChangeFactory();
+      await screen.findByRole("option", { name: coreFactory.name });
+      await user.selectOptions(
+        screen.getByTestId("change-factory-target"),
+        coreFactory.name,
+      );
+
+      // Act
+      await user.click(screen.getByTestId("change-factory-confirm"));
+      await user.keyboard("{Escape}");
+
+      // Assert
+      expect(screen.getByTestId("change-factory-target")).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: I18nKey.AUTOMATIONS$CANCEL }),
+      ).toBeDisabled();
+
+      // Act
+      finishSave();
+
+      // Assert
+      await waitFor(() =>
+        expect(displaySuccessToast).toHaveBeenCalledWith(
+          I18nKey.AUTOMATIONS$CHANGE_FACTORY_SUCCESS,
+        ),
+      );
+      expect(
+        screen.queryByTestId("change-factory-target"),
+      ).not.toBeInTheDocument();
+    });
 
     it("puts the automation in the chosen factory", async () => {
       // Arrange + Act
@@ -1281,7 +1438,7 @@ describe("AutomationDetail — runs as a service account", () => {
       });
 
       // Act
-      const user = await openChangeFactory();
+      const user = await openChangeFactory("menu");
       await screen.findByRole("option", { name: coreFactory.name });
       await user.selectOptions(
         screen.getByTestId("change-factory-target"),
@@ -1635,6 +1792,10 @@ describe("AutomationDetail — keep sandbox alive", () => {
           destination: "continue_conversation" as const,
         },
       },
+    },
+    {
+      reason: "All Hands Mode, which keeps the sandbox",
+      overrides: { keep_alive: true, all_hands_mode: true },
     },
     { reason: "a service without the field", overrides: {} },
   ])(

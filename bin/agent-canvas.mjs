@@ -14,6 +14,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSharedDefaults } from "../scripts/shared-defaults.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PKG_JSON = join(__dirname, "..", "package.json");
@@ -31,7 +32,7 @@ if (args.includes("-v") || args.includes("--version")) {
 }
 if (args.includes("--info")) {
   const { version } = JSON.parse(readFileSync(PKG_JSON, "utf-8"));
-  const defaults = JSON.parse(readFileSync(DEFAULTS_JSON, "utf-8"));
+  const defaults = loadSharedDefaults(DEFAULTS_JSON);
   console.log(`@openhands/agent-canvas ${version}
 
 Default stack versions:
@@ -91,6 +92,8 @@ ENVIRONMENT VARIABLES:
                                mode; optional otherwise (auto-generated if
                                omitted, persisted across restarts).
   OH_BIND_HOST                 Bind address for ingress/static (default: 127.0.0.1)
+  OH_ALLOWED_HOSTS             Comma-separated tunnel/proxy hostnames a loopback
+                               bind accepts (e.g. abc.ngrok.app)
   OH_SECRET_KEY                Secret key for encrypting settings
   OH_AGENT_SERVER_GIT_REF      Git ref for agent-server
   OH_AGENT_SERVER_LOCAL_PATH   Path to local SDK checkout (for development)

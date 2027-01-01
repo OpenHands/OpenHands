@@ -14,6 +14,7 @@ import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useNavigation } from "#/context/navigation-context";
 import { useConversationStore } from "#/stores/conversation-store";
+import { useGitLabRelayHandoffStore } from "#/stores/gitlab-relay-handoff-store";
 import { I18nKey } from "#/i18n/declaration";
 import { ConversationStartupProgress } from "./conversation-startup-progress";
 import {
@@ -74,8 +75,9 @@ export function ConversationLaunchView({ launchId }: { launchId: string }) {
                       key={launch.id}
                       error={launch.error}
                       onEdit={() => {
-                        const composer = useConversationStore.getState();
-                        composer.setMessageToSend(launch.message, "home");
+                        // Automation setup restores the form; its help
+                        // message came from a button, so there is nothing to
+                        // put back in a composer.
                         if (launch.automationSetupDraft) {
                           initializeAutomationFormSession(
                             PENDING_AUTOMATION_SETUP_ID,
@@ -84,6 +86,16 @@ export function ConversationLaunchView({ launchId }: { launchId: string }) {
                           editing.current = true;
                           navigate("/automations/setup");
                           return;
+                        }
+                        const composer = useConversationStore.getState();
+                        composer.setMessageToSend(launch.message, "home");
+                        // Hand the relay choice (and whether Enterprise
+                        // refused it) back to the remounted home launcher,
+                        // so the retry never silently goes direct.
+                        if (launch.gitlabRelay) {
+                          useGitLabRelayHandoffStore
+                            .getState()
+                            .handOff(launch.gitlabRelay);
                         }
                         if (launch.attachments) {
                           composer.addImages(

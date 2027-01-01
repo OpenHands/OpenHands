@@ -1,4 +1,3 @@
-import React from "react";
 import { useTranslation } from "react-i18next";
 import { GitCommit } from "#/api/open-hands.types";
 import { I18nKey } from "#/i18n/declaration";

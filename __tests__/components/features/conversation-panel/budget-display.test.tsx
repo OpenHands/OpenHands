@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
+import { parse } from "postcss";
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
@@ -49,7 +53,53 @@ describe("BudgetDisplay", () => {
       const { container } = renderBudget(cost, 5);
 
       expect(screen.getByText(text)).toBeInTheDocument();
-      expect(container.querySelector("[style]")).toHaveStyle({ width });
+      expect(
+        (
+          container.querySelector("[style]") as HTMLElement
+        ).style.getPropertyValue("--budget-progress-width"),
+      ).toBe(width);
     },
   );
+});
+
+describe("Budget meter compiled geometry", () => {
+  it("keeps dynamic width on the fill and retains the threshold color boundary", async () => {
+    const compiler = await compile(
+      await readFile(resolve("src/tailwind.css"), "utf8"),
+      {
+        base: resolve("src"),
+        onDependency: () => {},
+      },
+    );
+    const properties = (element: HTMLElement) => {
+      const selectors = new Set(
+        [...element.classList].map(
+          (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+        ),
+      );
+      const result: Record<string, string> = {};
+      parse(compiler.build([...element.classList])).walkRules((rule) => {
+        if (selectors.has(rule.selector))
+          rule.walkDecls((decl) => {
+            result[decl.prop] = decl.value;
+          });
+      });
+      return result;
+    };
+    const normal = renderBudget(4, 5);
+    expect(
+      properties(normal.container.querySelector("[style]") as HTMLElement),
+    ).toMatchObject({
+      width: "var(--budget-progress-width)",
+      "background-color": "var(--oh-foreground)",
+    });
+    normal.unmount();
+    const nearLimit = renderBudget(4.5, 5);
+    expect(
+      properties(nearLimit.container.querySelector("[style]") as HTMLElement),
+    ).toMatchObject({
+      width: "var(--budget-progress-width)",
+      "background-color": "var(--oh-status-error)",
+    });
+  });
 });

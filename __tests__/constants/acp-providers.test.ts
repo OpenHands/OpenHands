@@ -55,9 +55,11 @@ describe("ACP provider registry", () => {
       // Models come from the agent itself, never from a hardcoded list.
       expect(provider).not.toHaveProperty("available_models");
       expect(provider).not.toHaveProperty("default_model");
-      // UI-only overlay stays local.
+      // UI-only overlay stays local (icon falls back to cli-generic; description_key is optional for new SDK providers).
       expect(provider.icon).toBeTruthy();
-      expect(provider.description_key).toBeTruthy();
+      if (provider.description_key !== undefined) {
+        expect(provider.description_key).toBeTruthy();
+      }
     }
   });
 

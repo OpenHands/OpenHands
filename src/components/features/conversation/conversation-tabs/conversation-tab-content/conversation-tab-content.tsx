@@ -7,7 +7,12 @@ import { ConversationTabContentCrossfade } from "./conversation-tab-content-cros
 import { useConversationStore } from "#/stores/conversation-store";
 import { useConversationId } from "#/hooks/use-conversation-id";
 import { useConversationProjectId } from "#/hooks/query/use-conversation-project";
-import { CONVERSATION_TAB_LABEL_KEYS } from "../conversation-tab-ids";
+import { useCanvasExtensionsRuntime } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
+import { CanvasExtensionConversationPanel } from "#/components/features/canvas-extensions/canvas-extension-conversation-panel";
+import {
+  CONVERSATION_TAB_LABEL_KEYS,
+  isAppConversationTab,
+} from "../conversation-tab-ids";
 
 // Lazy load all tab components, including the terminal — xterm + addon-fit +
 // xterm.css are large enough that we don't want them in the conversation
@@ -37,6 +42,7 @@ export function ConversationTabContent() {
   const { selectedTab: storedTab, shouldShownAgentLoading } =
     useConversationStore();
   const { conversationId } = useConversationId();
+  const { conversationPanels } = useCanvasExtensionsRuntime();
   // The Project tab exists only while the conversation is in a project.
   const projectId = useConversationProjectId();
   const selectedTab =
@@ -51,21 +57,31 @@ export function ConversationTabContent() {
   const ActiveComponent = activeTab.component;
 
   const tabWrapperKey =
-    selectedTab === "terminal"
+    selectedTab === "terminal" || isAppConversationTab(selectedTab)
       ? `${selectedTab}-${conversationId}`
       : (selectedTab ?? "files");
 
+  const label = isAppConversationTab(selectedTab)
+    ? (conversationPanels.find((panel) => panel.tab === selectedTab)?.title ??
+      selectedTab.split(":")[1])
+    : t(CONVERSATION_TAB_LABEL_KEYS[selectedTab ?? "files"]);
+
   return (
-    <TabContainer
-      label={t(CONVERSATION_TAB_LABEL_KEYS[selectedTab ?? "files"])}
-    >
+    <TabContainer label={label}>
       <TabContentArea>
         <ConversationTabContentCrossfade
           showAgentLoading={shouldShownAgentLoading}
           tabKey={tabWrapperKey}
         >
           <TabWrapper key={tabWrapperKey}>
-            <ActiveComponent />
+            {isAppConversationTab(selectedTab) ? (
+              <CanvasExtensionConversationPanel
+                tab={selectedTab}
+                conversationId={conversationId}
+              />
+            ) : (
+              <ActiveComponent />
+            )}
           </TabWrapper>
         </ConversationTabContentCrossfade>
       </TabContentArea>

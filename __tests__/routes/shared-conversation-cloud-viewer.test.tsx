@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  matchRoutes,
+  type RouteObject,
+} from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { SharedConversation as SharedConversationData } from "@openhands/typescript-client";
 
+import routes from "#/routes";
 import SharedConversation from "#/routes/shared-conversation";
 import { I18nKey } from "#/i18n/declaration";
 import {
@@ -150,5 +157,29 @@ describe("shared conversation viewer — cloud backend", () => {
         `${I18nKey.CONVERSATION$CREATED_BY}: ${CREATOR_ID}`,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("opens a shared conversation link inside the app shell", () => {
+    // Arrange
+    const pathname = `/shared/conversations/${CONVERSATION_ID}`;
+
+    // Act
+    const matches = matchRoutes(routes as unknown as RouteObject[], pathname);
+
+    // Assert
+    expect(
+      matches?.map((match) => (match.route as { file?: string }).file),
+    ).toEqual(["routes/root-layout.tsx", "routes/shared-conversation.tsx"]);
+  });
+
+  it("shows a viewer a read-only notice and no message input", async () => {
+    // Arrange / Act
+    renderViewer();
+
+    // Assert — the conversation has a title, so this label is the notice's.
+    expect(
+      await screen.findByText(I18nKey.CONVERSATION$SHARED_CONVERSATION),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 });

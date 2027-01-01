@@ -9,6 +9,8 @@ export interface PluginLaunchParameterInputProps {
   pluginIndex: number;
   paramKey: string;
   paramValue: unknown;
+  /** Original launch-link value; preserves the widget type while cleared. */
+  launchValue?: unknown;
   /** Manifest schema label (title); falls back to the key when absent. */
   label?: string;
   /** Manifest schema options: renders a select instead of free text. */
@@ -22,7 +24,7 @@ export interface PluginLaunchParameterInputProps {
   /**
    * Schema-declared type, used to pick the widget when the runtime value
    * doesn't reflect it (e.g. an integer rendered as "5"). When absent, the
-   * widget is inferred from `typeof paramValue`.
+   * widget is inferred from the current value or, while empty, the link value.
    */
   fieldType?: "string" | "number" | "integer" | "boolean";
   /** Whether the field is required (renders the asterisk + placeholder). */
@@ -38,6 +40,7 @@ export function PluginLaunchParameterInput({
   pluginIndex,
   paramKey,
   paramValue,
+  launchValue,
   label,
   options,
   enumValues,
@@ -51,15 +54,7 @@ export function PluginLaunchParameterInput({
   const displayLabel = required
     ? `${label ?? paramKey} *`
     : (label ?? paramKey);
-  // Schema type wins over runtime typeof: an integer rendered as "5" is still
-  // an integer, and a boolean with no value is still a checkbox.
-  const effectiveType =
-    fieldType ??
-    (typeof paramValue === "number"
-      ? "number"
-      : typeof paramValue === "boolean"
-        ? "boolean"
-        : "string");
+  const effectiveType = fieldType ?? typeof (paramValue ?? launchValue);
 
   if (options && options.length > 0) {
     // Recover the raw enum value (number/boolean/string) by matching the

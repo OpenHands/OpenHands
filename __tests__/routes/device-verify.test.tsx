@@ -94,7 +94,12 @@ describe("DeviceVerify", () => {
       });
 
       await waitFor(() => {
-        expect(screen.getByText("DEVICE$AUTH_REQUIRED")).toBeInTheDocument();
+        expect(
+          screen.getByRole("heading", {
+            level: 1,
+            name: "DEVICE$AUTH_REQUIRED",
+          }),
+        ).toBeInTheDocument();
       });
 
       expect(screen.getByText("DEVICE$SIGN_IN_PROMPT")).toBeInTheDocument();
@@ -114,7 +119,10 @@ describe("DeviceVerify", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText("DEVICE$AUTHORIZATION_TITLE"),
+          screen.getByRole("heading", {
+            level: 1,
+            name: "DEVICE$AUTHORIZATION_TITLE",
+          }),
         ).toBeInTheDocument();
       });
 
@@ -188,7 +196,10 @@ describe("DeviceVerify", () => {
 
       await waitFor(() => {
         expect(
-          screen.getByText("DEVICE$AUTHORIZATION_REQUEST"),
+          screen.getByRole("heading", {
+            level: 1,
+            name: "DEVICE$AUTHORIZATION_REQUEST",
+          }),
         ).toBeInTheDocument();
       });
 

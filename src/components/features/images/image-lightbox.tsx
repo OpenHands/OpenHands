@@ -44,7 +44,7 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps) {
         <img
           src={src}
           alt={t(I18nKey.IMAGE$FULL_SIZE_PREVIEW)}
-          className="max-h-[90vh] max-w-[90vw] rounded-lg object-contain"
+          className="image-lightbox-bounds rounded-lg object-contain"
         />
       </div>
     </ModalBackdrop>

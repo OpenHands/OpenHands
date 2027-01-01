@@ -78,7 +78,7 @@ export function ContextWindowMeter() {
         <button
           ref={triggerRef}
           type="button"
-          className={cn(chatInputIconButtonClassName, "size-8")}
+          className={cn(chatInputIconButtonClassName, "size-7")}
           aria-label={`${t(I18nKey.CHAT_INTERFACE$CONTEXT_WINDOW_METER_LABEL)}: ${usagePercentLabel}`}
           aria-expanded={isPopoverOpen}
           aria-haspopup="dialog"

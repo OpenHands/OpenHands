@@ -50,6 +50,7 @@ export interface SetupFormFieldProps {
   error?: string;
   /** Declared options, or the ones the deployment supplied. */
   options: SetupFieldOption[];
+  compactDropdown?: boolean;
   /** Whether dynamic options for this field are still loading. */
   isOptionsLoading?: boolean;
   /** The picked repository, kept so the picker can show what is selected. */
@@ -74,6 +75,7 @@ export function SetupFormField({
   value,
   error,
   options,
+  compactDropdown,
   isOptionsLoading = false,
   repository,
   disabled,
@@ -119,7 +121,7 @@ export function SetupFormField({
 
   if (field.type === "repo-picker" && field.multiple) {
     return (
-      <div className="flex w-full flex-col gap-2.5" data-setup-field={name}>
+      <div className="flex w-full flex-col gap-2.5">
         <FieldLabel field={field} />
         <SetupRepositoryList
           name={name}
@@ -129,8 +131,8 @@ export function SetupFormField({
           repositoryAddress={repositoryAddress}
           placeholder={repositoryPlaceholder}
           disabled={disabled}
-          errorId={errorId}
-          invalid={!!error}
+          ariaDescribedBy={errorId}
+          ariaInvalid={error ? true : undefined}
           onChange={onChange}
           onBlur={onBlur}
         />
@@ -142,7 +144,7 @@ export function SetupFormField({
 
   if (field.type === "repo-picker" && canListRepositories) {
     return (
-      <div className="flex w-full flex-col gap-2.5" data-setup-field={name}>
+      <div className="flex w-full flex-col gap-2.5">
         <FieldLabel field={field} />
         <GitRepoDropdown
           provider={provider}
@@ -151,7 +153,7 @@ export function SetupFormField({
           placeholder={field.placeholder}
           disabled={disabled}
           ariaDescribedBy={errorId}
-          ariaInvalid={!!error}
+          ariaInvalid={error ? true : undefined}
           onChange={(selected) => {
             onRepositoryChange(selected ?? null);
             onChange(selected ? repositoryAddress(selected) : "");
@@ -181,6 +183,9 @@ export function SetupFormField({
     return (
       <div className="flex w-full flex-col gap-2.5">
         <SettingsDropdownInput
+          compact={compactDropdown}
+          ariaDescribedBy={errorId}
+          ariaInvalid={error ? true : undefined}
           testId={testId}
           name={name}
           label={<FieldLabelText field={field} />}
@@ -197,8 +202,6 @@ export function SetupFormField({
           isDisabled={disabled || profileOptionsUnavailable}
           isLoading={isOptionsLoading}
           required={field.required}
-          ariaDescribedBy={errorId}
-          ariaInvalid={!!error}
           onSelectionChange={(key) => {
             onChange(key === null ? "" : String(key));
             onBlur();
@@ -349,8 +352,8 @@ function FieldError({ testId, error }: { testId: string; error?: string }) {
   if (!error) return null;
   return (
     <p
-      id={`${testId}-error`}
       role="alert"
+      id={`${testId}-error`}
       data-testid={`${testId}-error`}
       className="-mt-1 text-xs text-feedback-error"
     >

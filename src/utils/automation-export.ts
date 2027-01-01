@@ -12,6 +12,18 @@ const SUPPORTED_TRIGGER_TYPES = new Set(["cron", "schedule", "event"]);
 
 type UnknownRecord = Record<string, unknown>;
 
+/**
+ * An import whose file sets a run budget the target cannot keep: a script or
+ * plugin automation, or a service that does not advertise `maxBudgetPerRun`.
+ * Nothing is left behind, so the copy can never run without its cap.
+ */
+export class AutomationImportRunBudgetError extends Error {
+  constructor() {
+    super("The automation's run budget cannot be kept on import.");
+    this.name = "AutomationImportRunBudgetError";
+  }
+}
+
 export class AutomationFileValidationError extends Error {
   readonly issues: string[];
 
@@ -223,6 +235,9 @@ export function serializeAutomation(a: Automation): AutomationExportFile {
     ...(a.plugins !== undefined && { plugins: [...a.plugins] }),
     ...(a.notification !== undefined && { notification: a.notification }),
     ...(timezone !== undefined && { timezone }),
+    ...(typeof a.max_budget_per_run === "number" && {
+      max_budget_per_run: a.max_budget_per_run,
+    }),
   };
 
   const envelope = getImportExportSpec();
@@ -356,6 +371,19 @@ export function parseAutomationFile(json: unknown): AutomationSpec {
     issues.push("spec.timeout: expected a positive integer");
   }
 
+  // Like the service: a positive finite amount in USD, or none.
+  const maxBudgetPerRun = json.spec.max_budget_per_run;
+  if (
+    maxBudgetPerRun != null &&
+    !(
+      typeof maxBudgetPerRun === "number" &&
+      Number.isFinite(maxBudgetPerRun) &&
+      maxBudgetPerRun > 0
+    )
+  ) {
+    issues.push("spec.max_budget_per_run: expected a positive number or null");
+  }
+
   let plugins: string[] | undefined;
   if (json.spec.plugins !== undefined) {
     if (
@@ -387,5 +415,8 @@ export function parseAutomationFile(json: unknown): AutomationSpec {
     ...(plugins !== undefined && { plugins }),
     ...(notification !== undefined && { notification }),
     ...(timezone !== undefined && { timezone }),
+    ...(typeof maxBudgetPerRun === "number" && {
+      max_budget_per_run: maxBudgetPerRun,
+    }),
   };
 }

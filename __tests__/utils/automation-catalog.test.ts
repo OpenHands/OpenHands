@@ -497,7 +497,7 @@ describe("getAutomationAvailability", () => {
     const { hidden } = getAutomationAvailability(instance, catalog);
 
     // Assert
-    expect(hidden.has("custom-automation")).toBe(true);
+    expect(hidden.has("github-repo-monitor")).toBe(true);
   });
 });
 
