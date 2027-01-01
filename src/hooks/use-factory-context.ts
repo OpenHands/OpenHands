@@ -10,6 +10,12 @@ const FACTORY_PAGE = new RegExp(`^${FACTORIES_PATH}/([^/]+)`);
 export function useFactoryContext(): string | null {
   const { currentPath, currentSearch } = useNavigation();
   const onFactoryPage = FACTORY_PAGE.exec(currentPath)?.[1];
-  if (onFactoryPage) return decodeURIComponent(onFactoryPage);
+  if (onFactoryPage) {
+    try {
+      return decodeURIComponent(onFactoryPage);
+    } catch {
+      return onFactoryPage;
+    }
+  }
   return new URLSearchParams(currentSearch).get(FACTORY_CONTEXT_PARAM) || null;
 }
