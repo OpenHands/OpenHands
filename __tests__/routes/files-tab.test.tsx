@@ -16,6 +16,7 @@ import { NavigationProvider } from "#/context/navigation-context";
 import { FILES_TAB_TREE_WIDTH_STORAGE_KEY } from "#/components/features/files-tab/files-tab-tree.constants";
 import {
   LOCAL_STORAGE_KEYS,
+  getConversationState,
   setConversationState,
 } from "#/utils/conversation-local-storage";
 
@@ -974,6 +975,7 @@ describe("FilesTab", () => {
 
 describe("useFilesTabStore open tabs", () => {
   beforeEach(() => {
+    localStorage.clear();
     useFilesTabStore.setState({
       selectedPath: null,
       selectedConversationId: null,
@@ -1000,5 +1002,94 @@ describe("useFilesTabStore open tabs", () => {
 
     closeOpenPath("c.ts");
     expect(useFilesTabStore.getState().selectedPath).toBe("a.ts");
+  });
+
+  it("preserves persisted open tabs when selecting a new file before hydration", () => {
+    // Arrange
+    setConversationState("conv-b", {
+      filesTabOpenPaths: ["a.ts", "b.ts", "c.ts"],
+      filesTabSelectedPath: "a.ts",
+    });
+
+    // Act
+    useFilesTabStore.getState().setSelectedPath("d.ts", "conv-b");
+
+    // Assert
+    expect(useFilesTabStore.getState().openPaths).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+      "d.ts",
+    ]);
+    expect(useFilesTabStore.getState().selectedPath).toBe("d.ts");
+    expect(getConversationState("conv-b").filesTabOpenPaths).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+      "d.ts",
+    ]);
+    expect(getConversationState("conv-b").filesTabSelectedPath).toBe("d.ts");
+  });
+
+  it("keeps persisted tab order when selecting an already-open file before hydration", () => {
+    // Arrange
+    setConversationState("conv-b", {
+      filesTabOpenPaths: ["a.ts", "b.ts", "c.ts"],
+      filesTabSelectedPath: "a.ts",
+    });
+
+    // Act
+    useFilesTabStore.getState().setSelectedPath("b.ts", "conv-b");
+
+    // Assert
+    expect(useFilesTabStore.getState().openPaths).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+    ]);
+    expect(useFilesTabStore.getState().selectedPath).toBe("b.ts");
+    expect(getConversationState("conv-b").filesTabOpenPaths).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.ts",
+    ]);
+    expect(getConversationState("conv-b").filesTabSelectedPath).toBe("b.ts");
+  });
+
+  it("loads the target conversation's persisted tabs when switching conversations", () => {
+    // Arrange
+    setConversationState("conv-a", {
+      filesTabOpenPaths: ["a-only.ts"],
+      filesTabSelectedPath: "a-only.ts",
+    });
+    setConversationState("conv-b", {
+      filesTabOpenPaths: ["b.ts", "c.ts"],
+      filesTabSelectedPath: "b.ts",
+    });
+    useFilesTabStore.setState({
+      selectedPath: "a-only.ts",
+      selectedConversationId: "conv-a",
+      openPaths: ["a-only.ts"],
+    });
+
+    // Act
+    useFilesTabStore.getState().setSelectedPath("d.ts", "conv-b");
+
+    // Assert
+    expect(useFilesTabStore.getState().openPaths).toEqual([
+      "b.ts",
+      "c.ts",
+      "d.ts",
+    ]);
+    expect(useFilesTabStore.getState().selectedPath).toBe("d.ts");
+    expect(useFilesTabStore.getState().selectedConversationId).toBe("conv-b");
+    expect(getConversationState("conv-b").filesTabOpenPaths).toEqual([
+      "b.ts",
+      "c.ts",
+      "d.ts",
+    ]);
+    expect(getConversationState("conv-a").filesTabOpenPaths).toEqual([
+      "a-only.ts",
+    ]);
   });
 });
