@@ -108,10 +108,15 @@ function renderAgentStatus({
     curAgentState: agentState,
     executionStatus,
   });
-  agentStatusMocks.useConversationStore.mockReturnValue({
-    setShouldShownAgentLoading,
-    subConversationTaskId,
-  });
+  agentStatusMocks.useConversationStore.mockImplementation(
+    (selector?: (state: Record<string, unknown>) => unknown) => {
+      const state = {
+        setShouldShownAgentLoading,
+        subConversationTaskId,
+      };
+      return selector ? selector(state) : state;
+    },
+  );
   agentStatusMocks.useSubConversationTaskPolling.mockReturnValue({
     taskStatus: subConversationTaskStatus,
   });
@@ -468,10 +473,15 @@ describe("AgentStatus", () => {
       curAgentState: AgentState.FINISHED,
       executionStatus: ExecutionStatus.FINISHED,
     });
-    agentStatusMocks.useConversationStore.mockReturnValue({
-      setShouldShownAgentLoading,
-      subConversationTaskId: null,
-    });
+    agentStatusMocks.useConversationStore.mockImplementation(
+      (selector?: (state: Record<string, unknown>) => unknown) => {
+        const state = {
+          setShouldShownAgentLoading,
+          subConversationTaskId: null,
+        };
+        return selector ? selector(state) : state;
+      },
+    );
     agentStatusMocks.useSubConversationTaskPolling.mockReturnValue({
       taskStatus: undefined,
     });
