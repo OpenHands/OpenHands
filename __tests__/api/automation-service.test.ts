@@ -19,6 +19,7 @@ const {
   mockGetActive,
   mockGetEffectiveLocal,
   mockGetTelemetryDistinctId,
+  mockDownloadBlob,
   capturedInterceptors,
 } = vi.hoisted(() => {
   const interceptors: Array<
@@ -35,6 +36,7 @@ const {
     mockGetActive: vi.fn(),
     mockGetEffectiveLocal: vi.fn(),
     mockGetTelemetryDistinctId: vi.fn(),
+    mockDownloadBlob: vi.fn(),
     capturedInterceptors: interceptors,
   };
 });
@@ -74,6 +76,11 @@ vi.mock("#/api/backend-registry/active-store", () => ({
 
 vi.mock("#/services/telemetry", () => ({
   getTelemetryDistinctId: mockGetTelemetryDistinctId,
+}));
+
+vi.mock("#/utils/utils", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#/utils/utils")>()),
+  downloadBlob: mockDownloadBlob,
 }));
 
 // Import after mocking
@@ -1023,6 +1030,26 @@ describe("AutomationService", () => {
       ]);
       expect(mockPatch).not.toHaveBeenCalled();
       expect(mockDelete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("downloadTarball", () => {
+    it("saves the gzipped tarball as <name>.tar.gz with type application/gzip", async () => {
+      const gzipBytes = new Uint8Array([0x1f, 0x8b, 0x08, 0x00]);
+      mockGet.mockResolvedValue({ data: gzipBytes.buffer });
+      mockDownloadBlob.mockReset();
+
+      await AutomationService.downloadTarball("auto-1", "PR Triage Digest");
+
+      expect(mockGet).toHaveBeenCalledWith(
+        "/api/automation/v1/auto-1/tarball",
+        { responseType: "arraybuffer" },
+      );
+      expect(mockDownloadBlob).toHaveBeenCalledTimes(1);
+      const [blob, filename] = mockDownloadBlob.mock.calls[0];
+      expect(filename).toBe("PR Triage Digest.tar.gz");
+      expect(blob.type).toBe("application/gzip");
+      expect(new Uint8Array(await blob.arrayBuffer())).toEqual(gzipBytes);
     });
   });
 
