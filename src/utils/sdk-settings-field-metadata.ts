@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import type { SettingsFieldSchema } from "#/types/settings";
 
 export interface SettingsFieldConstraints {
   min?: number;
@@ -8,6 +9,7 @@ export interface SettingsFieldConstraints {
 
 interface SettingsFieldMetadata {
   constraints?: SettingsFieldConstraints;
+  required?: boolean;
 }
 
 /**
@@ -38,6 +40,18 @@ const looksLikeTranslationKey = (value: string | null | undefined) =>
  * Labels and descriptions are now handled via convention-based i18n keys.
  */
 const FIELD_METADATA: Record<string, SettingsFieldMetadata> = {
+  // Mirrors the SDK's ``ConversationSettings.max_iterations`` field
+  // (non-nullable ``int`` with ``gt=0``, default 500). The exported SDK
+  // schema marks fields with defaults as non-required, so Canvas declares
+  // it required here to hide the Optional tag and reject empty values before
+  // PATCH /api/settings.
+  max_iterations: {
+    required: true,
+    constraints: {
+      min: 1,
+      step: 1,
+    },
+  },
   // Mirrors the SDK's ``tool_concurrency_limit`` constraint (``int`` with
   // ``ge=1``). Drives both the number input's ``min``/``step`` and
   // ``coerceFieldValue``'s save-time validation.
@@ -73,6 +87,12 @@ const FIELD_METADATA: Record<string, SettingsFieldMetadata> = {
 
 export function getSettingsFieldConstraints(fieldKey: string) {
   return FIELD_METADATA[fieldKey]?.constraints;
+}
+
+export function isSettingsFieldRequired(
+  field: Pick<SettingsFieldSchema, "key" | "required">,
+): boolean {
+  return Boolean(field.required || FIELD_METADATA[field.key]?.required);
 }
 
 /**

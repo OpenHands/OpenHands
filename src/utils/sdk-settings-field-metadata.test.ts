@@ -7,6 +7,7 @@ import {
   resolveSchemaFieldDescription,
   resolveSchemaChoiceLabel,
   getSettingsFieldConstraints,
+  isSettingsFieldRequired,
 } from "./sdk-settings-field-metadata";
 
 // Mock console.warn to suppress warnings during tests and allow verification
@@ -223,6 +224,20 @@ describe("getSettingsFieldConstraints", () => {
   it("returns undefined for unknown fields", () => {
     const constraints = getSettingsFieldConstraints("unknown.field");
     expect(constraints).toBeUndefined();
+  });
+});
+
+describe("isSettingsFieldRequired", () => {
+  it("marks max_iterations required even when the backend schema omits required", () => {
+    expect(
+      isSettingsFieldRequired({ key: "max_iterations", required: false }),
+    ).toBe(true);
+    expect(
+      isSettingsFieldRequired({ key: "max_budget_per_run", required: false }),
+    ).toBe(false);
+    expect(
+      isSettingsFieldRequired({ key: "custom_field", required: true }),
+    ).toBe(true);
   });
 });
 

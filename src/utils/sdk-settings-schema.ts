@@ -6,7 +6,10 @@ import {
   SettingsSectionSchema,
   SettingsValue,
 } from "#/types/settings";
-import { getSettingsFieldConstraints } from "#/utils/sdk-settings-field-metadata";
+import {
+  getSettingsFieldConstraints,
+  isSettingsFieldRequired,
+} from "#/utils/sdk-settings-field-metadata";
 import {
   LLM_AUTH_TYPE_KEY,
   LLM_SUBSCRIPTION_VENDOR_KEY,
@@ -361,6 +364,9 @@ export function coerceFieldValue(
   if (field.value_type === "integer" || field.value_type === "number") {
     const stringValue = String(rawValue).trim();
     if (!stringValue) {
+      if (isSettingsFieldRequired(field)) {
+        throw new Error(`${field.label} is required`);
+      }
       return null;
     }
 

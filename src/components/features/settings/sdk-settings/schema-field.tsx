@@ -7,6 +7,7 @@ import { SettingsSwitch } from "#/components/features/settings/settings-switch";
 import { SettingsFieldSchema } from "#/types/settings";
 import {
   getSettingsFieldConstraints,
+  isSettingsFieldRequired,
   resolveSchemaChoiceLabel,
   resolveSchemaFieldLabel,
 } from "#/utils/sdk-settings-field-metadata";
@@ -63,15 +64,20 @@ export function SchemaField({
   value,
   isDisabled,
   onChange,
+  error,
 }: {
   field: SettingsFieldSchema;
   value: string | boolean;
   isDisabled: boolean;
   onChange: (value: string | boolean) => void;
+  error?: string;
 }) {
   const { t } = useTranslation("openhands");
   const label = resolveSchemaFieldLabel(t, field.key, field.label);
   const constraints = getSettingsFieldConstraints(field.key);
+  const isRequired = isSettingsFieldRequired(field);
+  const testId = `sdk-settings-${field.key}`;
+  const errorId = error ? `${testId}-error` : undefined;
 
   if (isBooleanField(field)) {
     return (
@@ -95,7 +101,7 @@ export function SchemaField({
     return (
       <div className="flex flex-col gap-1.5">
         <SettingsDropdownInput
-          testId={`sdk-settings-${field.key}`}
+          testId={testId}
           name={field.key}
           label={label}
           items={field.choices.map((choice) => ({
@@ -108,14 +114,24 @@ export function SchemaField({
             ),
           }))}
           selectedKey={value === "" ? undefined : String(value)}
-          isClearable={!field.required}
-          required={field.required}
-          showOptionalTag={!field.required}
+          isClearable={!isRequired}
+          required={isRequired}
+          showOptionalTag={!isRequired}
           isDisabled={isDisabled}
           onSelectionChange={(selectedKey) =>
             onChange(String(selectedKey ?? ""))
           }
         />
+        {error ? (
+          <p
+            id={errorId}
+            role="alert"
+            data-testid={errorId}
+            className="text-xs text-danger -mt-1"
+          >
+            {error}
+          </p>
+        ) : null}
         <FieldHelp field={field} />
       </div>
     );
@@ -126,21 +142,34 @@ export function SchemaField({
       <label className="flex flex-col gap-2.5 w-full">
         <div className="flex items-center gap-2">
           <span className="text-sm">{label}</span>
-          {!field.required ? <OptionalTag /> : null}
+          {!isRequired ? <OptionalTag /> : null}
         </div>
         <textarea
-          data-testid={`sdk-settings-${field.key}`}
+          data-testid={testId}
           name={field.key}
           value={String(value ?? "")}
-          required={field.required}
+          required={isRequired}
           disabled={isDisabled}
+          aria-invalid={!!error}
+          aria-describedby={errorId}
           onChange={(event) => onChange(event.target.value)}
           className={cn(
             formControlMultilineFieldClassName,
             "min-h-32 font-mono placeholder:italic",
             "disabled:bg-surface-raised disabled:border-border-subtle",
+            error && "border-danger",
           )}
         />
+        {error ? (
+          <p
+            id={errorId}
+            role="alert"
+            data-testid={errorId}
+            className="text-xs text-danger -mt-1"
+          >
+            {error}
+          </p>
+        ) : null}
         <FieldHelp field={field} />
       </label>
     );
@@ -149,15 +178,16 @@ export function SchemaField({
   return (
     <div className="flex flex-col gap-1.5">
       <SettingsInput
-        testId={`sdk-settings-${field.key}`}
+        testId={testId}
         name={field.key}
         label={label}
         type={getInputType(field)}
         value={String(value ?? "")}
-        required={field.required}
-        showOptionalTag={!field.required}
+        required={isRequired}
+        showOptionalTag={!isRequired}
         isDisabled={isDisabled}
         onChange={onChange}
+        error={error}
         className="w-full"
         min={constraints?.min}
         max={constraints?.max}
