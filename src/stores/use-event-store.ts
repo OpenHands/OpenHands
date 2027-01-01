@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isStreamingDeltaEvent } from "#/types/agent-server/type-guards";
 import {
   abortStreamingSlot,
   appendStreamingDeltas,
@@ -14,6 +15,32 @@ import type {
 } from "#/types/agent-server/session-frames";
 
 export type OHEvent = UIEvent;
+
+/**
+ * Cap on the events a conversation keeps in memory. The store grows with
+ * every live event of a long-running session, so oldest events are evicted
+ * beyond this window. `eventIds` is never trimmed — it is the dedupe set
+ * that keeps socket replays from re-running non-idempotent side effects —
+ * and `historyPagination` (the server-side scroll-up cursor) is untouched,
+ * so "load older" keeps paging the server correctly. Pages the user
+ * explicitly loaded (history prepends) are protected from live-growth
+ * eviction and are held under a separate budget
+ * (`MAX_PREPENDED_EVENTS_PER_CONVERSATION`); the oldest prepended pages are
+ * evicted only when that budget is exceeded. The store therefore stays
+ * bounded overall at MAX_EVENTS_PER_CONVERSATION +
+ * MAX_PREPENDED_EVENTS_PER_CONVERSATION durable events.
+ */
+export const MAX_EVENTS_PER_CONVERSATION = 2000;
+
+/**
+ * Separate budget for pages the user explicitly loaded via "load older"
+ * (history prepends). Prepended events are protected from live-growth
+ * eviction; they are evicted, oldest first, only when this budget is
+ * exceeded — so the store stays bounded overall at
+ * MAX_EVENTS_PER_CONVERSATION + MAX_PREPENDED_EVENTS_PER_CONVERSATION
+ * durable events (plus transient streaming slots).
+ */
+export const MAX_PREPENDED_EVENTS_PER_CONVERSATION = 1000;
 
 const getEventId = (event: OHEvent): string | number | undefined =>
   "id" in event ? event.id : undefined;
@@ -63,9 +90,94 @@ interface HistoryPage {
   prepend?: boolean;
 }
 
+/**
+ * A `seq` interval the resume cursor stepped over because the server
+ * skipped those events as unreadable. Recorded instead of silently
+ * dropped: refetching cannot restore them (the server never resends
+ * them), so the conversation carries an explicit record that the UI can
+ * surface.
+ */
+export interface SkippedEventRange {
+  from: number;
+  to: number;
+}
+
+/**
+ * Evict the oldest events once a live append pushes the store past its
+ * budgets. Pages the user loaded (history prepends) and live events are
+ * bounded separately: the prepend budget is drained first, then live growth
+ * consumes the oldest *live* events — which sit right after the prepended
+ * segment — so the user's loaded pages survive live traffic. Ordering is
+ * preserved (head-trim of chronologically sorted lists), and `eventIds`
+ * deliberately keeps every id.
+ */
+const trimToCap = (state: EventState): EventState => {
+  const isPrepended = (event: OHEvent): boolean => {
+    const eventId = getEventId(event);
+    return eventId !== undefined && state.prependedEventIds.has(eventId);
+  };
+
+  let prependedCount = 0;
+  let liveCount = 0;
+  for (const event of state.events) {
+    if (isPrepended(event)) prependedCount += 1;
+    else liveCount += 1;
+  }
+
+  let prependedToEvict = prependedCount - MAX_PREPENDED_EVENTS_PER_CONVERSATION;
+  let liveToEvict = liveCount - MAX_EVENTS_PER_CONVERSATION;
+  if (prependedToEvict <= 0 && liveToEvict <= 0) return state;
+
+  const events: OHEvent[] = [];
+  const evictedEvents = new Set<OHEvent>();
+  const evictedIds = new Set<string | number>();
+  for (const event of state.events) {
+    const prepended = isPrepended(event);
+    if (prepended && prependedToEvict > 0) {
+      prependedToEvict -= 1;
+    } else if (!prepended && liveToEvict > 0) {
+      liveToEvict -= 1;
+    } else {
+      events.push(event);
+      continue;
+    }
+    evictedEvents.add(event);
+    const eventId = getEventId(event);
+    if (eventId !== undefined) evictedIds.add(eventId);
+  }
+
+  // Only the prepend budget removes ids from `prependedEventIds`; `eventIds`
+  // is never trimmed.
+  const prependedEventIds =
+    state.prependedEventIds.size === 0 || evictedIds.size === 0
+      ? state.prependedEventIds
+      : new Set(
+          [...state.prependedEventIds].filter((id) => !evictedIds.has(id)),
+        );
+
+  // `uiEvents` must evict exactly the durable events `events` evicted, or the
+  // two lists drift apart once prepends are protected. Streaming slots always
+  // survive eviction: dropping an open one would orphan an in-flight bubble.
+  const uiEvents = state.uiEvents.filter((event) => {
+    if (isStreamingDeltaEvent(event)) return true;
+    if (evictedEvents.has(event)) return false;
+    const eventId = getEventId(event);
+    return eventId === undefined || !evictedIds.has(eventId);
+  });
+
+  return { ...state, events, uiEvents, prependedEventIds };
+};
+
 export interface EventState {
   events: OHEvent[];
   eventIds: Set<string | number>;
+  /**
+   * Ids of events inserted by a `history.prepend` ("load older") call. They
+   * are protected from live-growth eviction and bounded by
+   * `MAX_PREPENDED_EVENTS_PER_CONVERSATION`. An id leaves this set only when
+   * its prepended event is evicted by that budget — never from `eventIds`.
+   */
+  prependedEventIds: Set<string | number>;
   uiEvents: OHEvent[];
   /**
    * The conversation whose events currently populate the store. The store is
@@ -82,6 +194,11 @@ export interface EventState {
     hasMore: boolean;
     hasLoadedOlder: boolean;
   } | null;
+  /**
+   * `seq` intervals the resume cursor stepped over because the server
+   * skipped those events as unreadable. Cleared with the conversation.
+   */
+  skippedEventRanges: SkippedEventRange[];
   addEvent: (event: OHEvent) => void;
   /**
    * Bulk-insert events. Used for the initial REST history load and for
@@ -125,6 +242,11 @@ export interface EventState {
   abortStreamingSlot: (itemId: string, attempt?: number) => void;
   /** Discard every open slot for one socket (on connect and disconnect). */
   clearStreamingSlots: (isFromPlanningAgent?: boolean) => void;
+  /**
+   * Record a `seq` interval the resume cursor stepped over. Distinct gaps
+   * are kept once each; a conversation switch clears them.
+   */
+  recordSkippedEventRange: (from: number, to: number) => void;
 }
 
 const appendEvent = (state: EventState, event: OHEvent): EventState => {
@@ -176,11 +298,14 @@ const applyAddEvent = (state: EventState, event: OHEvent): EventState => {
 export const useEventStore = create<EventState>()((set) => ({
   events: [],
   eventIds: new Set(),
+  prependedEventIds: new Set(),
   uiEvents: [],
   loadedConversationId: null,
   loadedConversationScope: null,
   historyPagination: null,
-  addEvent: (event: OHEvent) => set((state) => applyAddEvent(state, event)),
+  skippedEventRanges: [],
+  addEvent: (event: OHEvent) =>
+    set((state) => trimToCap(applyAddEvent(state, event))),
   addEvents: (incoming: OHEvent[], history?: HistoryPage) =>
     set((state) => {
       // A refreshed tail can update the initial frontier (including Cloud's
@@ -201,6 +326,11 @@ export const useEventStore = create<EventState>()((set) => ({
       }
 
       const eventIds = new Set(state.eventIds);
+      // Only ids that first arrive in a prepend page are reclassified; an
+      // event seen live before stays a live-segment event.
+      const prependedEventIds = history?.prepend
+        ? new Set(state.prependedEventIds)
+        : state.prependedEventIds;
       const events = [...state.events];
       let uiEvents = [...state.uiEvents];
       const incomingOrder = new Map<OHEvent, number>();
@@ -213,6 +343,9 @@ export const useEventStore = create<EventState>()((set) => ({
           incomingOrder.set(event, incomingOrder.size);
           if (eventId !== undefined) {
             eventIds.add(eventId);
+            if (history?.prepend) {
+              prependedEventIds.add(eventId);
+            }
           }
           events.push(event);
           uiEvents = handleEventForUI(event, uiEvents);
@@ -234,29 +367,56 @@ export const useEventStore = create<EventState>()((set) => ({
             (incomingOrder.get(a) ?? incomingOrder.size) -
               (incomingOrder.get(b) ?? incomingOrder.size)
         : compareEventsByTimestamp;
-      return sortEventState(
-        { ...state, events, eventIds, uiEvents, historyPagination },
+      const sorted = sortEventState(
+        {
+          ...state,
+          events,
+          eventIds,
+          prependedEventIds,
+          uiEvents,
+          historyPagination,
+        },
         compare,
       );
+      // A prepend skips the live cap: step 2 of the trim only ever evicts
+      // live-segment events, which a prepend does not add. It is still bounded
+      // by the prepend budget (step 1), so one huge page cannot grow the store
+      // without limit.
+      return trimToCap(sorted);
     }),
   clearEvents: () =>
     set(() => ({
       events: [],
       eventIds: new Set(),
+      prependedEventIds: new Set(),
       uiEvents: [],
       loadedConversationId: null,
       loadedConversationScope: null,
       historyPagination: null,
+      skippedEventRanges: [],
     })),
   clearEventsForConversation: (conversationId: string | null, scope = null) =>
     set(() => ({
       events: [],
       eventIds: new Set(),
+      prependedEventIds: new Set(),
       uiEvents: [],
       loadedConversationId: conversationId,
       loadedConversationScope: scope,
       historyPagination: null,
+      skippedEventRanges: [],
     })),
+  recordSkippedEventRange: (from: number, to: number) =>
+    set((state) =>
+      state.skippedEventRanges.some(
+        (range) => range.from === from && range.to === to,
+      )
+        ? state
+        : {
+            ...state,
+            skippedEventRanges: [...state.skippedEventRanges, { from, to }],
+          },
+    ),
   openStreamingSlot: (frame: ItemStartedFrame, meta: StreamingSlotMeta = {}) =>
     set((state) => {
       // Symmetric with `appendStreamingDeltas`: the durable event being in
