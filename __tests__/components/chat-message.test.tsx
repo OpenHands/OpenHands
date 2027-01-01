@@ -14,6 +14,7 @@ import { RowExpansionContext } from "#/components/features/chat/row-expansion-co
 import { ImagePreview } from "#/components/features/images/image-preview";
 import { UserAvatar } from "#/components/features/sidebar/user-avatar";
 import { Suggestions } from "#/components/features/suggestions/suggestions";
+import { I18nKey } from "#/i18n/declaration";
 import { useMessageExpansionStore } from "#/stores/message-expansion-store";
 
 describe("ChatMessage", () => {
@@ -396,6 +397,46 @@ describe("ChatMessage", () => {
 
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders pendingErrorLabel when provided and falls back when omitted or empty", () => {
+    const { rerender } = render(
+      <ChatMessage
+        type="user"
+        message="Failed to deliver"
+        pendingStatus="error"
+        pendingErrorLabel="Failed to resume sandbox"
+      />,
+    );
+
+    const errorAlert = screen.getByTestId("chat-message-error");
+    expect(errorAlert).toHaveTextContent("Failed to resume sandbox");
+    expect(errorAlert).not.toHaveTextContent(
+      I18nKey.CHAT_INTERFACE$MESSAGE_SEND_FAILED,
+    );
+
+    rerender(
+      <ChatMessage
+        type="user"
+        message="Failed to deliver"
+        pendingStatus="error"
+      />,
+    );
+    expect(screen.getByTestId("chat-message-error")).toHaveTextContent(
+      I18nKey.CHAT_INTERFACE$MESSAGE_SEND_FAILED,
+    );
+
+    rerender(
+      <ChatMessage
+        type="user"
+        message="Failed to deliver"
+        pendingStatus="error"
+        pendingErrorLabel=""
+      />,
+    );
+    expect(screen.getByTestId("chat-message-error")).toHaveTextContent(
+      I18nKey.CHAT_INTERFACE$MESSAGE_SEND_FAILED,
+    );
   });
 
   it("renders a literal angle-bracket user message as visible text", () => {

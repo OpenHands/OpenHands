@@ -9,6 +9,7 @@ import {
 } from "#/utils/pending-task-message-link";
 
 import { useEventStore } from "#/stores/use-event-store";
+import { I18nKey } from "#/i18n/declaration";
 
 const CONVO = "conv-a";
 
@@ -79,6 +80,35 @@ describe("optimistic-user-message-store", () => {
     const [entry] = useOptimisticUserMessageStore.getState().pendingMessages;
     expect(entry.status).toBe("error");
     expect(entry.errorMessage).toBe("boom");
+    expect(entry.errorLabelKey).toBeUndefined();
+  });
+
+  it("stores errorLabelKey when provided and clears it on retry", () => {
+    const store = useOptimisticUserMessageStore.getState();
+    const id = store.enqueuePendingMessage({
+      conversationId: CONVO,
+      text: "broken",
+    });
+
+    store.markPendingMessageError(
+      id,
+      "resume failed",
+      I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX,
+    );
+
+    let [entry] = useOptimisticUserMessageStore.getState().pendingMessages;
+    expect(entry.status).toBe("error");
+    expect(entry.errorMessage).toBe("resume failed");
+    expect(entry.errorLabelKey).toBe(
+      I18nKey.CONVERSATION$FAILED_TO_RESUME_SANDBOX,
+    );
+
+    store.markPendingMessageSending(id);
+
+    [entry] = useOptimisticUserMessageStore.getState().pendingMessages;
+    expect(entry.status).toBe("sending");
+    expect(entry.errorMessage).toBeUndefined();
+    expect(entry.errorLabelKey).toBeUndefined();
   });
 
   it("flips an errored message back to 'sending' on retry", () => {

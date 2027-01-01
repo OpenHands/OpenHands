@@ -33,6 +33,7 @@ interface ChatMessageProps {
   isFromPlanningAgent?: boolean;
   pendingStatus?: ChatMessagePendingStatus;
   pendingLabel?: string;
+  pendingErrorLabel?: string;
   showPendingStatus?: boolean;
   onRetry?: () => void;
   onDismiss?: () => void;
@@ -50,6 +51,7 @@ export function ChatMessage({
   isFromPlanningAgent = false,
   pendingStatus,
   pendingLabel,
+  pendingErrorLabel,
   showPendingStatus = true,
   onRetry,
   onDismiss,
@@ -300,7 +302,9 @@ export function ChatMessage({
           data-testid="chat-message-error"
           className="flex items-center gap-2 text-xs text-status-error"
         >
-          <span>{t(I18nKey.CHAT_INTERFACE$MESSAGE_SEND_FAILED)}</span>
+          <span>
+            {pendingErrorLabel || t(I18nKey.CHAT_INTERFACE$MESSAGE_SEND_FAILED)}
+          </span>
           {onRetry ? (
             <button
               type="button"

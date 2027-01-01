@@ -124,6 +124,9 @@ export function PendingUserMessages({
               conversationId?.startsWith("task-") ? undefined : message.status
             }
             pendingLabel={pendingLabel}
+            pendingErrorLabel={
+              message.errorLabelKey ? t(message.errorLabelKey) : undefined
+            }
             showPendingStatus={showPendingStatus}
             onRetry={
               message.status === "error"
