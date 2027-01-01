@@ -55,6 +55,7 @@ interface ContextMenuProps {
   children: React.ReactNode;
   className?: React.HTMLAttributes<HTMLUListElement>["className"];
   style?: React.CSSProperties;
+  role?: React.AriaRole;
   onKeyDown?: React.KeyboardEventHandler<HTMLUListElement>;
   theme?: VariantProps<typeof contextMenuVariants>["theme"];
   size?: VariantProps<typeof contextMenuVariants>["size"];
@@ -69,6 +70,7 @@ export function ContextMenu({
   children,
   className,
   style,
+  role,
   onKeyDown,
   ref,
   theme,
@@ -86,6 +88,7 @@ export function ContextMenu({
       data-position={position}
       ref={ref}
       style={style}
+      role={role}
       onKeyDown={onKeyDown}
       className={cn(
         contextMenuVariants({
