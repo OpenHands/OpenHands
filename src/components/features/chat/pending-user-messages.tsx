@@ -74,7 +74,11 @@ export function PendingUserMessages({
       try {
         await send(
           createChatMessage(
-            message.text,
+            // `content` is what the first attempt sent to the server (it can
+            // carry the appended "Files uploaded:" block); `text` is only the
+            // bubble label, so retrying with it would drop the attachment
+            // context and turn the request into a text-only one.
+            message.content,
             message.imageUrls,
             message.fileUrls,
             message.timestamp,
