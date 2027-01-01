@@ -82,6 +82,24 @@ export function configSchemaToFormFields(
   });
 }
 
+function coerceNumericParameter(
+  value: unknown,
+  type: "integer" | "number",
+): number | undefined {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return undefined;
+    return type === "integer" && !Number.isInteger(value) ? undefined : value;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed === "") return undefined;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return undefined;
+    return type === "integer" && !Number.isInteger(parsed) ? undefined : parsed;
+  }
+  return undefined;
+}
+
 /**
  * Apply a schema to URL-pre-encoded parameters: fields the schema declares but
  * the URL omitted get their schema default pre-filled (so the form shows the
@@ -89,6 +107,10 @@ export function configSchemaToFormFields(
  * applies its own defaults, and the create request omits them, so a required
  * field that the user never touched surfaces as a 422 rather than silently
  * installing a broken automation with an empty-string value.
+ *
+ * Numeric/integer link values are coerced when valid (e.g. "5" -> 5) and
+ * dropped when non-numeric (e.g. "x") so `<input type="number">` never hides
+ * an invalid value in state while rendering empty.
  */
 export function applySchemaDefaults(
   parameters: Record<string, unknown>,
@@ -96,7 +118,19 @@ export function applySchemaDefaults(
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...parameters };
   for (const field of fields) {
-    if (merged[field.key] !== undefined) continue;
+    if (merged[field.key] !== undefined) {
+      if (field.type === "integer" || field.type === "number") {
+        const coerced = coerceNumericParameter(merged[field.key], field.type);
+        if (coerced !== undefined) {
+          merged[field.key] = coerced;
+        } else if (field.defaultValue !== undefined) {
+          merged[field.key] = field.defaultValue;
+        } else {
+          delete merged[field.key];
+        }
+      }
+      continue;
+    }
     if (field.defaultValue !== undefined) {
       merged[field.key] = field.defaultValue;
     }

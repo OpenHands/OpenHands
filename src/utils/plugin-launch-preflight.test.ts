@@ -126,6 +126,33 @@ describe("applySchemaDefaults", () => {
     expect(merged).toEqual({ repo: "org/repo" });
     expect("verbose" in merged).toBe(false);
   });
+
+  it("coerces numeric-string link values and drops non-numeric values for number and integer fields", () => {
+    const numFields = configSchemaToFormFields(
+      makePreflight({
+        name: "p",
+        config_schema: {
+          type: "object",
+          properties: {
+            count: { type: "integer" },
+            ratio: { type: "number" },
+          },
+        },
+      }),
+    );
+
+    expect(
+      applySchemaDefaults({ count: "5", ratio: "2.5" }, numFields),
+    ).toEqual({ count: 5, ratio: 2.5 });
+
+    const invalid = applySchemaDefaults(
+      { count: "x", ratio: "abc" },
+      numFields,
+    );
+    expect(invalid).toEqual({});
+    expect("count" in invalid).toBe(false);
+    expect("ratio" in invalid).toBe(false);
+  });
 });
 
 describe("stripEmptyConfigValues", () => {
