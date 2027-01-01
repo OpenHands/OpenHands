@@ -21,9 +21,12 @@ import { getActionContent } from "./get-action-content";
 import { getObservationContent } from "./get-observation-content";
 import {
   getACPToolCallContent,
+  getACPToolCallImageSrcs,
   getACPToolCallTitleKey,
   stripRedundantTitlePrefix,
 } from "./get-acp-tool-call-content";
+import { ImagePreview } from "../../../features/images/image-preview";
+import { MarkdownRenderer } from "../../../features/markdown/markdown-renderer";
 import { TaskTrackingObservationContent } from "../task-tracking/task-tracking-observation-content";
 import { TaskTrackerObservation } from "#/types/agent-server/core/base/observation";
 import { SkillReadyEvent, isSkillReadyEvent } from "./create-skill-ready-event";
@@ -374,7 +377,21 @@ export const getEventContent = (
       // as ``"Reading Read /path"``). See ``stripRedundantTitlePrefix``.
       title: stripRedundantTitlePrefix(event),
     });
-    details = getACPToolCallContent(event);
+    const markdown = getACPToolCallContent(event);
+    const imageSrcs = getACPToolCallImageSrcs(event);
+    details =
+      imageSrcs.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          {markdown ? <MarkdownRenderer>{markdown}</MarkdownRenderer> : null}
+          <div className="flex flex-wrap gap-2">
+            {imageSrcs.map((src, index) => (
+              <ImagePreview key={`${event.id}-image-${index}`} src={src} />
+            ))}
+          </div>
+        </div>
+      ) : (
+        markdown
+      );
   } else if (
     // Lenient fallback for action-like events that fail the strict isActionEvent() guard
     // (e.g., missing tool_name or tool_call_id). Extract a title from the action kind

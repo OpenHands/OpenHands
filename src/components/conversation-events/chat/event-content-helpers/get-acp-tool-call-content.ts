@@ -94,7 +94,26 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
 
 type ACPDisplayBlock =
   | { type: "text"; text: string; language: string }
-  | { type: "diff"; path: string; oldText: string | null; newText: string };
+  | { type: "diff"; path: string; oldText: string | null; newText: string }
+  | { type: "image"; src: string };
+
+const IMAGE_MIME_TYPE_RE = /^image\/[a-z0-9.+-]+$/;
+
+const toImageBlock = (
+  record: Record<string, unknown> | null,
+): Extract<ACPDisplayBlock, { type: "image" }> | null => {
+  if (record?.type !== "image") return null;
+  const rawMimeType = record.mime_type ?? record.mimeType;
+  const rawData = record.data;
+  if (typeof rawMimeType !== "string" || typeof rawData !== "string") {
+    return null;
+  }
+  const mimeType = rawMimeType.trim().toLowerCase();
+  if (!IMAGE_MIME_TYPE_RE.test(mimeType)) return null;
+  const data = rawData.replace(/\s+/g, "");
+  if (!data) return null;
+  return { type: "image", src: `data:${mimeType};base64,${data}` };
+};
 
 // A text block that is exactly one fenced code block (claude-agent-acp
 // markdown-escapes file reads and shell output this way). Captures the fence,
@@ -114,9 +133,9 @@ const toTextBlock = (text: string): ACPDisplayBlock | null => {
 /**
  * Normalize ``event.content`` — the client-facing view of an ACP tool call —
  * into the blocks the card can display. The SDK persists blocks as snake_case
- * (``old_text``) while the ACP wire uses camelCase (``oldText``); both are
- * accepted. ``terminal`` blocks and non-text media carry nothing renderable
- * here and are skipped.
+ * (``old_text``, ``mime_type``) while the ACP wire uses camelCase
+ * (``oldText``, ``mimeType``); both are accepted. ``terminal`` blocks and
+ * unsupported media carry nothing renderable here and are skipped.
  */
 const getACPDisplayBlocks = (event: ACPToolCallEvent): ACPDisplayBlock[] => {
   const blocks: ACPDisplayBlock[] = [];
@@ -134,18 +153,34 @@ const getACPDisplayBlocks = (event: ACPToolCallEvent): ACPDisplayBlock[] => {
       }
     } else if (block.type === "content") {
       const inner = asRecord(block.content);
-      let text: unknown;
-      if (inner?.type === "text") {
-        text = inner.text;
-      } else if (inner?.type === "resource") {
-        text = asRecord(inner.resource)?.text;
+      if (inner?.type === "image") {
+        const imageBlock = toImageBlock(inner);
+        if (imageBlock) blocks.push(imageBlock);
+      } else {
+        let text: unknown;
+        if (inner?.type === "text") {
+          text = inner.text;
+        } else if (inner?.type === "resource") {
+          text = asRecord(inner.resource)?.text;
+        }
+        const textBlock = typeof text === "string" ? toTextBlock(text) : null;
+        if (textBlock) blocks.push(textBlock);
       }
-      const textBlock = typeof text === "string" ? toTextBlock(text) : null;
-      if (textBlock) blocks.push(textBlock);
+    } else if (block.type === "image") {
+      const imageBlock = toImageBlock(block);
+      if (imageBlock) blocks.push(imageBlock);
     }
   }
   return blocks;
 };
+
+export const getACPToolCallImageSrcs = (event: ACPToolCallEvent): string[] =>
+  getACPDisplayBlocks(event)
+    .filter(
+      (block): block is Extract<ACPDisplayBlock, { type: "image" }> =>
+        block.type === "image",
+    )
+    .map((block) => block.src);
 
 const diffLines = (text: string | null, prefix: string): string[] =>
   text
@@ -191,6 +226,7 @@ export const getACPToolCallContent = (event: ACPToolCallEvent): string => {
   const blocks = getACPDisplayBlocks(event);
   const diffBlocks = blocks.filter((block) => block.type === "diff");
   const textBlocks = blocks.filter((block) => block.type === "text");
+  const imageBlocks = blocks.filter((block) => block.type === "image");
 
   const sections: string[] = [];
 
@@ -225,11 +261,12 @@ export const getACPToolCallContent = (event: ACPToolCallEvent): string => {
     );
     sections.push(`${outputLabel}\n${outputs.join("\n\n")}`);
   } else {
-    // Output block — matches the bash observation layout exactly. A diff
-    // already shows what the call did, so raw_output is skipped alongside
-    // one — except on failure, where it may be the only place the error lives.
+    // Output block — matches the bash observation layout exactly. A diff or
+    // image block already shows what the call produced, so raw_output is
+    // skipped alongside one — except on failure, where it may be the only
+    // place the error lives.
     const outputStr = truncate(stringifyPayload(rawOutput).trim());
-    if (diffBlocks.length === 0) {
+    if (diffBlocks.length === 0 && imageBlocks.length === 0) {
       const outputBody =
         outputStr || i18n.t(I18nKey.OBSERVATION$COMMAND_NO_OUTPUT);
       sections.push(`${outputLabel}\n${markdownFence(outputBody)}`);
