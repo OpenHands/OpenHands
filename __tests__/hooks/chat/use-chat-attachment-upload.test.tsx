@@ -103,13 +103,13 @@ describe("chat attachment upload", () => {
 
     expect(store.markImagesAsPasted).toHaveBeenCalledWith(["diagram.png"]);
     expect(store.addFileLoading).toHaveBeenCalledWith("notes.txt");
-    expect(store.addImageLoading).toHaveBeenCalledWith("diagram.png");
+    expect(store.addImageLoading).toHaveBeenCalledWith(image);
     expect(processFilesMock).toHaveBeenCalledWith([textFile]);
     expect(processImagesMock).toHaveBeenCalledWith([image]);
     expect(store.addFiles).toHaveBeenCalledWith([textFile]);
     expect(store.addImages).toHaveBeenCalledWith([image]);
     expect(store.removeFileLoading).toHaveBeenCalledWith("notes.txt");
-    expect(store.removeImageLoading).toHaveBeenCalledWith("diagram.png");
+    expect(store.removeImageLoading).toHaveBeenCalledWith(image);
     expect(displayErrorToastMock).not.toHaveBeenCalled();
   });
 
@@ -132,7 +132,7 @@ describe("chat attachment upload", () => {
     expect(store.addFiles).not.toHaveBeenCalled();
     expect(store.addImages).not.toHaveBeenCalled();
     expect(store.removeFileLoading).toHaveBeenCalledWith("broken.txt");
-    expect(store.removeImageLoading).toHaveBeenCalledWith("broken.png");
+    expect(store.removeImageLoading).toHaveBeenCalledWith(image);
     expect(displayErrorToastMock).toHaveBeenCalledWith(
       "Failed to process file broken.txt: cannot read text",
     );
@@ -151,7 +151,7 @@ describe("chat attachment upload", () => {
     await act(async () => result.current.handleUpload([textFile, image]));
 
     expect(store.removeFileLoading).toHaveBeenCalledWith("notes.txt");
-    expect(store.removeImageLoading).toHaveBeenCalledWith("diagram.png");
+    expect(store.removeImageLoading).toHaveBeenCalledWith(image);
     expect(displayErrorToastMock).toHaveBeenCalledWith(
       "An unexpected error occurred while processing files",
     );

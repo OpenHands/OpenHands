@@ -10,7 +10,7 @@ export interface PendingTaskAttachments {
   content: string;
   images: File[];
   files: File[];
-  imagesMarkedUploadAsFile: string[];
+  imagesMarkedUploadAsFile: File[];
 }
 
 interface PendingTaskAttachmentsState {

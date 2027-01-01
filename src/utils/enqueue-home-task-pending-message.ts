@@ -10,7 +10,7 @@ export async function enqueueHomeTaskPendingMessage(options: {
   conversationId: string;
   text: string;
   images: File[];
-  imagesMarkedUploadAsFile: string[];
+  imagesMarkedUploadAsFile: File[];
 }): Promise<void> {
   const { imagesToEmbed } = partitionImagesForUpload(
     options.images,

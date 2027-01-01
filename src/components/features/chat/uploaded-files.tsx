@@ -65,29 +65,25 @@ export function UploadedFiles() {
             key={`image-${index}-${image.name}`}
             image={image}
             onRemove={() => handleRemoveImage(index)}
-            isLoading={loadingImages.includes(image.name)}
+            isLoading={loadingImages.includes(image)}
             showUploadAsFileToggle
-            uploadAsFileActive={imagesMarkedUploadAsFile.includes(image.name)}
-            onToggleUploadAsFile={() => toggleImageUploadAsFile(image.name)}
+            uploadAsFileActive={imagesMarkedUploadAsFile.includes(image)}
+            onToggleUploadAsFile={() => toggleImageUploadAsFile(image)}
           />
         ))}
 
         {/* Loading images (images currently being processed) */}
-        {loadingImages.map((imageName, index) => {
-          // Create a temporary File object for display purposes
-          const tempImage = new File([], imageName);
-          return (
-            <UploadedImage
-              key={`loading-image-${index}-${imageName}`}
-              image={tempImage}
-              onRemove={() => {}} // No remove action during loading
-              isLoading
-              showUploadAsFileToggle
-              uploadAsFileActive={imagesMarkedUploadAsFile.includes(imageName)}
-              onToggleUploadAsFile={() => toggleImageUploadAsFile(imageName)}
-            />
-          );
-        })}
+        {loadingImages.map((image, index) => (
+          <UploadedImage
+            key={`loading-image-${index}-${image.name}`}
+            image={image}
+            onRemove={() => {}} // No remove action during loading
+            isLoading
+            showUploadAsFileToggle
+            uploadAsFileActive={imagesMarkedUploadAsFile.includes(image)}
+            onToggleUploadAsFile={() => toggleImageUploadAsFile(image)}
+          />
+        ))}
       </div>
     </div>
   );

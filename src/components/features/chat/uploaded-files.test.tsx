@@ -1,12 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UploadedFiles } from "./uploaded-files";
-
-const mockUseConversationStore = vi.hoisted(() => vi.fn());
-
-vi.mock("#/stores/conversation-store", () => ({
-  useConversationStore: mockUseConversationStore,
-}));
+import { useConversationStore } from "#/stores/conversation-store";
 
 vi.mock("./uploaded-file", () => ({
   UploadedFile: ({
@@ -67,35 +62,10 @@ vi.mock("./uploaded-image", () => ({
   ),
 }));
 
-const removeFile = vi.fn();
-const removeImage = vi.fn();
-const toggleImageUploadAsFile = vi.fn();
-
-function setStore(
-  overrides: Partial<{
-    images: File[];
-    files: File[];
-    loadingFiles: string[];
-    loadingImages: string[];
-    imagesMarkedUploadAsFile: string[];
-  }> = {},
-) {
-  mockUseConversationStore.mockReturnValue({
-    images: [],
-    files: [],
-    loadingFiles: [],
-    loadingImages: [],
-    imagesMarkedUploadAsFile: [],
-    removeFile,
-    removeImage,
-    toggleImageUploadAsFile,
-    ...overrides,
-  });
-}
+const setStore = useConversationStore.setState;
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  setStore();
+  useConversationStore.getState().clearAllFiles();
 });
 
 describe("UploadedFiles", () => {
@@ -123,7 +93,7 @@ describe("UploadedFiles", () => {
     ],
     [
       "a loading image",
-      () => setStore({ loadingImages: ["generating.png"] }),
+      () => setStore({ loadingImages: [new File([], "generating.png")] }),
       "uploaded-image",
     ],
   ])("renders when its only item is %s", (_label, arrange, testId) => {
@@ -168,20 +138,43 @@ describe("UploadedFiles", () => {
     });
 
     render(<UploadedFiles />);
-    fireEvent.click(screen.getByText("first.txt"));
-    fireEvent.click(screen.getByText("second.txt"));
     fireEvent.click(screen.getByText("processing.txt"));
+    fireEvent.click(screen.getByText("second.txt"));
+    expect(screen.getByText("first.txt")).toBeInTheDocument();
+    expect(screen.queryByText("second.txt")).not.toBeInTheDocument();
 
-    expect(removeFile).toHaveBeenNthCalledWith(1, 0);
-    expect(removeFile).toHaveBeenNthCalledWith(2, 1);
-    expect(removeFile).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByText("first.txt"));
+    expect(screen.queryByText("first.txt")).not.toBeInTheDocument();
+    expect(screen.getByText("processing.txt")).toBeInTheDocument();
+  });
+
+  it("keeps the selected upload mode when a same-named image is removed", () => {
+    const first = new File(["a"], "image.png", { type: "image/png" });
+    const second = new File(["b"], "image.png", { type: "image/png" });
+    setStore({ images: [first, second] });
+    render(<UploadedFiles />);
+
+    fireEvent.click(screen.getAllByText("toggle image.png")[1]);
+
+    const images = screen.getAllByTestId("uploaded-image");
+    expect(images[0]).toHaveAttribute("data-upload-as-file", "false");
+    expect(images[1]).toHaveAttribute("data-upload-as-file", "true");
+
+    fireEvent.click(screen.getAllByText("remove image.png")[0]);
+    expect(screen.getByTestId("uploaded-image")).toHaveAttribute(
+      "data-upload-as-file",
+      "true",
+    );
   });
 
   it("renders image status and forwards remove and toggle actions", () => {
+    const diagram = new File([], "diagram.png");
+    const photo = new File([], "photo.jpg");
+    const pending = new File([], "generating.png");
     setStore({
-      images: [new File([], "diagram.png"), new File([], "photo.jpg")],
-      loadingImages: ["photo.jpg", "generating.png"],
-      imagesMarkedUploadAsFile: ["diagram.png", "generating.png"],
+      images: [diagram, photo],
+      loadingImages: [photo, pending],
+      imagesMarkedUploadAsFile: [diagram, pending],
     });
 
     render(<UploadedFiles />);
@@ -200,26 +193,21 @@ describe("UploadedFiles", () => {
     expect(images[3]).toHaveAttribute("data-size", "0");
     expect(images[3]).toHaveAttribute("data-upload-as-file", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "remove diagram.png" }));
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "remove photo.jpg" })[0],
+    fireEvent.click(screen.getByText("toggle diagram.png"));
+    expect(useConversationStore.getState().imagesMarkedUploadAsFile[0]).toBe(
+      pending,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "remove generating.png" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "toggle diagram.png" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "toggle generating.png" }),
+    fireEvent.click(screen.getByText("toggle generating.png"));
+    expect(useConversationStore.getState().imagesMarkedUploadAsFile).toEqual(
+      [],
     );
 
-    expect(removeImage).toHaveBeenNthCalledWith(1, 0);
-    expect(removeImage).toHaveBeenNthCalledWith(2, 1);
-    expect(removeImage).toHaveBeenCalledTimes(2);
-    expect(toggleImageUploadAsFile).toHaveBeenNthCalledWith(1, "diagram.png");
-    expect(toggleImageUploadAsFile).toHaveBeenNthCalledWith(
-      2,
-      "generating.png",
-    );
+    fireEvent.click(screen.getByText("remove generating.png"));
+    fireEvent.click(screen.getAllByText("remove photo.jpg")[0]);
+    expect(useConversationStore.getState().images[0]).toBe(diagram);
+    fireEvent.click(screen.getByText("remove diagram.png"));
+    expect(useConversationStore.getState().images).toEqual([]);
+    expect(screen.getByText("remove generating.png")).toBeInTheDocument();
   });
 
   it("renders every collection without React key collisions", () => {
@@ -228,7 +216,10 @@ describe("UploadedFiles", () => {
       files: [new File([], "first.txt"), new File([], "second.txt")],
       loadingFiles: ["loading-one.txt", "loading-two.txt"],
       images: [new File([], "first.png"), new File([], "second.png")],
-      loadingImages: ["loading-one.png", "loading-two.png"],
+      loadingImages: [
+        new File([], "loading-one.png"),
+        new File([], "loading-two.png"),
+      ],
     });
 
     try {

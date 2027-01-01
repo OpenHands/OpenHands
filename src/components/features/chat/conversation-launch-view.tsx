@@ -108,12 +108,12 @@ export function ConversationLaunchView({ launchId }: { launchId: string }) {
                               (file) => !composer.files.includes(file),
                             ),
                           );
-                          for (const name of launch.attachments
+                          for (const image of launch.attachments
                             .imagesMarkedUploadAsFile) {
                             if (
-                              !composer.imagesMarkedUploadAsFile.includes(name)
+                              !composer.imagesMarkedUploadAsFile.includes(image)
                             )
-                              composer.toggleImageUploadAsFile(name);
+                              composer.toggleImageUploadAsFile(image);
                           }
                         }
                         editing.current = true;

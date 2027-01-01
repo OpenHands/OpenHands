@@ -42,7 +42,7 @@ export function useChatAttachmentUpload() {
       }
 
       validFiles.forEach((file) => addFileLoading(file.name));
-      validImages.forEach((image) => addImageLoading(image.name));
+      validImages.forEach((image) => addImageLoading(image));
 
       try {
         const [fileResults, imageResults] = await Promise.all([
@@ -59,9 +59,7 @@ export function useChatAttachmentUpload() {
 
         if (imageResults.successful.length > 0) {
           addImages(imageResults.successful);
-          imageResults.successful.forEach((image) =>
-            removeImageLoading(image.name),
-          );
+          imageResults.successful.forEach((image) => removeImageLoading(image));
         }
 
         fileResults.failed.forEach(({ file, error }) => {
@@ -72,14 +70,14 @@ export function useChatAttachmentUpload() {
         });
 
         imageResults.failed.forEach(({ file, error }) => {
-          removeImageLoading(file.name);
+          removeImageLoading(file);
           displayErrorToast(
             `Failed to process image ${file.name}: ${error.message}`,
           );
         });
       } catch {
         validFiles.forEach((file) => removeFileLoading(file.name));
-        validImages.forEach((image) => removeImageLoading(image.name));
+        validImages.forEach((image) => removeImageLoading(image));
         displayErrorToast(
           "An unexpected error occurred while processing files",
         );

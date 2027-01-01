@@ -68,9 +68,9 @@ export function TaskStartupProgress() {
     if (attachments) {
       store.addImages(attachments.images);
       store.addFiles(attachments.files);
-      for (const name of attachments.imagesMarkedUploadAsFile) {
-        if (!store.imagesMarkedUploadAsFile.includes(name))
-          store.toggleImageUploadAsFile(name);
+      for (const image of attachments.imagesMarkedUploadAsFile) {
+        if (!store.imagesMarkedUploadAsFile.includes(image))
+          store.toggleImageUploadAsFile(image);
       }
     }
     pending.forEach((message) => messages.removePendingMessage(message.id));

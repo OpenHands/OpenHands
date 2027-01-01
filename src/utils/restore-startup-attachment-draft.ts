@@ -28,9 +28,9 @@ export function restoreStartupAttachmentDraft(conversationId: string): void {
     const composer = useConversationStore.getState();
     composer.addImages(payload.images);
     composer.addFiles(payload.files);
-    for (const name of payload.imagesMarkedUploadAsFile) {
-      if (!composer.imagesMarkedUploadAsFile.includes(name))
-        composer.toggleImageUploadAsFile(name);
+    for (const image of payload.imagesMarkedUploadAsFile) {
+      if (!composer.imagesMarkedUploadAsFile.includes(image))
+        composer.toggleImageUploadAsFile(image);
     }
     composer.setMessageToSend(payload.content, "conversation");
     useErrorMessageStore

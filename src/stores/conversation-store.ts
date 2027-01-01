@@ -45,12 +45,12 @@ interface ConversationState {
   commitsAutoExpandSection: CommitsPaneSection | null;
   images: File[];
   files: File[];
-  /** Image file names (e.g. pasted screenshots) to send via file upload instead of vision embed. */
-  imagesMarkedUploadAsFile: string[];
-  /** Image file names attached in chat (controls per-image upload-as-file UI). */
+  /** Pasted images can share a name. Keep their original File references through submission. */
+  imagesMarkedUploadAsFile: File[];
+  /** Image file names attached in chat. */
   pastedImageNames: string[];
   loadingFiles: string[]; // File names currently being processed
-  loadingImages: string[]; // Image names currently being processed
+  loadingImages: File[];
   messageToSend: IMessageToSend | null;
   /** One-shot restore request consumed by the chat input when empty. */
   messageRestoreIfEmpty: IMessageToSend | null;
@@ -76,7 +76,7 @@ interface ConversationActions {
   setShouldHideSuggestions: (shouldHideSuggestions: boolean) => void;
   addImages: (images: File[]) => void;
   addFiles: (files: File[]) => void;
-  toggleImageUploadAsFile: (fileName: string) => void;
+  toggleImageUploadAsFile: (image: File) => void;
   markImagesAsPasted: (fileNames: string[]) => void;
   removeImage: (index: number) => void;
   removeFile: (index: number) => void;
@@ -85,8 +85,8 @@ interface ConversationActions {
   clearAllFiles: () => void;
   addFileLoading: (fileName: string) => void;
   removeFileLoading: (fileName: string) => void;
-  addImageLoading: (imageName: string) => void;
-  removeImageLoading: (imageName: string) => void;
+  addImageLoading: (image: File) => void;
+  removeImageLoading: (image: File) => void;
   clearAllLoading: () => void;
   setMessageToSend: (text: string, target?: MessageToSendTarget) => void;
   clearMessageToSend: () => void;
@@ -209,14 +209,14 @@ export const useConversationStore = create<ConversationStore>()(
           "addFiles",
         ),
 
-      toggleImageUploadAsFile: (fileName) =>
+      toggleImageUploadAsFile: (image) =>
         set(
           (state) => {
             const marked = new Set(state.imagesMarkedUploadAsFile);
-            if (marked.has(fileName)) {
-              marked.delete(fileName);
+            if (marked.has(image)) {
+              marked.delete(image);
             } else {
-              marked.add(fileName);
+              marked.add(image);
             }
             return { imagesMarkedUploadAsFile: [...marked] };
           },
@@ -238,18 +238,20 @@ export const useConversationStore = create<ConversationStore>()(
         set(
           (state) => {
             const removed = state.images[index];
-            const newImages = [...state.images];
-            newImages.splice(index, 1);
+            if (!removed) return state;
+            const images = state.images.filter((_, i) => i !== index);
             return {
-              images: newImages,
-              imagesMarkedUploadAsFile: removed
-                ? state.imagesMarkedUploadAsFile.filter(
+              images,
+              imagesMarkedUploadAsFile: state.imagesMarkedUploadAsFile.filter(
+                (image) => image !== removed,
+              ),
+              pastedImageNames: images.some(
+                (image) => image.name === removed.name,
+              )
+                ? state.pastedImageNames
+                : state.pastedImageNames.filter(
                     (name) => name !== removed.name,
-                  )
-                : state.imagesMarkedUploadAsFile,
-              pastedImageNames: removed
-                ? state.pastedImageNames.filter((name) => name !== removed.name)
-                : state.pastedImageNames,
+                  ),
             };
           },
           false,
@@ -267,7 +269,12 @@ export const useConversationStore = create<ConversationStore>()(
           "removeFile",
         ),
 
-      clearImages: () => set({ images: [] }, false, "clearImages"),
+      clearImages: () =>
+        set(
+          { images: [], imagesMarkedUploadAsFile: [], pastedImageNames: [] },
+          false,
+          "clearImages",
+        ),
 
       clearFiles: () => set({ files: [] }, false, "clearFiles"),
 
@@ -308,31 +315,41 @@ export const useConversationStore = create<ConversationStore>()(
           "removeFileLoading",
         ),
 
-      addImageLoading: (imageName) =>
+      addImageLoading: (image) =>
         set(
-          (state) => {
-            if (!state.loadingImages.includes(imageName)) {
-              return { loadingImages: [...state.loadingImages, imageName] };
-            }
-            return state;
-          },
+          (state) =>
+            state.loadingImages.includes(image)
+              ? state
+              : { loadingImages: [...state.loadingImages, image] },
           false,
           "addImageLoading",
         ),
 
-      removeImageLoading: (imageName) =>
+      removeImageLoading: (image) =>
         set(
           (state) => ({
-            loadingImages: state.loadingImages.filter(
-              (name) => name !== imageName,
-            ),
+            loadingImages: state.loadingImages.filter((item) => item !== image),
+            // A toggle during loading survives a successful read, but not a failed one.
+            imagesMarkedUploadAsFile: state.images.includes(image)
+              ? state.imagesMarkedUploadAsFile
+              : state.imagesMarkedUploadAsFile.filter((item) => item !== image),
           }),
           false,
           "removeImageLoading",
         ),
 
       clearAllLoading: () =>
-        set({ loadingFiles: [], loadingImages: [] }, false, "clearAllLoading"),
+        set(
+          (state) => ({
+            loadingFiles: [],
+            loadingImages: [],
+            imagesMarkedUploadAsFile: state.imagesMarkedUploadAsFile.filter(
+              (image) => state.images.includes(image),
+            ),
+          }),
+          false,
+          "clearAllLoading",
+        ),
 
       setMessageToSend: (text, target = "conversation") =>
         set(

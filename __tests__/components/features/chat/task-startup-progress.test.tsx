@@ -200,8 +200,12 @@ describe("startup error recovery", () => {
   });
   it("opens an existing conversation after upload failure and restores the draft once", async () => {
     queue();
+    const inline = new File(["a"], "image.png", { type: "image/png" });
+    const upload = new File(["b"], "image.png", { type: "image/png" });
     setPendingTaskAttachments("123", {
       ...usePendingTaskAttachmentsStore.getState().byTaskId["123"],
+      images: [inline, upload],
+      imagesMarkedUploadAsFile: [upload],
       error: "Upload interrupted",
       conversationId: "existing",
     });
@@ -213,6 +217,11 @@ describe("startup error recovery", () => {
     useConversationStore.getState().resetConversationState();
     restoreStartupAttachmentDraft("existing");
     restoreStartupAttachmentDraft("existing");
+    const { images, imagesMarkedUploadAsFile } =
+      useConversationStore.getState();
+    expect(images).toHaveLength(2);
+    expect(imagesMarkedUploadAsFile).toHaveLength(1);
+    expect(imagesMarkedUploadAsFile[0]).toBe(images[1]);
     expect(useConversationStore.getState().files).toEqual([file]);
     expect(useConversationStore.getState().messageToSend).toMatchObject({
       text: "Read my notes",

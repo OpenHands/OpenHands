@@ -26,7 +26,7 @@ export async function sendMessageWithAttachments(options: {
   content: string;
   images: File[];
   files: File[];
-  imagesMarkedUploadAsFile: string[];
+  imagesMarkedUploadAsFile: File[];
   t: TFunction;
   requireAllAttachments?: boolean;
 }): Promise<SendMessageWithAttachmentsResult> {
