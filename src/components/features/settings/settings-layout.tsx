@@ -13,7 +13,9 @@ interface SettingsLayoutProps {
 /**
  * Mirrors the extensions layout (Skills / MCP): aside and main are siblings,
  * and only the main column scrolls so the left nav stays pinned like
- * ExtensionsNavigation.
+ * ExtensionsNavigation. The row stretches main to its own (viewport) height,
+ * so a page taller than the viewport scrolls inside main; the aside keeps
+ * its content height with `self-start`.
  */
 export function SettingsLayout({
   children,
@@ -21,7 +23,10 @@ export function SettingsLayout({
 }: SettingsLayoutProps) {
   return (
     <div className="flex h-full flex-col lg:pt-8">
-      <div className="flex min-h-0 flex-1 gap-10 lg:items-start">
+      <div
+        data-testid="settings-layout-row"
+        className="flex min-h-0 flex-1 gap-10"
+      >
         <SettingsDesktopSidebar navigationItems={navigationItems} />
         <main className={settingsLayoutMainScrollClassName}>
           <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
