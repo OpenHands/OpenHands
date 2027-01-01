@@ -1501,7 +1501,10 @@ describe("dev-with-automation CLI", () => {
   // the fake `uv` hands those arguments to `automationSource` (a Node ESM
   // script). The agent-server is an in-process stub that answers every request,
   // so the launcher reaches the automation wait without delay.
-  async function launchBackendOnly(automationSource: string) {
+  async function launchBackendOnly(
+    automationSource: string,
+    automationVersion?: string,
+  ) {
     const moduleUrl = pathToFileURL(
       path.join(repoRoot, "scripts", "dev-with-automation.mjs"),
     ).href;
@@ -1513,15 +1516,16 @@ describe("dev-with-automation CLI", () => {
     writeFileSync(path.join(checkout, "pyproject.toml"), "");
     const automationScript = path.join(dir, "automation.mjs");
     writeFileSync(automationScript, automationSource);
-    // `uvx` only has to exist; the agent-server is stubbed below.
-    writeFileSync(path.join(bin, "uvx"), "#!/bin/sh\nexit 0\n", {
-      mode: 0o755,
-    });
+    // The agent server is stubbed. Only the automation command runs the fixture.
+    const runFixture = `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(automationScript)} "$@"\n`;
     writeFileSync(
-      path.join(bin, "uv"),
-      `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(automationScript)} "$@"\n`,
-      { mode: 0o755 },
+      path.join(bin, "uvx"),
+      automationVersion ? runFixture : "#!/bin/sh\nexit 0\n",
+      {
+        mode: 0o755,
+      },
     );
+    writeFileSync(path.join(bin, "uv"), runFixture, { mode: 0o755 });
     const ports: number[] = [];
     for (let i = 0; i < 3; i += 1) {
       const server = net.createServer();
@@ -1558,7 +1562,9 @@ describe("dev-with-automation CLI", () => {
           OH_CANVAS_SAFE_STATE_DIR: path.join(dir, "state"),
           OH_CANVAS_SAFE_BACKEND_PORT: String(agentServerPort),
           OH_CANVAS_SAFE_AUTOMATION_PORT: String(automationPort),
-          OH_AUTOMATION_LOCAL_PATH: checkout,
+          OH_AUTOMATION_LOCAL_PATH: automationVersion ? "" : checkout,
+          OH_AUTOMATION_GIT_REF: "",
+          OH_AUTOMATION_VERSION: automationVersion ?? "",
         },
         stdio: ["ignore", "pipe", "pipe"],
       },
@@ -1634,6 +1640,49 @@ describe("dev-with-automation CLI", () => {
         expect(output.slice(failure)).not.toMatch(
           /Restarting \(|Exited with code/,
         );
+        expect(await isListening(stack.ingressPort)).toBe(false);
+      } finally {
+        await stack.stop();
+      }
+    },
+    30_000,
+  );
+
+  it.skipIf(process.platform === "win32").each([
+    {
+      revision: "052",
+      source: [
+        'process.stderr.write("ERROR: Can\'t locate revision ");',
+        "await new Promise((resolve) => setTimeout(resolve, 100));",
+        "process.stderr.write(\"identified by '052'\");",
+        "process.exitCode = 3;",
+      ].join("\n"),
+    },
+    {
+      revision: "old_branch",
+      source: [
+        "console.log(JSON.stringify({ message: \"Failed to apply database migrations: Can't locate revision identified by 'old_branch'\" }));",
+        "process.exitCode = 3;",
+      ].join("\n"),
+    },
+  ])(
+    "reports an actionable startup error for missing revision $revision",
+    async ({ revision, source }) => {
+      const stack = await launchBackendOnly(source, "1.40.0");
+
+      try {
+        const exitCode = await stack.exitCode(25_000);
+        const output = stack.output();
+        expect(exitCode, output).toBe(1);
+        const failure = output
+          .split("\n")
+          .find((line) =>
+            line.includes("The automation backend exited during startup"),
+          );
+        expect(failure).toContain("PyPI (1.40.0)");
+        expect(failure).toContain(`database revision '${revision}'`);
+        expect(failure).toContain("OH_AUTOMATION_VERSION");
+        expect(failure).toContain("automations.db");
         expect(await isListening(stack.ingressPort)).toBe(false);
       } finally {
         await stack.stop();
