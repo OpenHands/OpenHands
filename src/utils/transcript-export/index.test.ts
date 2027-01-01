@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   AskUserAnswerEvent,
   AskUserObservation,
+  UserInputAnswer,
+  UserInputAnswerEvent,
 } from "@openhands/typescript-client";
 import type {
   AskUserAction,
@@ -140,22 +142,38 @@ const defaultOptions = {
 };
 
 describe("conversation transcript export", () => {
-  it.each([
+  it.each<{
+    kind: AskUserAction["kind"];
+    answer: UserInputAnswer | "older server";
+    shown: string;
+  }>([
     {
       kind: "AskUserForConversationAction",
-      option_index: 1,
-      option_label: "PostgreSQL",
-      text: "Use the EU region",
+      answer: {
+        action: "accept",
+        content: { choice: "PostgreSQL", words: "Use the EU region" },
+      },
+      shown: "Use the EU region",
     },
     {
       kind: "AskUserAction",
-      option_index: null,
-      option_label: null,
-      text: "Neither, use JSON",
+      answer: { action: "accept", content: { words: "Neither, use JSON" } },
+      shown: "Neither, use JSON",
     },
-  ] as const)(
+    {
+      kind: "AskUserAction",
+      answer: { action: "decline" },
+      shown: "ASK_USER$SKIPPED",
+    },
+    {
+      kind: "AskUserAction",
+      answer: { action: "cancel" },
+      shown: "ASK_USER$CANCELLED",
+    },
+    { kind: "AskUserAction", answer: "older server", shown: "Older words" },
+  ])(
     "exports a complete decision exchange in both formats: %j",
-    ({ kind, ...answer }) => {
+    ({ kind, answer, shown }) => {
       const question: ActionEvent<AskUserAction> = {
         ...terminalAction,
         id: "question-1",
@@ -184,14 +202,26 @@ describe("conversation transcript export", () => {
           is_error: false,
         },
       };
-      const event: AskUserAnswerEvent = {
-        id: "answer-1",
-        kind: "AskUserAnswerEvent",
-        source: "user",
-        timestamp,
-        ask_id: "question-1",
-        ...answer,
-      };
+      const event: UserInputAnswerEvent | AskUserAnswerEvent =
+        answer === "older server"
+          ? {
+              id: "answer-1",
+              kind: "AskUserAnswerEvent",
+              source: "user",
+              timestamp,
+              ask_id: "question-1",
+              option_index: 0,
+              option_label: "SQLite",
+              text: shown,
+            }
+          : {
+              id: "answer-1",
+              kind: "UserInputAnswerEvent",
+              source: "user",
+              timestamp,
+              request_id: "question-1",
+              answer,
+            };
       const machine: MessageEvent = {
         ...userMessage,
         llm_message: {
@@ -215,9 +245,9 @@ describe("conversation transcript export", () => {
           expect(output).toContain("Stay on this device.");
           expect(output).toContain("PostgreSQL (ASK_USER$RECOMMENDED)");
           expect(output).toContain("Share across servers.");
-          expect(output.split(answer.text)).toHaveLength(2);
+          expect(output.split(shown)).toHaveLength(2);
           expect(output.indexOf("Choose storage?")).toBeLessThan(
-            output.indexOf(answer.text),
+            output.indexOf(shown),
           );
           expect(output).not.toContain("Machine copy");
           expect(output).not.toContain("Answer to your question");
@@ -250,17 +280,15 @@ describe("conversation transcript export", () => {
     };
     const answer = (
       id: string,
-      option_label: string,
-      text: string,
-    ): AskUserAnswerEvent => ({
+      choice: string,
+      words: string,
+    ): UserInputAnswerEvent => ({
       id,
-      kind: "AskUserAnswerEvent",
+      kind: "UserInputAnswerEvent",
       source: "user",
       timestamp,
-      ask_id: question.id,
-      option_index: option_label === "SQLite" ? 0 : 1,
-      option_label,
-      text,
+      request_id: question.id,
+      answer: { action: "accept", content: { choice, words } },
     });
     const machine: MessageEvent = {
       ...userMessage,

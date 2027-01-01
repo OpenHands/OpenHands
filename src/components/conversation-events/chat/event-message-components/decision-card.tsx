@@ -1,5 +1,5 @@
 import React from "react";
-import { HttpError, isAskUserAnswerEvent } from "@openhands/typescript-client";
+import { HttpError, type UserInputAnswer } from "@openhands/typescript-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
@@ -16,7 +16,12 @@ import { I18nKey } from "#/i18n/declaration";
 import { useEventStore } from "#/stores/use-event-store";
 import type { AskUserAction } from "#/types/agent-server/core/base/action";
 import { isMessageEvent } from "#/types/agent-server/type-guards";
-import type { DecisionClosure } from "#/utils/decision-closures";
+import {
+  CARD_ANSWER_STATUS,
+  type DecisionClosure,
+  isCardAnswerEvent,
+  readCardAnswer,
+} from "#/utils/decision-closures";
 import {
   MessageReactions,
   useMessageReactions,
@@ -51,7 +56,8 @@ export const DecisionCard = React.memo(function DecisionCard({
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState(false);
   const [errorKey, setErrorKey] = React.useState<I18nKey>();
-  const [saved, setSaved] = React.useState(false);
+  /** What the user sent, once the server saved it. */
+  const [saved, setSaved] = React.useState<UserInputAnswer["action"]>();
   const inFlight = React.useRef(false);
   const textId = React.useId();
   const questionId = React.useId();
@@ -61,38 +67,40 @@ export const DecisionCard = React.memo(function DecisionCard({
   const reactions = useMessageReactions(closure?.delivery?.id, "user", {
     isFromPlanningAgent: planner,
   });
-  const answer =
-    closing &&
-    "kind" in closing &&
-    isAskUserAnswerEvent(closing) &&
-    closing.ask_id === askId
-      ? closing
-      : undefined;
+  const read =
+    closing && isCardAnswerEvent(closing) ? readCardAnswer(closing) : undefined;
+  const answer = read?.requestId === askId ? read : undefined;
+  const answerAction = answer?.action ?? saved;
   const answeredInChat = closing && isMessageEvent(closing);
   const pending = !closing && !saved;
   const canAnswer =
     pending && enabled && !planner && !readOnly && !!conversationId;
 
-  const submit = async (optionIndex?: number) => {
+  /** Pick an option (with any words), send the words alone, or skip. */
+  const submit = async (intent: "accept" | "decline", choice?: string) => {
+    const words = text.trim();
     if (
       !canAnswer ||
       inFlight.current ||
-      (optionIndex === undefined && !text.trim())
+      (intent === "accept" && choice === undefined && !words)
     )
       return;
+    const content = {
+      ...(choice === undefined ? {} : { choice }),
+      ...(words ? { words } : {}),
+    };
+    const body: UserInputAnswer =
+      intent === "decline" ? { action: intent } : { action: intent, content };
     const store = useEventStore.getState();
     const scope = store.loadedConversationScope;
     inFlight.current = true;
     setSending(true);
     setErrorKey(undefined);
     try {
-      const answerEvent = await AgentServerConversationService.answerAskUser(
+      const answerEvent = await AgentServerConversationService.answerUserInput(
         conversationId,
         askId,
-        {
-          ...(optionIndex === undefined ? {} : { optionIndex }),
-          ...(text.trim() ? { text: text.trim() } : {}),
-        },
+        body,
         conversation?.id === conversationId
           ? {
               conversationUrl: conversation.conversation_url ?? null,
@@ -107,10 +115,10 @@ export const DecisionCard = React.memo(function DecisionCard({
       ) {
         current.addEvent(answerEvent);
       }
-      setSaved(true);
+      setSaved(intent);
     } catch (error) {
       const capacity = error instanceof HttpError && error.status === 429;
-      setSaved(capacity);
+      if (capacity) setSaved(intent);
       setErrorKey(
         capacity
           ? I18nKey.ASK_USER$SAVED_NOT_RUNNING
@@ -143,7 +151,7 @@ export const DecisionCard = React.memo(function DecisionCard({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            void submit("accept");
           }}
           className="flex flex-col gap-3"
           aria-busy={sending}
@@ -157,7 +165,7 @@ export const DecisionCard = React.memo(function DecisionCard({
               <button
                 key={index}
                 type="button"
-                onClick={() => void submit(index)}
+                onClick={() => void submit("accept", option.label)}
                 className="min-w-0 cursor-pointer rounded-lg border border-control p-3 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus hover:bg-interactive-hover disabled:cursor-wait disabled:opacity-60"
               >
                 <span className="min-w-0 wrap-anywhere">
@@ -189,15 +197,27 @@ export const DecisionCard = React.memo(function DecisionCard({
               className={formControlMultilineFieldClassName}
             />
           </div>
-          <BrandButton
-            variant="primary"
-            type="submit"
-            isDisabled={sending || !text.trim()}
-            aria-busy={sending}
-            className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-          >
-            {t(I18nKey.ASK_USER$SEND)}
-          </BrandButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <BrandButton
+              variant="primary"
+              type="submit"
+              isDisabled={sending || !text.trim()}
+              aria-busy={sending}
+              className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              {t(I18nKey.ASK_USER$SEND)}
+            </BrandButton>
+            <BrandButton
+              variant="secondary"
+              type="button"
+              testId="decision-card-skip"
+              isDisabled={sending}
+              onClick={() => void submit("decline")}
+              className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              {t(I18nKey.ASK_USER$SKIP)}
+            </BrandButton>
+          </div>
         </form>
       ) : (
         <div className="flex flex-col gap-2">
@@ -206,10 +226,10 @@ export const DecisionCard = React.memo(function DecisionCard({
               key={index}
               className={cn(
                 "wrap-anywhere",
-                answer?.option_index === index ? "font-medium" : "text-muted",
+                answer?.label === option.label ? "font-medium" : "text-muted",
               )}
             >
-              {answer?.option_index === index && (
+              {answer?.label === option.label && (
                 <Check
                   className="mr-1 inline h-4 w-4"
                   role="img"
@@ -229,13 +249,13 @@ export const DecisionCard = React.memo(function DecisionCard({
               )}
             </div>
           ))}
-          {answer?.text && (
-            <p className="whitespace-pre-wrap wrap-anywhere">{answer.text}</p>
+          {answer?.words && (
+            <p className="whitespace-pre-wrap wrap-anywhere">{answer.words}</p>
           )}
           <p className="text-muted" role="status">
             {t(
-              answer || saved
-                ? I18nKey.ASK_USER$ANSWERED
+              answerAction
+                ? CARD_ANSWER_STATUS[answerAction]
                 : answeredInChat
                   ? I18nKey.ASK_USER$ANSWERED_IN_CHAT
                   : closing

@@ -2,6 +2,7 @@ import type {
   AskUserAnswerEvent,
   MessageEditEvent,
   ReactionEvent,
+  UserInputAnswerEvent,
 } from "@openhands/typescript-client";
 
 // Import all event types
@@ -33,6 +34,7 @@ export type OpenHandsEvent =
   | ActionEvent
   | MessageEvent
   | ReactionEvent
+  | UserInputAnswerEvent
   | AskUserAnswerEvent
   | MessageEditEvent
   | ObservationEvent

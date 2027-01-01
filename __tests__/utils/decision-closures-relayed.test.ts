@@ -22,13 +22,11 @@ const question = (id: string) =>
 const answer = (id: string, askId: string) =>
   ({
     id,
-    kind: "AskUserAnswerEvent",
+    kind: "UserInputAnswerEvent",
     timestamp: "2026-11-16T12:00:02Z",
     source: "user",
-    ask_id: askId,
-    option_index: 0,
-    option_label: "SQLite",
-    text: null,
+    request_id: askId,
+    answer: { action: "accept", content: { choice: "SQLite" } },
   }) as unknown as OHEvent;
 
 const message = (id: string, sender?: string) =>
