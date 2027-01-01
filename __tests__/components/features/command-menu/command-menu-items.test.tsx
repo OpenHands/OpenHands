@@ -7,11 +7,13 @@ function createLocalCommandMenuItems({
   includeDesktopSidebarToggle = true,
   toggleSidebar = vi.fn(),
   agentProfilesAvailable = true,
+  hasMemberSignIn = false,
   providerConnectionsAvailable = true,
 }: {
   includeDesktopSidebarToggle?: boolean;
   toggleSidebar?: () => void;
   agentProfilesAvailable?: boolean;
+  hasMemberSignIn?: boolean;
   providerConnectionsAvailable?: boolean;
 } = {}) {
   return createCommandMenuItems({
@@ -19,6 +21,7 @@ function createLocalCommandMenuItems({
     backendKind: "local",
     includeDesktopSidebarToggle,
     agentProfilesAvailable,
+    hasMemberSignIn,
     providerConnectionsAvailable,
   });
 }
@@ -77,8 +80,10 @@ describe("the command menu settings group", () => {
   });
 
   it("offers an entry for every page the settings nav lists", () => {
-    // Act
-    const routes = createLocalCommandMenuItems().map((item) => item.to);
+    // Act — with a signed-in member, as the nav lists Members only then.
+    const routes = createLocalCommandMenuItems({ hasMemberSignIn: true }).map(
+      (item) => item.to,
+    );
 
     // Assert — Condenser is per agent profile on the default local backend.
     expect(routes).toEqual(
@@ -158,6 +163,18 @@ describe("the command menu sidebar action", () => {
     // Assert
     expect(toggleItem).toBeDefined();
     expect(toggleSidebar).toHaveBeenCalledOnce();
+  });
+
+  it("offers Members only when someone is signed in as a member", () => {
+    // Act
+    const without = createLocalCommandMenuItems().map((item) => item.id);
+    const withMember = createLocalCommandMenuItems({
+      hasMemberSignIn: true,
+    }).map((item) => item.id);
+
+    // Assert
+    expect(without).not.toContain("members-settings");
+    expect(withMember).toContain("members-settings");
   });
 });
 

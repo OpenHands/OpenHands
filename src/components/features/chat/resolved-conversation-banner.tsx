@@ -22,6 +22,7 @@ import {
   projectsQueryRoot,
   useProjectsEnabled,
 } from "#/hooks/query/use-projects";
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
 
 /** Agent Server tags a project's member with the project's id. */
 const PROJECT_TAG_KEY = "project";
@@ -91,6 +92,9 @@ export function ResolvedConversationBanner() {
       queryClient.invalidateQueries({ queryKey: ["user", "conversations"] });
     }
   }, [userMessageId, resolution, conversationId, queryClient]);
+
+  // A read member (Guest included) sees that it is resolved but cannot reopen it.
+  const isReadMember = useIsReadMember();
 
   // Resolving is a project's board state: only members carry it.
   const projectId = conversation?.tags?.[PROJECT_TAG_KEY];
@@ -163,19 +167,23 @@ export function ResolvedConversationBanner() {
             {t(...autoResolveMessage(autoNote))}
           </p>
         ) : null}
-        <p className="text-xs text-muted mt-0.5">
-          {t(I18nKey.CHAT_INTERFACE$RESOLVED_DESCRIPTION)}
-        </p>
+        {isReadMember ? null : (
+          <p className="text-xs text-muted mt-0.5">
+            {t(I18nKey.CHAT_INTERFACE$RESOLVED_DESCRIPTION)}
+          </p>
+        )}
       </div>
-      <button
-        type="button"
-        onClick={handleReopen}
-        disabled={isPending}
-        className="shrink-0 cursor-pointer rounded-md border border-border px-2 py-1 text-xs font-normal text-foreground hover:bg-interactive-hover disabled:cursor-not-allowed disabled:opacity-50"
-        data-testid="resolved-conversation-reopen"
-      >
-        {t(I18nKey.CHAT_INTERFACE$RESOLVED_REOPEN)}
-      </button>
+      {isReadMember ? null : (
+        <button
+          type="button"
+          onClick={handleReopen}
+          disabled={isPending}
+          className="shrink-0 cursor-pointer rounded-md border border-border px-2 py-1 text-xs font-normal text-foreground hover:bg-interactive-hover disabled:cursor-not-allowed disabled:opacity-50"
+          data-testid="resolved-conversation-reopen"
+        >
+          {t(I18nKey.CHAT_INTERFACE$RESOLVED_REOPEN)}
+        </button>
+      )}
     </div>
   );
 }

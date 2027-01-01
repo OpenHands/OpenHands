@@ -100,6 +100,14 @@ import {
   resolveBindHost,
 } from "./bind-host.mjs";
 import { loadSharedDefaults } from "./shared-defaults.mjs";
+import { takeAuthSecrets, withoutAuthSecrets } from "../auth/secrets.mjs";
+import {
+  agentServerTrust,
+  FRONT_SCRIPT,
+  frontEnv,
+  localSignInLink,
+  pagesHost,
+} from "../front/launch.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, "..");
@@ -239,6 +247,9 @@ function parseArgs() {
         break;
       case "--public":
         config.public = true;
+        break;
+      case "--members":
+        config.members = true;
         break;
       case "--frontend-only":
         config.frontendOnly = true;
@@ -461,8 +472,17 @@ async function buildConfig(args, env = process.env) {
 
   const launchFrontend = !backendOnly;
   const launchAgentServer = !frontendOnly;
-  const launchAutomation = !frontendOnly;
+  // Member sign-in (opt-in, beside the session key): the front takes the
+  // ingress's place. Automation does not run with it (a deliberate cut).
+  const members = Boolean(args.members);
+  const launchAutomation = !frontendOnly && !members;
   const isPublic = args.public;
+
+  if (members && (frontendOnly || backendOnly || isPublic)) {
+    throw new Error(
+      "--members runs the whole stack behind its sign-in: it cannot be used with --frontend-only, --backend-only or --public",
+    );
+  }
 
   if (isPublic && frontendOnly) {
     throw new Error("--public cannot be used with --frontend-only");
@@ -607,6 +627,9 @@ async function buildConfig(args, env = process.env) {
     // Public mode — the session key should NOT be baked into the frontend
     isPublic,
     allowLanSessionKey: Boolean(args.allowLanSessionKey),
+    // Member sign-in: pages and the agent-server listen on loopback behind
+    // the front, and no page carries the session key.
+    members,
 
     frontendOnly,
     backendOnly,
@@ -740,7 +763,8 @@ function spawnService(name, command, args, options = {}) {
     args,
     getProcessTreeSpawnOptions({
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, ...options.env },
+      // No sign-in secret is inherited; only the front is given it back.
+      env: { ...withoutAuthSecrets(process.env), ...options.env },
       cwd: options.cwd,
     }),
   );
@@ -949,7 +973,9 @@ function buildRejectPrefixArgs(prefixes) {
 }
 
 function getFrontendBackend(config) {
-  return config.launchFrontend ? `http://localhost:${config.vitePort}` : null;
+  return config.launchFrontend
+    ? `http://${config.members ? pagesHost(config) : "localhost"}:${config.vitePort}`
+    : null;
 }
 
 function buildViteBackendEnv(config, env = process.env) {
@@ -1195,6 +1221,13 @@ function startAgentServer(config) {
     // Ensure the agent-server uses the resolved key from config. This is
     // LOCAL_BACKEND_API_KEY when set, or the auto-generated persisted key.
     OH_SESSION_API_KEYS_0: config.sessionApiKey,
+    // Member sign-in: the agent-server also takes the front's tokens.
+    ...(config.members
+      ? agentServerTrust(frontProcessEnv(config), {
+          host: config.bindHost,
+          port: config.ingressPort,
+        })
+      : {}),
     // Emit structured JSON log lines instead of Rich-formatted output.
     // Rich wraps long messages across multiple lines and prepends its own
     // timestamp; LOG_JSON=true produces one JSON object per record which
@@ -1504,7 +1537,10 @@ export function buildMarsWebEnv(role, config) {
 function startIngress(config, { onUnexpectedExit } = {}) {
   logService("ingress", `Starting on port ${config.ingressPort}...`, c.yellow);
 
-  const ingressScript = join(projectRoot, "scripts", "ingress.mjs");
+  // With member sign-in, the front (front/server.mjs) takes this place.
+  const ingressScript = config.members
+    ? FRONT_SCRIPT
+    : join(projectRoot, "scripts", "ingress.mjs");
   const frontendBackend = getFrontendBackend(config);
   const runtimeServicesInfo = config.launchAgentServer
     ? JSON.stringify(buildAutomationRuntimeServicesInfo(config))
@@ -1528,7 +1564,9 @@ function startIngress(config, { onUnexpectedExit } = {}) {
     {
       cwd: projectRoot,
       color: c.yellow,
-      env: buildMarsWebEnv("ingress", config),
+      env: config.members
+        ? frontEnv(config, canvasAuthSecrets)
+        : buildMarsWebEnv("ingress", config),
       onUnexpectedExit,
     },
   );
@@ -1574,7 +1612,7 @@ function buildViteFrontendEnv(config) {
     // mode uses the separately running backend ingress instead.
     ...buildViteBackendEnv(config),
     VITE_FRONTEND_PORT: config.vitePort.toString(),
-    VITE_BIND_HOST: config.bindHost,
+    VITE_BIND_HOST: pagesHost(config),
   };
   if (config.viteWorkingDir) {
     viteEnv.VITE_WORKING_DIR = config.viteWorkingDir;
@@ -1605,10 +1643,12 @@ function buildViteFrontendEnv(config) {
     host: config.bindHost,
     allowLanSessionKey: config.allowLanSessionKey,
     sessionApiKey:
-      config.launchAgentServer && !config.isPublic
+      config.launchAgentServer && !config.isPublic && !config.members
         ? config.sessionApiKey
         : null,
-    authRequired: Boolean(config.launchAgentServer && config.isPublic),
+    authRequired: Boolean(
+      config.launchAgentServer && (config.isPublic || config.members),
+    ),
     warn: (msg) => logService("vite", msg, c.yellow),
   });
   if (policy.authRequired) {
@@ -1736,7 +1776,9 @@ function printBanner(config) {
     ? "Agent Canvas Frontend Stack"
     : config.backendOnly
       ? "Agent Canvas Backend Stack"
-      : "Agent Canvas + Automation Stack";
+      : config.members
+        ? "Agent Canvas Stack (member sign-in)"
+        : "Agent Canvas + Automation Stack";
 
   // padEnd counts invisible ANSI escape bytes as visible characters, so we
   // compute the visible length separately and pad with spaces accordingly.
@@ -1816,6 +1858,14 @@ function printBanner(config) {
   fileLog("info", summary.join("\n"));
 }
 
+/** What only the front (member sign-in) is given back; set in main(). */
+let canvasAuthSecrets = {};
+
+/** The environment the front runs with, for work done on its behalf here. */
+function frontProcessEnv(config) {
+  return { ...process.env, ...frontEnv(config, canvasAuthSecrets) };
+}
+
 async function main(options = {}) {
   const {
     bannerTitle = "Agent Canvas + Automation Development Stack",
@@ -1878,6 +1928,8 @@ async function main(options = {}) {
   // `spawnService` call (e.g. by future setup steps) are also captured.
   setServiceLogListener(onServiceLog);
 
+  // First: no tool this launcher runs inherits a sign-in secret.
+  canvasAuthSecrets = takeAuthSecrets(process.env);
   const args = parseArgs();
 
   // Allow options to override CLI args for public mode
@@ -2057,6 +2109,13 @@ async function main(options = {}) {
   await delay(1000);
 
   printBanner(config);
+  if (config.members) {
+    const link = localSignInLink(frontProcessEnv(config), {
+      host: config.bindHost,
+      port: config.ingressPort,
+    });
+    if (link) console.log(`${c.bold}Sign in (one use):${c.reset} ${link}\n`);
+  }
 
   // 7. Watch the automation backend in the background: if it exits before it
   //    is healthy, stop the stack and report the failure.
@@ -2091,10 +2150,12 @@ function startStaticFrontend(config, staticDir, { onUnexpectedExit } = {}) {
     host: config.bindHost,
     allowLanSessionKey: config.allowLanSessionKey,
     sessionApiKey:
-      config.launchAgentServer && !config.isPublic
+      config.launchAgentServer && !config.isPublic && !config.members
         ? config.sessionApiKey
         : null,
-    authRequired: Boolean(config.launchAgentServer && config.isPublic),
+    authRequired: Boolean(
+      config.launchAgentServer && (config.isPublic || config.members),
+    ),
     warn: (msg) => logService("static", msg, c.yellow),
   });
   spawnService(
@@ -2106,7 +2167,7 @@ function startStaticFrontend(config, staticDir, { onUnexpectedExit } = {}) {
       staticDir,
       "--port",
       String(config.vitePort),
-      ...bindHostArgs(config.bindHost),
+      ...bindHostArgs(pagesHost(config)),
       ...(process.env.VITE_BASE_PATH
         ? ["--base-path", process.env.VITE_BASE_PATH]
         : []),

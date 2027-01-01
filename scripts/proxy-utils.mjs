@@ -110,6 +110,7 @@ export function proxyServerInfoRequest(
   res,
   backendUrl,
   runtimeServicesInfo,
+  agent,
 ) {
   let backend;
   try {
@@ -122,7 +123,8 @@ export function proxyServerInfoRequest(
   const request = backend.protocol === "https:" ? httpsRequest : httpRequest;
   const proxyReq = request(
     {
-      hostname: backend.hostname,
+      agent,
+      hostname: backend.hostname.replace(/^\[|\]$/g, ""),
       port: backend.port,
       path: req.url,
       method: req.method,
@@ -369,12 +371,13 @@ export function createProxyHandlers({
    * @param {import("node:http").ServerResponse} res
    * @param {string} target
    * @param {object} [options]
+   * @param {import("node:http").Agent} [options.agent] Agent for this upstream request
    * @param {Record<string, string>} [options.headers] Set on the upstream request
    * @param {(proxyRes: import("node:http").IncomingMessage, req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void} [options.onResponse]
    *   Writes the response itself instead of it being piped through (e.g.
    *   rewriteJsonResponse).
    */
-  function proxyHttp(req, res, target, { headers, onResponse } = {}) {
+  function proxyHttp(req, res, target, { headers, onResponse, agent } = {}) {
     if (xfwd) forwardClientOrigin(req);
     metrics.activeHttpRequests += 1;
     metrics.totalHttpRequests += 1;
@@ -401,8 +404,8 @@ export function createProxyHandlers({
       finish();
     };
 
-    const options = { target, headers };
-    if (!isHttpsTarget(target)) {
+    const options = { target, headers, agent };
+    if (!agent && !isHttpsTarget(target)) {
       // One upstream connection per request for plain-HTTP backends (the
       // local Agent Server, automation, static server). httpxy's default
       // keep-alive agent hands a pooled socket to the next request even when
@@ -424,7 +427,7 @@ export function createProxyHandlers({
     }
   }
 
-  function proxyWebSocket(req, socket, head, target) {
+  function proxyWebSocket(req, socket, head, target, { agent } = {}) {
     if (xfwd) forwardClientOrigin(req);
     metrics.activeWebSockets += 1;
     metrics.totalWebSockets += 1;
@@ -435,7 +438,7 @@ export function createProxyHandlers({
     socket.on("error", finish);
 
     try {
-      proxy.ws(req, socket, { target }, head).catch((err) => {
+      proxy.ws(req, socket, { target, agent }, head).catch((err) => {
         metrics.totalErrors += 1;
         if (!isBenignSocketError(err)) {
           console.error(

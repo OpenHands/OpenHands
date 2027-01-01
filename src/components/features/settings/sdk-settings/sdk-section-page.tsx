@@ -206,6 +206,7 @@ export function SdkSectionPage({
   hideSaveButton = false,
   suppressSuccessToast = false,
   onSaveControlChange,
+  isReadOnly = false,
   testId = "sdk-section-settings-screen",
 }: {
   settingsSources: SettingsSourceConfig[];
@@ -254,6 +255,8 @@ export function SdkSectionPage({
    * embedded in a custom flow and the built-in Save button is hidden.
    */
   onSaveControlChange?: (control: SdkSectionSaveControl) => void;
+  /** A read member sees the values but cannot change them. */
+  isReadOnly?: boolean;
   testId?: string;
 }) {
   const { t } = useTranslation("openhands");
@@ -265,7 +268,6 @@ export function SdkSectionPage({
   const conversationSchemaQuery = useConversationSettingsSchema(
     settings?.conversation_settings_schema,
   );
-  const isReadOnly = false;
 
   const sourcesSignature = React.useMemo(
     () =>

@@ -74,6 +74,14 @@ import {
   getVSCodeAdvertiseArgs,
 } from "./dev-with-automation.mjs";
 import { applySessionKeyPolicy, bindHostArgs } from "./bind-host.mjs";
+import { takeAuthSecrets, withoutAuthSecrets } from "../auth/secrets.mjs";
+import {
+  agentServerTrust,
+  FRONT_SCRIPT,
+  frontEnv,
+  localSignInLink,
+  pagesHost,
+} from "../front/launch.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(__dirname, "..");
@@ -139,6 +147,9 @@ export function parseArgs(argv = process.argv.slice(2)) {
       case "--allow-lan-session-key":
         config.allowLanSessionKey = true;
         break;
+      case "--members":
+        config.members = true;
+        break;
       case "--automation-ref":
         config.automationGitRef = argv[++i];
         break;
@@ -177,6 +188,8 @@ OPTIONS:
   -p, --port <port>           Ingress port (default: 8000)
   -H, --host <host>           Bind address for ingress/static (default: 127.0.0.1)
   --allow-lan-session-key      Inject the session key on a non-loopback bind (opt-in)
+  --members                   Member sign-in in front of the stack (see
+                              docs/MEMBER_SIGN_IN.md); no automation service
   --automation-ref <ref>      Git ref for automation backend (default: main)
   --automation-repo <url>     Git repo URL for automation
   --skip-build                Reuse existing build/ directory (faster restart)
@@ -248,7 +261,8 @@ function spawnService(name, command, args, options = {}) {
     args,
     getProcessTreeSpawnOptions({
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, ...options.env },
+      // No sign-in secret is inherited; only the front is given it back.
+      env: { ...withoutAuthSecrets(process.env), ...options.env },
       cwd: options.cwd,
     }),
   );
@@ -327,7 +341,8 @@ function buildLocalServiceRouteArgs(config) {
     getLocalServiceRoutes({
       ...config,
       launchAgentServer: true,
-      launchAutomation: true,
+      // Member sign-in runs no automation service: the front answers 404.
+      launchAutomation: !config.members,
     }),
   );
 }
@@ -358,6 +373,13 @@ function startAgentServer(config) {
       verbose: config.verbose,
     }),
     ...buildAgentServerAutomationEnv(config),
+    // Member sign-in: the agent-server also takes the front's tokens.
+    ...(config.members
+      ? agentServerTrust(frontProcessEnv(config), {
+          host: config.bindHost,
+          port: config.ingressPort,
+        })
+      : {}),
   };
 
   spawnService(
@@ -366,7 +388,8 @@ function startAgentServer(config) {
     [
       ...agentServerCmd.args,
       "--host",
-      "0.0.0.0",
+      // With member sign-in, only the front may reach it.
+      config.members ? "127.0.0.1" : "0.0.0.0",
       "--port",
       String(config.agentServerPort),
     ],
@@ -468,7 +491,9 @@ function startStaticServer(config) {
   const keyPolicy = applySessionKeyPolicy({
     host: config.bindHost,
     allowLanSessionKey: config.allowLanSessionKey,
-    sessionApiKey: config.sessionApiKey,
+    // Behind member sign-in no page carries the key: people sign in.
+    sessionApiKey: config.members ? null : config.sessionApiKey,
+    authRequired: Boolean(config.members),
     warn: (msg) => logService("static", msg, c.yellow),
   });
   spawnService(
@@ -480,7 +505,7 @@ function startStaticServer(config) {
       join(config.canvasPath, "build"),
       "--port",
       String(config.vitePort),
-      ...bindHostArgs(config.bindHost),
+      ...bindHostArgs(pagesHost(config)),
       ...(process.env.VITE_BASE_PATH
         ? ["--base-path", process.env.VITE_BASE_PATH]
         : []),
@@ -512,7 +537,10 @@ function startStaticServer(config) {
 function startIngress(config) {
   logService("ingress", `Starting on port ${config.ingressPort}...`, c.yellow);
 
-  const ingressScript = join(projectRoot, "scripts", "ingress.mjs");
+  // With member sign-in, the front (front/server.mjs) takes this place.
+  const ingressScript = config.members
+    ? FRONT_SCRIPT
+    : join(projectRoot, "scripts", "ingress.mjs");
   const runtimeServicesInfo = JSON.stringify(
     buildAutomationRuntimeServicesInfo({
       ...config,
@@ -533,12 +561,14 @@ function startIngress(config) {
       ...buildLocalServiceRouteArgs(config),
       ...getNoReferrerPrefixArgs(config),
       "--default",
-      `http://localhost:${config.vitePort}`,
+      `http://${config.members ? pagesHost(config) : "localhost"}:${config.vitePort}`,
     ],
     {
       cwd: projectRoot,
       color: c.yellow,
-      env: buildMarsWebEnv("ingress", config),
+      env: config.members
+        ? frontEnv(config, canvasAuthSecrets)
+        : buildMarsWebEnv("ingress", config),
     },
   );
 }
@@ -619,7 +649,17 @@ function printBanner(config) {
 // Main
 // ═══════════════════════════════════════════════════════════════════════════
 
+/** What only the front (member sign-in) is given back; set in main(). */
+let canvasAuthSecrets = {};
+
+/** The environment the front runs with, for work done on its behalf here. */
+function frontProcessEnv(config) {
+  return { ...process.env, ...frontEnv(config, canvasAuthSecrets) };
+}
+
 async function main() {
+  // First: no tool this launcher runs inherits a sign-in secret.
+  canvasAuthSecrets = takeAuthSecrets(process.env);
   const args = parseArgs();
   const config = await buildConfig(args);
 
@@ -685,7 +725,8 @@ async function main() {
     `${getAgentServerBaseUrl(config)}/server_info`,
   );
 
-  startAutomationBackend(config);
+  // Automation does not run with member sign-in (a deliberate cut).
+  if (config.launchAutomation) startAutomationBackend(config);
 
   startStaticServer(config);
 
@@ -696,6 +737,13 @@ async function main() {
   await delay(1000);
 
   printBanner(config);
+  if (config.members) {
+    const link = localSignInLink(frontProcessEnv(config), {
+      host: config.bindHost,
+      port: config.ingressPort,
+    });
+    if (link) console.log(`${c.bold}Sign in (one use):${c.reset} ${link}\n`);
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

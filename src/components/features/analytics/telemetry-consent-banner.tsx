@@ -5,6 +5,7 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
 import type { Backend } from "#/api/backend-registry/types";
 import { useSaveSettings } from "#/hooks/mutation/use-save-settings";
 import { useBackendsHealth } from "#/hooks/query/use-backends-health";
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
 import { useSettings } from "#/hooks/query/use-settings";
 import { I18nKey } from "#/i18n/declaration";
 import { OPENHANDS_I18N_NAMESPACE } from "#/i18n";
@@ -35,12 +36,15 @@ function LocalTelemetryConsentBanner({
     useSaveSettings();
   const [isReady, setIsReady] = React.useState(false);
   const [hasSubmittedChoice, setHasSubmittedChoice] = React.useState(false);
+  // The choice is a server setting, which a read member cannot save.
+  const isReadMember = useIsReadMember();
 
   React.useEffect(() => {
     setHasSubmittedChoice(false);
   }, [backend.id]);
 
   const shouldShow =
+    !isReadMember &&
     isBackendConnected &&
     hasLoadedSettings &&
     settings?.user_consents_to_analytics === null &&

@@ -1,3 +1,4 @@
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
 import { useQuery } from "@tanstack/react-query";
 import { getCloudOrganizationMe } from "#/api/cloud/organization-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -14,7 +15,7 @@ const EDIT_ORG_SETTINGS = "edit_org_settings";
  * agent profiles alike — on the active backend: create, edit, rename, delete,
  * duplicate, or activate/switch.
  *
- * - Local agent-server (OSS): always `true`; the user owns their own profiles.
+ * - Local agent-server (OSS): read members, including Guest, can only view profiles.
  * - Cloud: profiles are org-scoped. The app-server grants every mutating
  *   profile action (save/delete/rename/activate) only to the `owner`/`admin`
  *   roles via the `edit_org_settings` permission; a `member` is view-only. We
@@ -29,6 +30,7 @@ const EDIT_ORG_SETTINGS = "edit_org_settings";
 export function useCanManageOrgProfiles(): boolean {
   const { backend, orgId } = useActiveBackend();
   const isCloud = backend.kind === "cloud";
+  const isReadMember = useIsReadMember();
 
   // Keep the key byte-identical to useCloudCurrentUserId so React Query shares
   // the cached /me result, including its connection-credential revision.
@@ -47,7 +49,7 @@ export function useCanManageOrgProfiles(): boolean {
     meta: { disableToast: true },
   });
 
-  if (!isCloud) return true;
+  if (!isCloud) return !isReadMember;
   // Prefer the server-defined permission set; fall back to a role check for
   // older app-servers whose /me doesn't return `permissions` yet, so this
   // keeps working against either backend version.

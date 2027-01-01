@@ -28,11 +28,25 @@ import {
   isSettingsPageHidden,
 } from "#/utils/settings-utils";
 import { SettingsSectionHeaderProvider } from "#/contexts/settings-section-header-context";
-import { getLockedCloudHost } from "#/api/agent-server-config";
+import {
+  getLockedCloudHost,
+  isAuthRequiredAndMissing,
+} from "#/api/agent-server-config";
+import {
+  getActiveBackend,
+  isNoBackend,
+} from "#/api/backend-registry/active-store";
+import { memberSignInQueryOptions } from "#/hooks/query/use-member-sign-in";
 
 export const clientLoader = async ({ request }: Route.ClientLoaderArgs) => {
   const url = new URL(request.url);
   const { pathname } = url;
+
+  // A direct settings link can load before the root's member sign-in query
+  // registers the backend on a first visit.
+  if (isAuthRequiredAndMissing() && isNoBackend(getActiveBackend().backend)) {
+    await queryClient.fetchQuery(memberSignInQueryOptions);
+  }
 
   const config = await queryClient.fetchQuery<WebClientConfig>({
     queryKey: QUERY_KEYS.WEB_CLIENT_CONFIG,

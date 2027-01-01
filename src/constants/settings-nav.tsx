@@ -6,6 +6,7 @@ import {
   Gauge,
   Route as RouteIcon,
   Shield,
+  Users,
 } from "lucide-react";
 import MemoryIcon from "#/icons/memory_icon.svg?react";
 
@@ -16,6 +17,8 @@ export interface SettingsNavItem {
   /** Short grey subline under the page title (`settings.tsx`). */
   subtitle: string;
 }
+
+export const MEMBERS_SETTINGS_PATH = "/settings/members";
 
 export const OSS_NAV_ITEMS: SettingsNavItem[] = [
   {
@@ -70,6 +73,14 @@ export const OSS_NAV_ITEMS: SettingsNavItem[] = [
     to: "/settings/experimental",
     text: "SETTINGS$NAV_EXPERIMENTAL",
     subtitle: "SETTINGS$PAGE_EXPERIMENTAL_SUBLINE",
+  },
+  {
+    // People who can sign in to this Canvas host. Listed only when the host
+    // has member sign-in and someone is signed in (useSettingsNavItems).
+    icon: <Users className="size-4" strokeWidth={2} aria-hidden />,
+    to: MEMBERS_SETTINGS_PATH,
+    text: "SETTINGS$NAV_MEMBERS",
+    subtitle: "SETTINGS$PAGE_MEMBERS_SUBLINE",
   },
 ];
 

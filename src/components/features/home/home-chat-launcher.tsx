@@ -88,6 +88,8 @@ import { FolderBrowserModal } from "./workspace-dropdown/folder-browser-modal";
 import { OpenWorkspaceDialog } from "./open-workspace-dialog";
 import { OpenRepositoryDialog } from "./open-repository-dialog";
 import { GitLabRelayOptIn } from "./gitlab-relay-opt-in";
+import { useIsReadMember } from "#/hooks/query/use-member-sign-in";
+import { ReadOnlyMemberNote } from "#/components/features/chat/read-only-member-note";
 
 interface GitLabRelayChoice {
   /** Backend + org + repository selection the choice was made for. */
@@ -172,6 +174,9 @@ export function HomeChatLauncher() {
   const [launcherMode, setLauncherMode] = useState<HomeLauncherMode>("code");
   const displayedLauncherMode = launcherMode;
   const isAutomateMode = launcherMode === "automate";
+  // A read member (or Guest) sees the launcher greyed out with a note: the
+  // agent server refuses a new conversation from them.
+  const isReadMember = useIsReadMember();
   const handleLauncherModeChange = setLauncherMode;
   const isMountedRef = useRef(true);
 
@@ -786,7 +791,12 @@ export function HomeChatLauncher() {
         </div>
 
         <div
-          className={cn("flex w-full justify-center", activeLaunch && "hidden")}
+          inert={isReadMember || undefined}
+          className={cn(
+            "flex w-full justify-center",
+            activeLaunch && "hidden",
+            isReadMember && "opacity-40",
+          )}
         >
           <HomeLauncherModeToggle
             mode={displayedLauncherMode}
@@ -794,7 +804,10 @@ export function HomeChatLauncher() {
           />
         </div>
 
-        <div className="w-full">
+        <div
+          inert={isReadMember || undefined}
+          className={cn("w-full", isReadMember && "opacity-40")}
+        >
           <CustomChatInput
             onSubmit={handleSubmitWithModelGuard}
             onFilesPaste={handleUpload}
@@ -841,10 +854,12 @@ export function HomeChatLauncher() {
         <div
           data-testid="home-composer-actions"
           aria-disabled={isAutomateMode}
+          inert={isReadMember || undefined}
           className={cn(
             "-mt-2 flex flex-wrap items-center justify-start gap-1.5",
             activeLaunch && "hidden",
-            isAutomateMode && "pointer-events-none opacity-40",
+            (isAutomateMode || isReadMember) &&
+              "pointer-events-none opacity-40",
           )}
         >
           <WorkspaceSelectorChip
@@ -928,6 +943,12 @@ export function HomeChatLauncher() {
               }
             />
           )}
+
+        {isReadMember && !activeLaunch && (
+          <ReadOnlyMemberNote
+            description={I18nKey.HOME$READ_ONLY_MEMBER_DESCRIPTION}
+          />
+        )}
 
         <div
           className={cn(

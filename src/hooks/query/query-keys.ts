@@ -10,6 +10,7 @@ export const QUERY_KEYS = {
   WEB_CLIENT_CONFIG: ["web-client-config"] as const,
   /** Same-origin OpenHands app cookie authentication status */
   MAIN_APP_COOKIE_AUTH: ["main-app-cookie-auth"] as const,
+  MEMBER_SIGN_IN: ["member-sign-in"] as const,
 } as const;
 
 export const CONVERSATION_CONFIGURATION_QUERY_KEYS = {
@@ -219,6 +220,19 @@ export const MARS_QUERY_KEYS = {
   sandboxSizes: ["mars", "sandbox-sizes"] as const,
   /** A one-time link for another device; each attempt is a new link. */
   pairingLink: (attempt: number) => ["mars", "pairing-link", attempt] as const,
+} as const;
+
+/**
+ * Members of this Canvas host (`/auth/*`). Not per backend: the member list
+ * belongs to the host that serves the page, whatever backend is active.
+ */
+export const MEMBERS_QUERY_KEYS = {
+  all: ["members"] as const,
+  currentMember: ["members", "me"] as const,
+  list: ["members", "list"] as const,
+  invites: ["members", "invites"] as const,
+  githubUser: (login: string) =>
+    ["members", "github-user", login.toLowerCase()] as const,
 } as const;
 
 export const APP_UPDATE_QUERY_KEYS = {

@@ -74,12 +74,19 @@ AUTH MODES:
               The key protects the server but is NOT injected into the
               frontend. Users must paste it when the UI loads.
 
+  --members   Member sign-in: people sign in with GitHub or Google (or a
+              one-time link printed for this computer), with read or write
+              access; agents use keys made on the Members page. The
+              session key still works for scripts. No automation service.
+              See docs/MEMBER_SIGN_IN.md.
+
 OPTIONS:
   -p, --port <port>     Ingress port (default: 8000)
   -H, --host <host>     Bind address (default: 127.0.0.1). Use 0.0.0.0
                         or :: to listen on all interfaces; the session
                         key is then not injected into HTML.
   --public              Enable public mode (see above)
+  --members             Member sign-in (see above)
   --frontend-only       Start only the static frontend behind ingress
   --backend-only        Start only agent-server + automation behind ingress
   --allow-lan-session-key  Inject the session key on a non-loopback bind (opt-in)
