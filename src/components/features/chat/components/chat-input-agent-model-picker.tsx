@@ -89,16 +89,18 @@ const EFFORT_FLYOUT_WIDTH_WITH_GAP_PX = 198;
 const VIEWPORT_GUTTER_PX = 16;
 const MIN_POPOVER_HEIGHT_PX = 240;
 
-/** The visible top and right edges for content inside `element`: the viewport,
- *  narrowed by every ancestor that clips its overflow. */
+/** The visible edges for content inside `element`: the viewport, narrowed by
+ *  every ancestor that clips its overflow. */
 function getClippingBounds(element: HTMLElement): {
   top: number;
   left: number;
   right: number;
+  bottom: number;
 } {
   let top = 0;
   let left = 0;
   let right = window.innerWidth;
+  let bottom = window.innerHeight;
   for (
     let node = element.parentElement;
     node && node !== document.body;
@@ -111,10 +113,11 @@ function getClippingBounds(element: HTMLElement): {
         top = Math.max(top, nodeRect.top);
         left = Math.max(left, nodeRect.left);
         right = Math.min(right, nodeRect.right);
+        bottom = Math.min(bottom, nodeRect.bottom);
       }
     }
   }
-  return { top, left, right };
+  return { top, left, right, bottom };
 }
 
 export function ChatInputAgentModelPicker({
@@ -144,6 +147,7 @@ export function ChatInputAgentModelPicker({
     offset: 0,
   });
   const [popoverMaxHeight, setPopoverMaxHeight] = React.useState(480);
+  const [opensBelow, setOpensBelow] = React.useState(false);
 
   const closePopover = React.useCallback(() => {
     setIsOpen(false);
@@ -181,8 +185,8 @@ export function ChatInputAgentModelPicker({
 
   // Pick the layout from the room the popover actually has: from the trigger
   // to the right and top edges of the nearest clipping container (the chat
-  // pane, so an open sidebar or header counts). The height above the trigger
-  // also caps the compact layout.
+  // pane, so an open sidebar or header counts). The height on the side it opens
+  // to also caps the compact layout.
   const wideLayoutMinWidth =
     (hasAgentProfiles && hasLlmSurface
       ? TWO_COLUMN_POPOVER_WIDTH_PX
@@ -212,12 +216,12 @@ export function ChatInputAgentModelPicker({
       setIsCompactLayout(
         bounds.right - rect.left - VIEWPORT_GUTTER_PX < wideLayoutMinWidth,
       );
-      setPopoverMaxHeight(
-        Math.max(
-          MIN_POPOVER_HEIGHT_PX,
-          rect.top - bounds.top - VIEWPORT_GUTTER_PX,
-        ),
-      );
+      const above = rect.top - bounds.top - VIEWPORT_GUTTER_PX;
+      const below = bounds.bottom - rect.bottom - VIEWPORT_GUTTER_PX;
+      // On a phone, New Chat's composer sits near the top of the page.
+      const isBelow = above < MIN_POPOVER_HEIGHT_PX && below > above;
+      setOpensBelow(isBelow);
+      setPopoverMaxHeight(isBelow ? below : above);
     };
     measureAvailableSpace();
     window.addEventListener("resize", measureAvailableSpace);
@@ -829,7 +833,10 @@ export function ChatInputAgentModelPicker({
               "--agent-model-popover-max-height": `${popoverMaxHeight}px`,
             } as React.CSSProperties
           }
-          className="absolute bottom-full left-(--compact-picker-offset) z-60 mb-2"
+          className={cn(
+            "absolute left-(--compact-picker-offset) z-60",
+            opensBelow ? "top-full mt-2" : "bottom-full mb-2",
+          )}
         >
           {isCompactLayout ? (
             <div
