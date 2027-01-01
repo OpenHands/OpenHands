@@ -284,6 +284,50 @@ describe("AgentServerGitService", () => {
       expect(mockGitDiff).not.toHaveBeenCalled();
       expect(diff).toEqual({ modified: "", original: "contents" });
     });
+
+    test("preserves Windows drive-letter paths without prepending a leading slash on local backends", async () => {
+      // Arrange
+      const sha = "d".repeat(40);
+      const winRepo = "C:\\Users\\DELL\\workspaces\\conv-windows";
+      const winFile = `${winRepo}\\src\\app.ts`;
+      mockClientGet
+        .mockResolvedValueOnce({ data: { commits: [], has_more: false } })
+        .mockResolvedValueOnce({ data: [] })
+        .mockResolvedValueOnce({ data: { modified: "b", original: "a" } });
+
+      // Act
+      await AgentServerGitService.getGitCommits(
+        "http://localhost:3000/api/conversations/123",
+        "test-api-key",
+        winRepo,
+      );
+      await AgentServerGitService.getCommitChanges(
+        "http://localhost:3000/api/conversations/123",
+        "test-api-key",
+        winRepo,
+        sha,
+      );
+      await AgentServerGitService.getGitChangeDiff(
+        "123",
+        "http://localhost:3000/api/conversations/123",
+        "test-api-key",
+        winFile,
+        sha,
+      );
+
+      // Assert
+      expect(mockClientGet).toHaveBeenNthCalledWith(1, "/api/git/commits", {
+        params: { path: winRepo, limit: "50" },
+      });
+      expect(mockClientGet).toHaveBeenNthCalledWith(
+        2,
+        `/api/git/commits/${sha}/changes`,
+        { params: { path: winRepo } },
+      );
+      expect(mockClientGet).toHaveBeenNthCalledWith(3, "/api/git/diff", {
+        params: { path: winFile, commit: sha },
+      });
+    });
   });
 
   describe("cloud backend", () => {
@@ -409,6 +453,39 @@ describe("AgentServerGitService", () => {
         expect(callCloudProxy).not.toHaveBeenCalled();
         expect(mockClientGet).toHaveBeenCalledWith("/api/git/commits", {
           params: { path: "/workspace/project", limit: "50" },
+        });
+      });
+
+      test("normalizes relative runtime paths for getCommitChanges and per-commit getGitChangeDiff on cloud backends", async () => {
+        // Arrange
+        const sha = "e".repeat(40);
+        mockClientGet
+          .mockResolvedValueOnce({ data: [] })
+          .mockResolvedValueOnce({ data: { modified: "b", original: "a" } });
+
+        // Act
+        await AgentServerGitService.getCommitChanges(
+          runtimeConversationUrl,
+          "session-key",
+          "workspace/project",
+          sha,
+        );
+        await AgentServerGitService.getGitChangeDiff(
+          "conv-cloud-1",
+          runtimeConversationUrl,
+          "session-key",
+          "workspace/project/src/app.ts",
+          sha,
+        );
+
+        // Assert
+        expect(mockClientGet).toHaveBeenNthCalledWith(
+          1,
+          `/api/git/commits/${sha}/changes`,
+          { params: { path: "/workspace/project" } },
+        );
+        expect(mockClientGet).toHaveBeenNthCalledWith(2, "/api/git/diff", {
+          params: { path: "/workspace/project/src/app.ts", commit: sha },
         });
       });
 
