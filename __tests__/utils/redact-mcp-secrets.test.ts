@@ -38,6 +38,42 @@ describe("redactMcpSecrets", () => {
     expect(redacted).not.toContain("querysecret456");
   });
 
+  it("masks encoded query values in both raw and decoded error text", () => {
+    const server: MCPServerConfig = {
+      id: "shttp-0",
+      type: "shttp",
+      url: "https://mcp.example.com/mcp?api_key=abc%2Fdef%2B123&token=part1+part2",
+    };
+
+    const redacted = redactMcpSecrets(
+      "raw https://mcp.example.com/mcp?api_key=abc%2Fdef%2B123&token=part1+part2 " +
+        "decoded abc/def+123 part1 part2",
+      server,
+    );
+
+    expect(redacted).not.toContain("abc%2Fdef%2B123");
+    expect(redacted).not.toContain("part1+part2");
+    expect(redacted).not.toContain("abc/def+123");
+    expect(redacted).not.toContain("part1 part2");
+  });
+
+  it("continues collecting secrets after a malformed userinfo escape", () => {
+    const server: MCPServerConfig = {
+      id: "shttp-0",
+      type: "shttp",
+      url: "https://user%ZZ:pass%21secret@mcp.example.com/mcp?api_key=querysecret789",
+    };
+
+    const redacted = redactMcpSecrets(
+      "401 https://user%ZZ:pass%21secret@mcp.example.com/mcp?api_key=querysecret789 " +
+        "pass!secret querysecret789",
+      server,
+    );
+
+    expect(redacted).not.toContain("pass!secret");
+    expect(redacted).not.toContain("querysecret789");
+  });
+
   it("masks well-known token shapes even without a server config", () => {
     const redacted = redactMcpSecrets(
       "rejected github_pat_ABCDEFGHIJKLMNOPQRSTUV and xoxb-1234-abcd " +
