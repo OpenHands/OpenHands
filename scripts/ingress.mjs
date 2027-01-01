@@ -66,11 +66,21 @@ function parseArgs() {
         config.host = args[++i];
         break;
       case "-r":
-      case "--route":
+      case "--route": {
         // Format: "/path=http://host:port"
-        const [path, url] = args[++i].split("=");
+        const value = args[++i];
+        const eq = typeof value === "string" ? value.indexOf("=") : -1;
+        if (eq < 0) {
+          throw new Error(`Invalid --route (expected /prefix=url): ${value}`);
+        }
+        const path = value.slice(0, eq);
+        const url = value.slice(eq + 1);
+        if (!path || !url) {
+          throw new Error(`Invalid --route (expected /prefix=url): ${value}`);
+        }
         config.routes[path] = url;
         break;
+      }
       case "-d":
       case "--default":
         config.defaultBackend = args[++i];
@@ -310,27 +320,32 @@ const isMainModule =
   process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isMainModule) {
-  const args = parseArgs();
-  const config = buildConfig(args);
+  try {
+    const args = parseArgs();
+    const config = buildConfig(args);
 
-  if (Object.keys(config.routes).length === 0 && !config.defaultBackend) {
-    console.error(
-      "Error: No routes configured. Use --route or --default options.",
-    );
-    console.error("Run with --help for usage information.");
+    if (Object.keys(config.routes).length === 0 && !config.defaultBackend) {
+      console.error(
+        "Error: No routes configured. Use --route or --default options.",
+      );
+      console.error("Run with --help for usage information.");
+      process.exit(1);
+    }
+
+    startIngress(config);
+
+    // Handle graceful shutdown
+    process.on("SIGINT", () => {
+      console.log("\nShutting down...");
+      process.exit(0);
+    });
+
+    process.on("SIGTERM", () => {
+      console.log("\nShutting down...");
+      process.exit(0);
+    });
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : err);
     process.exit(1);
   }
-
-  startIngress(config);
-
-  // Handle graceful shutdown
-  process.on("SIGINT", () => {
-    console.log("\nShutting down...");
-    process.exit(0);
-  });
-
-  process.on("SIGTERM", () => {
-    console.log("\nShutting down...");
-    process.exit(0);
-  });
 }
