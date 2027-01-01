@@ -251,6 +251,33 @@ describe("shouldRenderEvent - /goal status updates", () => {
   it("hides non-goal state updates", () => {
     expect(shouldRenderEvent(makeStatsEvent())).toBe(false);
   });
+
+  it("hides malformed goal state updates with null value without throwing", () => {
+    const nullGoalEvent = {
+      id: "goal-null",
+      kind: "ConversationStateUpdateEvent",
+      timestamp: "2024-01-01T00:00:00Z",
+      source: "environment",
+      key: "goal",
+      value: null,
+    } as unknown as OpenHandsEvent;
+
+    expect(shouldRenderEvent(nullGoalEvent)).toBe(false);
+  });
+
+  it("renders a canonical UserRejectObservation even when optional rejection_reason is omitted", () => {
+    const wireRejection = {
+      id: "reject-wire-1",
+      kind: "UserRejectObservation",
+      timestamp: "2024-01-01T00:00:00Z",
+      source: "environment",
+      action_id: "action-1",
+      tool_name: "terminal",
+      tool_call_id: "call-1",
+    } as unknown as OpenHandsEvent;
+
+    expect(shouldRenderEvent(wireRejection)).toBe(true);
+  });
 });
 
 describe("shouldRenderEvent - /goal loop re-prompts", () => {

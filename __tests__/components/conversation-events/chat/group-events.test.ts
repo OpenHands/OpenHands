@@ -178,6 +178,7 @@ const makeUserRejectObservation = (
 ): UserRejectObservation => ({
   id,
   timestamp: new Date().toISOString(),
+  kind: "UserRejectObservation",
   source: "environment",
   tool_name: "execute_bash",
   tool_call_id: `call_${actionId}`,

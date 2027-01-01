@@ -1,9 +1,12 @@
-import { EventID, ToolCallID } from "../base/common";
+import type { EventID, ToolCallID } from "../base/common";
 import { BaseEvent } from "../base/event";
 import { Observation } from "../base/observation";
-import type { AgentErrorEvent } from "@openhands/typescript-client";
+import type {
+  AgentErrorEvent,
+  UserRejectObservation,
+} from "@openhands/typescript-client";
 
-export type { AgentErrorEvent };
+export type { AgentErrorEvent, UserRejectObservation };
 
 // Base interface for observation events
 export interface ObservationBaseEvent extends BaseEvent {
@@ -31,19 +34,6 @@ export interface ObservationEvent<
    * The observation (tool call) sent to LLM
    */
   observation: T;
-
-  /**
-   * The action id that this observation is responding to
-   */
-  action_id: EventID;
-}
-
-// User rejection observation event
-export interface UserRejectObservation extends ObservationBaseEvent {
-  /**
-   * Reason for rejecting the action
-   */
-  rejection_reason: string;
 
   /**
    * The action id that this observation is responding to

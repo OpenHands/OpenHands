@@ -1,57 +1,12 @@
-import { BaseEvent } from "../base/event";
+import type {
+  ConversationErrorEvent,
+  ConversationStateUpdateEvent as ClientConversationStateUpdateEvent,
+  ConversationStats,
+} from "@openhands/typescript-client";
 import { ExecutionStatus } from "../base/common";
-import type { ConversationErrorEvent } from "@openhands/typescript-client";
+import { BaseEvent } from "../base/event";
 
-export type { ConversationErrorEvent };
-
-/**
- * Token usage metrics for LLM calls
- */
-export interface TokenUsage {
-  model: string;
-  prompt_tokens: number;
-  completion_tokens: number;
-  cache_read_tokens: number;
-  cache_write_tokens: number;
-  reasoning_tokens: number;
-  context_window: number;
-  per_turn_token: number;
-  response_id: string;
-}
-
-/**
- * LLM metrics for a specific component (agent or condenser)
- */
-export interface LLMMetrics {
-  model_name: string;
-  accumulated_cost: number;
-  max_budget_per_task: number | null;
-  accumulated_token_usage: TokenUsage | null;
-  costs: Array<{
-    model: string;
-    cost: number;
-    timestamp: number;
-  }>;
-  response_latencies: Array<{
-    model: string;
-    latency: number;
-    response_id: string;
-  }>;
-  token_usages: TokenUsage[];
-}
-
-/**
- * Usage metrics keyed by LLM usage id. The server uses arbitrary ids
- * ("default", "condenser", "profile:<name>:<uuid>", …), not a fixed set.
- */
-export type UsageToMetrics = Record<string, LLMMetrics>;
-
-/**
- * Stats containing usage metrics
- */
-export interface ConversationStats {
-  usage_to_metrics: UsageToMetrics;
-}
+export type { ConversationErrorEvent, ConversationStats };
 
 /**
  * Conversation state value types
@@ -96,28 +51,10 @@ export interface GoalStatus {
   verdict: GoalVerdict | null;
 }
 
-interface ConversationStateUpdateEventBase extends BaseEvent {
-  /**
-   * Discriminator field for type guards
-   */
-  kind: "ConversationStateUpdateEvent";
-
-  /**
-   * The source is always "environment" for conversation state update events
-   */
-  source: "environment";
-
-  /**
-   * Unique key for this state update event.
-   * Can be "full_state" for full state snapshots or field names for partial updates.
-   */
-  key: "full_state" | "execution_status" | "stats" | "goal"; // Extend with other keys as needed
-
-  /**
-   * Conversation state updates
-   */
-  value: ConversationState | ExecutionStatus | ConversationStats | GoalStatus;
-}
+type ConversationStateUpdateEventBase = Omit<
+  ClientConversationStateUpdateEvent,
+  "key" | "value"
+>;
 
 // Narrowed interfaces for full state update event
 export interface ConversationStateUpdateEventFullState extends ConversationStateUpdateEventBase {
@@ -148,7 +85,8 @@ export type ConversationStateUpdateEvent =
   | ConversationStateUpdateEventFullState
   | ConversationStateUpdateEventAgentStatus
   | ConversationStateUpdateEventStats
-  | ConversationStateUpdateEventGoal;
+  | ConversationStateUpdateEventGoal
+  | ClientConversationStateUpdateEvent;
 
 // Server error event - contains error information
 export interface ServerErrorEvent extends BaseEvent {
