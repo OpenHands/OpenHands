@@ -18,7 +18,10 @@ import {
   type ConnectionRecoveryState,
 } from "#/hooks/use-connection-error-grace-period";
 import { useEventStore } from "#/stores/use-event-store";
-import { useErrorMessageStore } from "#/stores/error-message-store";
+import {
+  useErrorMessageStore,
+  type ErrorMessageRole,
+} from "#/stores/error-message-store";
 import { useOptimisticUserMessageStore } from "#/stores/optimistic-user-message-store";
 import { useConversationStateStore } from "#/stores/conversation-state-store";
 import { useBrowserStore } from "#/stores/browser-store";
@@ -181,6 +184,8 @@ const routeSessionFrame = (
   replayThroughSeq: number | null,
   onSync: (throughSeq: number | null) => void,
   slotMeta: { isFromPlanningAgent?: boolean } = {},
+  /** Which socket this frame arrived on; decides whose error slot it fills. */
+  role: ErrorMessageRole = "main",
 ): { event: unknown; isReplay: boolean; isTransient: boolean } | null => {
   const frame: SessionFrame | null = asSessionFrame(raw);
   if (!frame) {
@@ -215,14 +220,17 @@ const routeSessionFrame = (
       };
     case "transient":
       return { event: frame.event, isReplay: false, isTransient: true };
-    case "error":
+    case "error": {
       // The server answers a rejected inbound message with an ErrorFrame and
       // keeps the socket open ("not worth dropping over"), so there is no
       // reconnect and nothing else will ever surface this to the user.
-      useErrorMessageStore
-        .getState()
-        .setErrorMessage(frame.detail, "conversation", frame.code);
+      const { setErrorMessage, setPlannerErrorMessage } =
+        useErrorMessageStore.getState();
+      const setForRole =
+        role === "planner" ? setPlannerErrorMessage : setErrorMessage;
+      setForRole(frame.detail, "conversation", frame.code);
       return null;
+    }
     default:
       return null;
   }
@@ -261,8 +269,14 @@ export function ConversationWebSocketProvider({
   const clearEventsForConversation = useEventStore(
     (state) => state.clearEventsForConversation,
   );
-  const { setErrorMessage, removeErrorMessage, clearConnectionError } =
-    useErrorMessageStore();
+  const {
+    setErrorMessage,
+    setPlannerErrorMessage,
+    removeErrorMessage,
+    removePlannerErrorMessage,
+    clearConnectionError,
+    clearPlannerConnectionError,
+  } = useErrorMessageStore();
   const consumeMatchingPendingMessage = useOptimisticUserMessageStore(
     (state) => state.consumeMatchingPendingMessage,
   );
@@ -285,7 +299,7 @@ export function ConversationWebSocketProvider({
       useEventStore
         .getState()
         .appendStreamingDeltas(frames, { isFromPlanningAgent: true });
-      useErrorMessageStore.getState().clearConnectionError();
+      useErrorMessageStore.getState().clearPlannerConnectionError();
     });
   }
 
@@ -335,11 +349,19 @@ export function ConversationWebSocketProvider({
     conversationId: string;
   } | null>(null);
 
-  const handleNonErrorEvent = useCallback(() => {
-    // A normal event means connectivity recovered: clear a transient connection
-    // error, but keep sticky conversation errors (e.g. a wrong API key).
-    clearConnectionError();
-  }, [clearConnectionError]);
+  const handleNonErrorEvent = useCallback(
+    (role: ErrorMessageRole = "main") => {
+      // A normal event means connectivity recovered: clear that socket's
+      // transient connection error, but keep sticky conversation errors (e.g. a
+      // wrong API key) and the other role's error untouched.
+      if (role === "planner") {
+        clearPlannerConnectionError();
+        return;
+      }
+      clearConnectionError();
+    },
+    [clearConnectionError, clearPlannerConnectionError],
+  );
 
   // Helper function to update metrics from stats event
   const updateMetricsFromStats = useCallback(
@@ -1064,6 +1086,7 @@ export function ConversationWebSocketProvider({
             planningReplayOwnsStatusRef.current = false;
           },
           { isFromPlanningAgent: true },
+          "planner",
         );
         if (!routed) return;
         const { event, isReplay, isTransient } = routed;
@@ -1127,14 +1150,16 @@ export function ConversationWebSocketProvider({
               },
               classification,
             });
-            setErrorMessage(
+            // The planner owns this slot: a planner failure must not overwrite
+            // the code agent's banner (or its recovery action), and vice versa.
+            setPlannerErrorMessage(
               errorEvent.detail,
               "conversation",
               errorEvent.code,
               classification,
             );
           } else {
-            handleNonErrorEvent();
+            handleNonErrorEvent("planner");
           }
 
           // LLM errors render inline in the chat (see ErrorEventMessage); track
@@ -1268,8 +1293,10 @@ export function ConversationWebSocketProvider({
   );
 
   const mainConnectionError = useConnectionErrorGracePeriod(wsUrl);
-  const planningConnectionError =
-    useConnectionErrorGracePeriod(planningAgentWsUrl);
+  const planningConnectionError = useConnectionErrorGracePeriod(
+    planningAgentWsUrl,
+    "planner",
+  );
 
   // Separate WebSocket options for main connection
   const mainWebsocketOptions: WebSocketHookOptions = useMemo(() => {
@@ -1349,7 +1376,7 @@ export function ConversationWebSocketProvider({
         planningConnectionError.cancel();
         setPlanningConnectionState("OPEN");
         hasConnectedRefPlanning.current = true; // Mark that we've successfully connected
-        clearConnectionError(); // Clear a previous connection error; keep sticky conversation errors
+        clearPlannerConnectionError(); // Clear the planner's own connection error; keep sticky and main-slot errors
         // See the main socket: an open slot cannot survive the gap.
         planningDeltaBatcherRef.current?.reset();
         useEventStore.getState().clearStreamingSlots(true);
@@ -1478,20 +1505,24 @@ export function ConversationWebSocketProvider({
   ]);
 
   const reconnect = useCallback(() => {
-    removeErrorMessage();
     mainConnectionError.cancel();
     planningConnectionError.cancel();
     const currentMode = useConversationStore.getState().conversationMode;
     if (currentMode === "plan" && planningAgentWsUrl) {
+      // Only the socket being reconnected drops its banner; the other role's
+      // error stays until its own dismiss or recovery action.
+      removePlannerErrorMessage();
       reconnectPlanning();
       return;
     }
+    removeErrorMessage();
     reconnectMain();
   }, [
     planningAgentWsUrl,
     reconnectMain,
     reconnectPlanning,
     removeErrorMessage,
+    removePlannerErrorMessage,
     mainConnectionError,
     planningConnectionError,
   ]);
@@ -1519,6 +1550,7 @@ export function ConversationWebSocketProvider({
       reconnectMain();
     }
     if (planningAgentWsUrl && planningConnectionState !== "OPEN") {
+      clearPlannerConnectionError();
       reconnectPlanning();
     }
   }, [
@@ -1529,6 +1561,7 @@ export function ConversationWebSocketProvider({
     reconnectMain,
     reconnectPlanning,
     clearConnectionError,
+    clearPlannerConnectionError,
   ]);
 
   usePageVisibilityReconnect({

@@ -19,6 +19,8 @@ interface ErrorMessageBannerProps {
   /** Where the user can act on the error (e.g. their budget page). */
   link?: { href: string; label: string; openInNewTab: boolean };
   classification?: ErrorClassification | null;
+  /** Small badge naming the agent that failed (e.g. "Planner"). */
+  label?: string;
 }
 
 const DEFAULT_MAX_COLLAPSED_CHARS = 220;
@@ -31,6 +33,7 @@ export function ErrorMessageBanner({
   onReauth,
   link,
   classification,
+  label,
 }: ErrorMessageBannerProps) {
   const { t, i18n } = useTranslation("openhands");
   const headerKey = getAcpErrorHeaderKey(code);
@@ -121,6 +124,14 @@ export function ErrorMessageBanner({
         />
       )}
       <div className="min-w-0 flex-1">
+        {label && (
+          <div
+            className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-foreground"
+            data-testid="error-message-banner-label"
+          >
+            {label}
+          </div>
+        )}
         {headerKey && (
           <div
             className="text-sm font-medium text-foreground"

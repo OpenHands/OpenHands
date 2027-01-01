@@ -86,8 +86,8 @@ function AppContent() {
   const setCurrentAgentState = useAgentStore(
     (state) => state.setCurrentAgentState,
   );
-  const removeErrorMessage = useErrorMessageStore(
-    (state) => state.removeErrorMessage,
+  const removeAllErrorMessages = useErrorMessageStore(
+    (state) => state.removeAllErrorMessages,
   );
 
   const recoverableDraft = usePendingTaskAttachmentsStore((state) =>
@@ -113,13 +113,14 @@ function AppContent() {
     resetConversationState();
     resetConversationRuntimeState();
     setCurrentAgentState(AgentState.LOADING);
-    removeErrorMessage();
+    // Both roles belong to the conversation that was just left.
+    removeAllErrorMessages();
   }, [
     conversationId,
     resetConversationState,
     resetConversationRuntimeState,
     setCurrentAgentState,
-    removeErrorMessage,
+    removeAllErrorMessages,
   ]);
 
   React.useEffect(() => {

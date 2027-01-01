@@ -10,6 +10,10 @@ describe("error message store", () => {
       errorType: null,
       errorCode: null,
       errorClassification: null,
+      plannerErrorMessage: null,
+      plannerErrorType: null,
+      plannerErrorCode: null,
+      plannerErrorClassification: null,
     });
   });
 
@@ -88,5 +92,114 @@ describe("error message store", () => {
     getState().setErrorMessage("offline", "connection", "SomeCode");
     getState().clearConnectionError();
     expect(getState().errorCode).toBeNull();
+  });
+
+  it("keeps planner errors out of the main (code agent) slot", () => {
+    getState().setErrorMessage("code agent failed", "conversation", "MainCode");
+    getState().setPlannerErrorMessage(
+      "planner failed",
+      "conversation",
+      "PlannerCode",
+    );
+
+    expect(getState().errorMessage).toBe("code agent failed");
+    expect(getState().errorCode).toBe("MainCode");
+    expect(getState().plannerErrorMessage).toBe("planner failed");
+    expect(getState().plannerErrorCode).toBe("PlannerCode");
+  });
+
+  it("stores the same error kind independently for each role", () => {
+    const classification = {
+      kind: "auth" as const,
+      retryable: false,
+      user_action: "settings" as const,
+    };
+
+    getState().setErrorMessage(
+      "auth failed",
+      "conversation",
+      "ACPAuthRequired",
+    );
+    getState().setPlannerErrorMessage(
+      "planner auth failed",
+      "conversation",
+      "ACPAuthRequired",
+      classification,
+    );
+
+    expect(getState().errorMessage).toBe("auth failed");
+    expect(getState().plannerErrorMessage).toBe("planner auth failed");
+    expect(getState().errorClassification).toBeNull();
+    expect(getState().plannerErrorClassification).toEqual(classification);
+  });
+
+  it("dismissing the main error leaves the planner error visible", () => {
+    getState().setErrorMessage("code agent failed");
+    getState().setPlannerErrorMessage("planner failed");
+
+    getState().removeErrorMessage();
+
+    expect(getState().errorMessage).toBeNull();
+    expect(getState().plannerErrorMessage).toBe("planner failed");
+  });
+
+  it("dismissing the planner error leaves the main error visible", () => {
+    getState().setErrorMessage("code agent failed");
+    getState().setPlannerErrorMessage("planner failed");
+
+    getState().removePlannerErrorMessage();
+
+    expect(getState().plannerErrorMessage).toBeNull();
+    expect(getState().errorMessage).toBe("code agent failed");
+  });
+
+  it("clearPlannerConnectionError clears only a planner connection error", () => {
+    getState().setErrorMessage("offline", "connection");
+    getState().setPlannerErrorMessage("planner offline", "connection");
+
+    getState().clearPlannerConnectionError();
+
+    expect(getState().plannerErrorMessage).toBeNull();
+    expect(getState().errorMessage).toBe("offline");
+  });
+
+  it("clearPlannerConnectionError preserves a sticky planner error", () => {
+    getState().setPlannerErrorMessage("planner bad api key");
+
+    getState().clearPlannerConnectionError();
+
+    expect(getState().plannerErrorMessage).toBe("planner bad api key");
+  });
+
+  it("clearConnectionError leaves the planner error untouched", () => {
+    getState().setErrorMessage("offline", "connection");
+    getState().setPlannerErrorMessage("planner offline", "connection");
+
+    getState().clearConnectionError();
+
+    expect(getState().errorMessage).toBeNull();
+    expect(getState().plannerErrorMessage).toBe("planner offline");
+  });
+
+  it("removeAllErrorMessages clears both roles", () => {
+    getState().setErrorMessage("code agent failed", "conversation", "MainCode");
+    getState().setPlannerErrorMessage(
+      "planner failed",
+      "conversation",
+      "PlannerCode",
+    );
+
+    getState().removeAllErrorMessages();
+
+    expect(getState()).toMatchObject({
+      errorMessage: null,
+      errorType: null,
+      errorCode: null,
+      errorClassification: null,
+      plannerErrorMessage: null,
+      plannerErrorType: null,
+      plannerErrorCode: null,
+      plannerErrorClassification: null,
+    });
   });
 });
