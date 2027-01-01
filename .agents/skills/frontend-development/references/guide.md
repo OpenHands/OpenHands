@@ -610,6 +610,8 @@ When adding code that needs a new string, decide up front which rule it falls un
 
 - ESLint config (flat, ESLint 10): the project uses `eslint.config.js` (not `.eslintrc`) and runs on the pinned ESLint 10 version. `eslint-plugin-react@7.37.5` and `eslint-plugin-jsx-a11y@6.10.2` still declare peer ranges that exclude 10; targeted `package.json` overrides widen those ranges. The config supplies React's version explicitly instead of `"detect"` to avoid the React plugin's removed `context.getFilename()` call. Import rules come from `eslint-plugin-import-x` (the maintained fork of `eslint-plugin-import`) but are registered under both `import-x/` and `import/` prefixes via `plugins: { import: importXPlugin, ... }` so existing `// eslint-disable-next-line import/...` directives keep working. `linterOptions.reportUnusedDisableDirectives` is `"error"` for `src/**/*.{ts,tsx}` and remains `"warn"` for tooling outside source. Remove obsolete suppressions; still-needed narrow directives remain valid. The TS-overrides block has an `ignores: ["src/hooks/query/query-keys.ts"]` so the `no-restricted-syntax` rule banning raw `["settings", ...]` query keys doesn't fire on the file that defines the helpers themselves.
 
+- Absolute Local file previews reuse the typed, authorized file download path; workspace-relative previews keep their workspace-session URLs. Absolute HTML and Markdown keep Plain source available but show a localized Rich fallback because inline URLs cannot resolve sibling assets. Image decoding failures show a named error instead of leaving a broken-image icon.
+
 ## Letter-spacing recipes
 
 Named tracking recipes retain exact signed values: metadata 0.11px, label
