@@ -181,8 +181,8 @@ describe("CanvasExtensionsScreen", () => {
       expect(alert).toHaveTextContent("Required server secrets: MISSING_KEY");
       expect(alert.textContent).not.toContain("{{names}}");
       expect(
-        screen.getByRole("link", { name: "Secrets settings" }),
-      ).toHaveAttribute("href", "/canvas/settings/secrets");
+        screen.getByRole("link", { name: "Manage agents" }),
+      ).toHaveAttribute("href", "/canvas/agents");
     } finally {
       vi.unstubAllEnvs();
     }
