@@ -42,8 +42,10 @@ async function waitUntilReady(api, sessionId, pollIntervalMs, signal) {
   if (session.status === SESSION_STATUS_READY) {
     return session;
   }
+  let hasResumed = false;
   if (session.status === SESSION_STATUS_PAUSED) {
     await api.resumeSession(sessionId, { signal });
+    hasResumed = true;
   }
 
   for (;;) {
@@ -56,6 +58,10 @@ async function waitUntilReady(api, sessionId, pollIntervalMs, signal) {
       throw new Error(
         `Session ${sessionId} became ${session.status} while resuming.`,
       );
+    }
+    if (session.status === SESSION_STATUS_PAUSED && !hasResumed) {
+      await api.resumeSession(sessionId, { signal });
+      hasResumed = true;
     }
   }
 }
