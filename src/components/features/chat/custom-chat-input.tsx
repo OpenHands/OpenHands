@@ -5,6 +5,8 @@ import { useGripResize } from "#/hooks/chat/use-grip-resize";
 import { useChatInputEvents } from "#/hooks/chat/use-chat-input-events";
 import { useChatSubmission } from "#/hooks/chat/use-chat-submission";
 import { useSlashCommand } from "#/hooks/chat/use-slash-command";
+import { usePromptEnhancement } from "#/hooks/chat/use-prompt-enhancement";
+import { usePromptEnhancementAvailability } from "#/hooks/query/use-prompt-enhancement-availability";
 import { useConversationMentionPicker } from "#/hooks/chat/use-conversation-mention-picker";
 import { ChatInputGrip } from "./components/chat-input-grip";
 import { ChatInputContainer } from "./components/chat-input-container";
@@ -60,6 +62,7 @@ export function CustomChatInput({
   plusMenuActions,
 }: CustomChatInputProps) {
   const [canSubmit, setCanSubmit] = React.useState(false);
+  const [hasDraftText, setHasDraftText] = React.useState(false);
   const queueAvailable = useMessageQueueAvailable();
   const {
     submittedMessage,
@@ -104,9 +107,17 @@ export function CustomChatInput({
 
   const syncCanSubmit = React.useCallback(() => {
     const text = chatInputRef.current?.innerText ?? "";
+    const hasText = text.trim().length > 0;
     const hasAttachments = images.length > 0 || files.length > 0;
-    setCanSubmit(text.trim().length > 0 || hasAttachments);
+    setHasDraftText(hasText);
+    setCanSubmit(hasText || hasAttachments);
   }, [chatInputRef, images, files]);
+
+  const promptEnhancementAvailability = usePromptEnhancementAvailability();
+  const promptEnhancement = usePromptEnhancement(
+    chatInputRef,
+    promptEnhancementAvailability,
+  );
 
   // Canvas also writes the field directly, without an input event: a
   // suggestion chip, macro or Git action (`setMessageToSend`), and the clear
@@ -273,6 +284,9 @@ export function CustomChatInput({
           slashItems={slashItems}
           slashSelectedIndex={slashSelectedIndex}
           onSlashSelect={selectSlashItem}
+          promptEnhancement={promptEnhancement}
+          promptEnhancementAvailability={promptEnhancementAvailability}
+          hasDraftText={hasDraftText}
           isMentionMenuOpen={isMentionMenuOpen}
           mentionItems={mentionItems}
           mentionSelectedIndex={mentionSelectedIndex}

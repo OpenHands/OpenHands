@@ -14,6 +14,10 @@ import {
 import { ChatSendButton } from "../chat-send-button";
 import { ChatSendControl } from "../chat-send-control";
 import { ChatDictationButton } from "../chat-dictation-button";
+import {
+  ChatEnhancePromptButton,
+  type ChatEnhancePromptButtonProps,
+} from "../chat-enhance-prompt-button";
 import { ContextWindowMeter } from "./context-window-meter";
 import CarretRightFillIcon from "#/icons/carret-right-fill.svg?react";
 import LessonPlanIcon from "#/icons/lesson-plan.svg?react";
@@ -71,6 +75,8 @@ interface ChatInputActionsProps {
   onDictationTranscript?: (text: string) => void;
   /** Tracks the text field's editability, not submit availability. */
   isDictationDisabled?: boolean;
+  /** Renders the "Enhance prompt" action when provided. */
+  promptEnhancement?: ChatEnhancePromptButtonProps;
   plusMenuActions?: ChatPlusMenuAction[];
 }
 
@@ -85,6 +91,7 @@ export function ChatInputActions({
   handleSubmit = () => {},
   onDictationTranscript,
   isDictationDisabled = false,
+  promptEnhancement,
   plusMenuActions,
 }: ChatInputActionsProps) {
   const { t } = useTranslation("openhands");
@@ -625,6 +632,9 @@ export function ChatInputActions({
           />
         )}
         <ContextWindowMeter />
+        {promptEnhancement && (
+          <ChatEnhancePromptButton {...promptEnhancement} />
+        )}
         {onDictationTranscript && (
           <ChatDictationButton
             onTranscript={onDictationTranscript}
