@@ -7,6 +7,7 @@ import type {
   CardSize,
   MetricCardRead,
   MetricCardReadResult,
+  MetricNotation,
   TableCardDeclaration,
   TableCell,
   TableColumn,
@@ -34,13 +35,28 @@ function cellValue(cell: TableCell) {
     : cell;
 }
 
-function cellLabel(cell: TableCell) {
+/**
+ * A cell's own text wins. A number is written with its column's display, and
+ * a column that declares none takes only the card's notation.
+ */
+function cellLabel(
+  cell: TableCell,
+  column: TableColumn | undefined,
+  notation: MetricNotation | undefined,
+  locale: string,
+) {
   if (typeof cell === "object" && cell !== null && "v" in cell && cell.f) {
     return cell.f;
   }
   const value = cellValue(cell);
   if (value === null || value === undefined || value === "") return DASH;
-  if (typeof value === "boolean") return String(value);
+  if (typeof value === "number" && column && isNumericColumn(column)) {
+    return formatMetric(
+      value,
+      { format: "number", notation, ...column.display },
+      locale,
+    );
+  }
   return String(value);
 }
 
@@ -364,7 +380,7 @@ export function TableMetricCard({
             <tbody>
               {visibleRows.map((row, rowIndex) => (
                 <tr
-                  key={`${rowIndex}-${cellLabel(row[0] ?? null)}`}
+                  key={`${rowIndex}-${String(cellValue(row[0] ?? null))}`}
                   data-muted={rowIsMuted(row, mutedIndex) || undefined}
                   className={cn(
                     "border-b border-border last:border-b-0",
@@ -375,7 +391,12 @@ export function TableMetricCard({
                     const cellIndex = allColumns.indexOf(column);
                     const cell = row[cellIndex] ?? null;
                     const href = cellHref(cell);
-                    const label = cellLabel(cell);
+                    const label = cellLabel(
+                      cell,
+                      column,
+                      declaration.display.notation,
+                      i18n.language,
+                    );
                     return (
                       <td
                         key={column.name}

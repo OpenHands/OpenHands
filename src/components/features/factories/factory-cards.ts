@@ -21,6 +21,7 @@ import type {
   MetricFooter,
   MetricFormat,
   MetricHeadline,
+  MetricNotation,
   MetricOperation,
   MetricWindow,
   OutcomeGrain,
@@ -175,6 +176,9 @@ const isMetricFormat = (value: unknown): value is MetricFormat =>
   value === "percent" ||
   value === "duration";
 
+const isMetricNotation = (value: unknown): value is MetricNotation =>
+  value === "compact" || value === "standard";
+
 const FOOTER_VALUES: readonly MetricFooter[] = [
   "count",
   "total",
@@ -277,6 +281,9 @@ function toMetricDeclaration(
         precision: card.display.precision,
       }),
       ...(card.display?.currency && { currency: card.display.currency }),
+      ...(isMetricNotation(card.display?.notation) && {
+        notation: card.display.notation,
+      }),
     },
     // A spec that names no sizes gets every size, as a table card does.
     sizes: (sizes.length ? sizes : SIZE_ORDER) as [CardSize, ...CardSize[]],
@@ -330,6 +337,9 @@ function toTableDeclaration(
         precision: card.display.precision,
       }),
       ...(card.display?.currency && { currency: card.display.currency }),
+      ...(isMetricNotation(card.display?.notation) && {
+        notation: card.display.notation,
+      }),
     },
     columns: outcome.columns ?? [],
     sizes: TABLE_CARD_SIZES,

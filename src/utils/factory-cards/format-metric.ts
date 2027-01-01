@@ -1,49 +1,41 @@
 import type { MetricCardDisplay } from "#/types/factory-cards";
+import { formatShortNumber } from "#/utils/format-short-number";
 
 const COMPACT_FROM = 10_000;
-const BILLION = 1e9;
 const DASH = "\u2014";
 
 /**
  * A missing value is an em dash, never 0. A duration picks its unit from
  * `unitLike` when given, so a change of 42 minutes beside 1.6h reads 0.7h.
+ * Without a declared `notation`, a number of 10,000 or more (10,000% for a
+ * percent) is written short.
  */
 export function formatMetric(
   value: number | null,
-  display: Pick<MetricCardDisplay, "format" | "precision" | "currency">,
+  display: Pick<
+    MetricCardDisplay,
+    "format" | "precision" | "currency" | "notation"
+  >,
   locale: string,
   unitLike?: number,
 ): string {
   if (value === null || !Number.isFinite(value)) return DASH;
-  const compact = Math.abs(value) >= COMPACT_FROM;
-  if (display.format === "percent") {
-    return new Intl.NumberFormat(locale, {
-      style: "percent",
-      maximumFractionDigits: display.precision ?? 1,
-    }).format(value);
-  }
-  if (display.format === "currency") {
-    return new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: display.currency ?? "USD",
-      notation: compact ? "compact" : "standard",
-      maximumFractionDigits: display.precision ?? 2,
-    }).format(value);
-  }
   if (display.format === "duration")
     return formatDuration(value, locale, unitLike ?? value);
-  if (!compact) {
-    return new Intl.NumberFormat(locale, {
-      maximumFractionDigits: display.precision ?? 2,
-    }).format(value);
-  }
-  // Compact counts keep three digits: 39.1M, 2.80B.
-  const digits = Math.abs(value) >= BILLION ? 2 : 1;
-  return new Intl.NumberFormat(locale, {
-    notation: "compact",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(value);
+  const percent = display.format === "percent";
+  const compact = display.notation
+    ? display.notation === "compact"
+    : Math.abs(percent ? value * 100 : value) >= COMPACT_FROM;
+  const fractionDigits = display.precision ?? (percent ? 1 : 2);
+  const style: Intl.NumberFormatOptions = percent
+    ? { style: "percent" }
+    : display.format === "currency"
+      ? { style: "currency", currency: display.currency ?? "USD" }
+      : {};
+  const options = { ...style, maximumFractionDigits: fractionDigits };
+  return compact
+    ? formatShortNumber(value, locale, options)
+    : new Intl.NumberFormat(locale, options).format(value);
 }
 
 /** Seconds as 45s, 16.0m, 1.6h or 2.5d. */

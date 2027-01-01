@@ -47,6 +47,9 @@ export type MetricFooter = "count" | "total" | "as_of" | "none";
 
 export type MetricFormat = "number" | "currency" | "percent" | "duration";
 
+/** `compact` writes 12.9k, `standard` writes every digit. Absent: by the size of the number. */
+export type MetricNotation = "compact" | "standard";
+
 export type MetricDirection = "up_is_good" | "down_is_good" | "neutral";
 
 export interface MetricCardDisplay {
@@ -63,6 +66,8 @@ export interface MetricCardDisplay {
   precision?: number;
   /** ISO 4217 code for `currency`. */
   currency?: string;
+  /** On a table card, the default for a numeric cell. */
+  notation?: MetricNotation;
   direction?: MetricDirection;
   /** Noun the denominator counts in a share bar's "x of y" line, for example "merged PRs". */
   denominatorUnit?: string;
@@ -104,6 +109,10 @@ export interface TableColumn {
   name: string;
   title?: string | null;
   type: TableColumnType;
+  /** How a numeric cell is written. What it leaves out falls back to the card's notation. */
+  display?: Partial<
+    Pick<MetricCardDisplay, "format" | "precision" | "currency" | "notation">
+  > | null;
 }
 
 export type TableCellValue = string | number | boolean | null;
@@ -140,7 +149,13 @@ export interface TableCardDeclaration {
   };
   display: Pick<
     MetricCardDisplay,
-    "title" | "description" | "format" | "unit" | "precision" | "currency"
+    | "title"
+    | "description"
+    | "format"
+    | "unit"
+    | "precision"
+    | "currency"
+    | "notation"
   >;
   columns: TableColumn[];
   rowStyle?: TableRowStyle;

@@ -24,6 +24,10 @@ describe("format-token-count", () => {
     it("promotes to the next unit when rounding reaches it", () => {
       expect(formatCompactTokenCount(999_999)).toBe("1.0M");
     });
+
+    it("writes a billion in billions, as a factory card does", () => {
+      expect(formatCompactTokenCount(2_800_000_000)).toBe("2.80B");
+    });
   });
 
   describe("getContextWindowUsagePercentage", () => {
