@@ -1,4 +1,9 @@
-import type { ComponentType, CSSProperties, ReactNode, SVGProps } from "react";
+import React, {
+  type ComponentType,
+  type CSSProperties,
+  type ReactNode,
+  type SVGProps,
+} from "react";
 import { Bot } from "lucide-react";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
 import SlackIcon from "#/icons/slack.svg?react";
@@ -56,6 +61,23 @@ export function McpLogoBadge({
     WHITE_SIMPLE_ICON_URL.test(entry.logoUrl)
       ? entry.logoUrl
       : undefined;
+  // A logo that fails to load (a CDN that dropped the mark) shows the same
+  // fallback as an entry without a logo, never an empty badge.
+  const [failedLogoUrl, setFailedLogoUrl] = React.useState<string | null>(null);
+  const logoFailed = !!entry?.logoUrl && failedLogoUrl === entry.logoUrl;
+  React.useEffect(() => {
+    // A CSS mask reports no load error, so probe the tinted mark's URL.
+    if (!tintedLogoUrl) return undefined;
+    const probe = new Image();
+    probe.onerror = () => setFailedLogoUrl(tintedLogoUrl);
+    probe.src = tintedLogoUrl;
+    return () => {
+      probe.onerror = null;
+    };
+  }, [tintedLogoUrl]);
+  const fallbackMark = fallback ?? (
+    <Bot className="h-5 w-5" strokeWidth={2.25} />
+  );
   return (
     <span
       aria-hidden="true"
@@ -84,6 +106,8 @@ export function McpLogoBadge({
     >
       {LocalLogoIcon ? (
         <LocalLogoIcon />
+      ) : logoFailed ? (
+        fallbackMark
       ) : tintedLogoUrl ? (
         <span
           data-testid="mcp-logo-tinted-mark"
@@ -97,13 +121,10 @@ export function McpLogoBadge({
           src={entry.logoUrl}
           alt={`${entry.name} logo`}
           className="h-full w-full object-contain mcp-logo-image-inset"
-          onError={(e) => {
-            const image = e.currentTarget;
-            image.style.display = "none";
-          }}
+          onError={() => setFailedLogoUrl(entry.logoUrl ?? null)}
         />
       ) : (
-        (fallback ?? <Bot className="h-5 w-5" strokeWidth={2.25} />)
+        fallbackMark
       )}
     </span>
   );
