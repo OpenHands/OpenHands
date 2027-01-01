@@ -1,3 +1,4 @@
+import React from "react";
 import { useTranslation } from "react-i18next";
 
 import { I18nKey } from "#/i18n/declaration";
@@ -69,7 +70,10 @@ function UnpreviewableFallback({ path }: { path: string }) {
  * load naturally. In `plain` mode we always show the raw bytes as text (or
  * a fallback message for binaries).
  */
-export function FileContentViewer({ path, viewMode }: FileContentViewerProps) {
+function FileContentViewerComponent({
+  path,
+  viewMode,
+}: FileContentViewerProps) {
   const { t } = useTranslation("openhands");
   const colorTheme = useColorTheme();
   const isLightTheme = COLOR_THEMES[colorTheme].appearance === "light";
@@ -234,3 +238,6 @@ export function FileContentViewer({ path, viewMode }: FileContentViewerProps) {
   // blank.
   return <UnpreviewableFallback path={path} />;
 }
+
+export const FileContentViewer = React.memo(FileContentViewerComponent);
+FileContentViewer.displayName = "FileContentViewer";

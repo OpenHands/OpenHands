@@ -157,4 +157,40 @@ Object.entries(LANGUAGES).forEach(([name, lang]) => {
   }
 });
 
+/**
+ * Upper bounds for synchronous Prism tokenization + React token-element trees.
+ * Beyond these limits `react-syntax-highlighter` creates tens of thousands of
+ * DOM `<span>` nodes (70k+ observed on large workspace files), blocking the
+ * main thread and inflating layout/paint/GC costs across the conversation.
+ */
+export const MAX_HIGHLIGHT_CHARS = 100_000;
+export const MAX_HIGHLIGHT_LINES = 1_500;
+export const MAX_HIGHLIGHT_LINE_LENGTH = 4_000;
+
+/**
+ * Returns `true` when `text` is too large or has a minified/single-line run
+ * too long for synchronous Prism tokenization to stay responsive.
+ * Uses a single allocation-free scan so large inputs bail out in O(1)/O(N).
+ */
+export function exceedsSyntaxHighlightBudget(text: string): boolean {
+  if (text.length > MAX_HIGHLIGHT_CHARS) {
+    return true;
+  }
+  let lines = 1;
+  let lineStart = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text.charCodeAt(index) === 10) {
+      if (index - lineStart > MAX_HIGHLIGHT_LINE_LENGTH) {
+        return true;
+      }
+      lines += 1;
+      if (lines > MAX_HIGHLIGHT_LINES) {
+        return true;
+      }
+      lineStart = index + 1;
+    }
+  }
+  return text.length - lineStart > MAX_HIGHLIGHT_LINE_LENGTH;
+}
+
 export { PrismLight as SyntaxHighlighter };

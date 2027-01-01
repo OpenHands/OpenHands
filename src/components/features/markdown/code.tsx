@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { ExtraProps } from "react-markdown";
 import { CopyableContentWrapper } from "#/components/shared/buttons/copyable-content-wrapper";
 import { cn } from "#/utils/utils";
 import { MermaidDiagram } from "./mermaid-diagram";
+import { exceedsSyntaxHighlightBudget } from "./syntax-highlighter";
 import { ThemedSyntaxHighlighter } from "./themed-syntax-highlighter";
 
 // See https://github.com/remarkjs/react-markdown?tab=readme-ov-file#use-custom-components-syntax-highlight
@@ -15,16 +16,48 @@ import { ThemedSyntaxHighlighter } from "./themed-syntax-highlighter";
  * only treats capitalized functions as components. It is exported as `code`
  * so the `components` map in markdown-renderer reads like the others.
  */
-function Code({
+function CodeComponent({
   children,
   className,
 }: React.ClassAttributes<HTMLElement> &
   React.HTMLAttributes<HTMLElement> &
   ExtraProps) {
   const match = /language-(\w+)/.exec(className || ""); // get the language
+  const language = match?.[1];
   const codeString = String(children).replace(/\n$/, "");
 
-  if (!match) {
+  const shouldHighlight = useMemo(
+    () => Boolean(language) && !exceedsSyntaxHighlightBudget(codeString),
+    [language, codeString],
+  );
+
+  const highlighted = useMemo(() => {
+    if (!language) {
+      return null;
+    }
+    if (!shouldHighlight) {
+      return (
+        <CopyableContentWrapper text={codeString}>
+          <pre className="bg-surface-raised text-foreground border border-surface-raised rounded p-code-block overflow-auto">
+            <code className={className}>{codeString}</code>
+          </pre>
+        </CopyableContentWrapper>
+      );
+    }
+    return (
+      <CopyableContentWrapper text={codeString}>
+        <ThemedSyntaxHighlighter
+          className="rounded-lg"
+          language={language}
+          PreTag="div"
+        >
+          {codeString}
+        </ThemedSyntaxHighlighter>
+      </CopyableContentWrapper>
+    );
+  }, [language, shouldHighlight, codeString, className]);
+
+  if (!language) {
     const isMultiline = String(children).includes("\n");
 
     if (!isMultiline) {
@@ -49,23 +82,14 @@ function Code({
     );
   }
 
-  const highlighted = (
-    <CopyableContentWrapper text={codeString}>
-      <ThemedSyntaxHighlighter
-        className="rounded-lg"
-        language={match?.[1]}
-        PreTag="div"
-      >
-        {codeString}
-      </ThemedSyntaxHighlighter>
-    </CopyableContentWrapper>
-  );
-
-  if (match[1] === "mermaid") {
+  if (language === "mermaid") {
     return <MermaidDiagram source={codeString} fallback={highlighted} />;
   }
 
   return highlighted;
 }
+
+const Code = React.memo(CodeComponent);
+Code.displayName = "Code";
 
 export { Code as code };

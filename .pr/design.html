@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR Design Doc: Memoize and Bound Synchronous Syntax Highlighting</title>
+<style>
+  :root{
+    --fg:#1a1a1a; --muted:#5a5a5a; --subtle:#8a8a82;
+    --bg:#fdfdfb; --card:#ffffff; --elevated:#f7f6f1;
+    --accent:#2b4eaa; --accent-soft:#e6ecfa;
+    --rule:#e2e2dc; --rule-strong:#bdbcb4;
+    --code-bg:#f3f1ec; --warn:#b25b0e; --ok:#2f7a3a; --crit:#a02020;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box} html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans)}
+  body{line-height:1.6;font-size:15.5px}
+  .wrap{display:grid;grid-template-columns:240px minmax(0,1fr);gap:44px;max-width:1160px;margin:0 auto;padding:32px 28px 88px}
+  nav.toc{position:sticky;top:24px;align-self:start;font-size:13px}
+  nav.toc h2{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+  nav.toc ol{list-style:none;padding:0;margin:0;counter-reset:toc}
+  nav.toc li{counter-increment:toc;margin:6px 0}
+  nav.toc li::before{content:counter(toc) ". ";color:var(--muted)}
+  nav.toc a{color:var(--fg);text-decoration:none} nav.toc a:hover{color:var(--accent)}
+  header.title{border-bottom:1px solid var(--rule);padding-bottom:20px;margin-bottom:26px}
+  header.title .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  header.title h1{font-size:30px;margin:6px 0 6px;letter-spacing:-.01em}
+  header.title .sub{color:var(--muted);max-width:760px;margin:0}
+  h2{font-size:21px;margin:40px 0 10px} h2 .num{color:var(--muted);font-weight:500;margin-right:8px}
+  code{font-family:var(--mono);font-size:.87em;background:var(--code-bg);padding:1px 5px;border-radius:3px}
+  table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+  th{font-weight:600;background:var(--code-bg)}
+  .callout{border-left:3px solid var(--accent);background:var(--accent-soft);padding:10px 14px;margin:14px 0;border-radius:0 4px 4px 0;font-size:14.5px}
+  .callout.warn{border-color:var(--warn);background:#fbf1e6}
+  .fig{margin:18px 0 22px}
+  .fig svg{display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--rule);border-radius:6px}
+  .fig figcaption{font-size:13px;color:var(--muted);margin-top:6px;text-align:center}
+  a.src{font-family:var(--mono);font-size:12px;color:var(--accent);text-decoration:none;border-bottom:1px dotted var(--accent)}
+  @media(max-width:760px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="toc">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#sec1">Bounding Prism DOM growth and memoizing renders</a></li>
+      <li><a href="#sec2">Shared highlight budget helper</a></li>
+      <li><a href="#sec3">Per-file behavioral delta</a></li>
+    </ol>
+  </nav>
+  <main>
+    <header class="title">
+      <div class="eyebrow">PR 2 of 7 &middot; Issue #20324</div>
+      <h1>Memoize and Bound Synchronous Syntax Highlighting</h1>
+      <p class="sub">
+        <code>HighlightedSourceView</code> accounted for 96% of React render time in the performance trace (3.03s across two renders, 73k DOM nodes, +134 MB heap churn). Wrapping the viewers in <code>React.memo</code>, hoisting style configs, and capping synchronous Prism tokenization prevents both multi-second re-renders and unbounded token-span DOM trees.
+      </p>
+    </header>
+
+    <div class="callout">
+      <strong>&#9733; Key takeaway:</strong> Normal files and code blocks render identically with Prism syntax highlighting (now memoized), while files/blocks exceeding <code>100,000</code> chars, <code>1,500</code> lines, or a <code>4,000</code>-char single line fall back cleanly to a plain <code>&lt;pre&gt;</code> (1 text node instead of 70k+ <code>&lt;span&gt;</code> nodes).
+      Sources: <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/d1ef8f9d100ee1bdfd3bf7265dbf078486ab35b6/src/components/features/markdown/syntax-highlighter.ts#L160-L195">syntax-highlighter.ts:160-195</a>,
+      <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/d1ef8f9d100ee1bdfd3bf7265dbf078486ab35b6/src/components/features/files-tab/highlighted-source-view.tsx#L1-L108">highlighted-source-view.tsx:1-108</a>.
+    </div>
+
+    <section id="sec1">
+      <h2><span class="num">1</span>Bounding Prism DOM growth and memoizing renders</h2>
+      <figure class="fig">
+        <svg viewBox="0 0 920 270" role="img" aria-labelledby="f1-t f1-d">
+          <title id="f1-t">Syntax highlighting path before vs after</title>
+          <desc id="f1-d">Before: every parent re-render runs PrismLight synchronously on any size file creating 70k+ spans. After: React.memo skips unchanged renders and exceedsSyntaxHighlightBudget routes huge files to plain pre.</desc>
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--subtle)"/></marker>
+            <marker id="arr-chg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--warn)"/></marker>
+            <marker id="arr-new" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--accent)"/></marker>
+            <linearGradient id="subj" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".10"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".02"/></linearGradient>
+            <style>
+              .panel{fill:var(--elevated);stroke:var(--rule);stroke-width:1}
+              .panel-after{fill:url(#subj);stroke:var(--accent);stroke-width:1.4}
+              .hd{font:700 12px var(--sans);fill:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+              .hd-a{font:700 12px var(--sans);fill:var(--accent);letter-spacing:.08em;text-transform:uppercase}
+              .existing{fill:var(--code-bg);stroke:var(--subtle);stroke-width:1.3;stroke-dasharray:5 3}
+              .new{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.8}
+              .ok{fill:#fff;stroke:var(--ok);stroke-width:1.5}
+              .t{font:700 12.5px var(--sans);fill:var(--fg)}
+              .tm{font:700 12.5px var(--sans);fill:var(--muted)}
+              .ta{font:700 12.5px var(--sans);fill:var(--accent)}
+              .d{font:11px var(--mono);fill:var(--subtle)}
+              .dg{font:600 11px var(--mono);fill:var(--ok)}
+              .edge{stroke:var(--subtle);stroke-width:1.5;stroke-dasharray:5 3;fill:none}
+              .edge-chg{stroke:var(--warn);stroke-width:1.8;stroke-dasharray:5 3;fill:none}
+              .edge-new{stroke:var(--accent);stroke-width:1.8;fill:none}
+            </style>
+          </defs>
+          <g>
+            <rect class="panel" x="14" y="14" width="435" height="242" rx="8"/>
+            <text class="hd" x="30" y="36">Before (9e276ba430)</text>
+            <rect class="existing" x="30" y="56" width="185" height="58" rx="6"/>
+            <text class="tm" x="122" y="79" text-anchor="middle">FileContentViewer</text>
+            <text class="d" x="122" y="97" text-anchor="middle">unmemoized</text>
+            <rect class="existing" x="30" y="144" width="185" height="58" rx="6"/>
+            <text class="tm" x="122" y="167" text-anchor="middle">HighlightedSourceView</text>
+            <text class="d" x="122" y="185" text-anchor="middle">inline style objs</text>
+            <rect class="existing" x="255" y="100" width="178" height="72" rx="6"/>
+            <text class="tm" x="344" y="124" text-anchor="middle">PrismLight (unbounded)</text>
+            <text class="d" x="344" y="142" text-anchor="middle">70k+ DOM &lt;span&gt;s</text>
+            <text class="d" x="344" y="158" text-anchor="middle">1.5s render + 700ms GC</text>
+            <path class="edge" d="M122,114 L122,144" marker-end="url(#arr)"/>
+            <path class="edge-chg" d="M215,173 L255,140" marker-end="url(#arr-chg)"/>
+          </g>
+          <g>
+            <rect class="panel-after" x="470" y="14" width="436" height="242" rx="8"/>
+            <text class="hd-a" x="486" y="36">After (d1ef8f9d10)</text>
+            <rect class="new" x="486" y="56" width="188" height="58" rx="6"/>
+            <text class="ta" x="580" y="79" text-anchor="middle">React.memo(Viewer)</text>
+            <text class="d" x="580" y="97" text-anchor="middle">skips unchanged renders</text>
+            <rect class="new" x="486" y="144" width="188" height="58" rx="6"/>
+            <text class="ta" x="580" y="167" text-anchor="middle">exceedsBudget(text)?</text>
+            <text class="d" x="580" y="185" text-anchor="middle">O(N) alloc-free scan</text>
+            <rect class="ok" x="712" y="56" width="178" height="62" rx="6"/>
+            <text class="t" x="801" y="79" text-anchor="middle">Within budget</text>
+            <text class="dg" x="801" y="98" text-anchor="middle">useMemo(PrismLight)</text>
+            <rect class="ok" x="712" y="146" width="178" height="62" rx="6"/>
+            <text class="t" x="801" y="169" text-anchor="middle">Over budget</text>
+            <text class="dg" x="801" y="188" text-anchor="middle">plain &lt;pre&gt; (1 node)</text>
+            <path class="edge-new" d="M580,114 L580,144" marker-end="url(#arr-new)"/>
+            <path class="edge-new" d="M674,162 L712,88" marker-end="url(#arr-new)"/>
+            <path class="edge-new" d="M674,178 L712,178" marker-end="url(#arr-new)"/>
+          </g>
+        </svg>
+        <figcaption>Fig 1 &middot; Unchanged renders bail out via <code>React.memo</code> + <code>useMemo</code>; oversized files skip Prism and render in a single <code>&lt;pre&gt;</code>.</figcaption>
+      </figure>
+    </section>
+
+    <section id="sec2">
+      <h2><span class="num">2</span>Shared highlight budget helper</h2>
+      <p>
+        <code>exceedsSyntaxHighlightBudget(text)</code> in <a class="src" href="https://github.com/DevinVinson/OpenHands/blob/d1ef8f9d100ee1bdfd3bf7265dbf078486ab35b6/src/components/features/markdown/syntax-highlighter.ts#L160-L195">syntax-highlighter.ts:160-195</a> enforces three thresholds without allocating a line array:
+      </p>
+      <table>
+        <thead><tr><th>Constant</th><th>Limit</th><th>Protects against</th></tr></thead>
+        <tbody>
+          <tr><td><code>MAX_HIGHLIGHT_CHARS</code></td><td><code>100_000</code></td><td>Large JSON/log/lock files inflating DOM + GC</td></tr>
+          <tr><td><code>MAX_HIGHLIGHT_LINES</code></td><td><code>1_500</code></td><td>Multi-thousand-line source files creating 50k+ line/token spans</td></tr>
+          <tr><td><code>MAX_HIGHLIGHT_LINE_LENGTH</code></td><td><code>4_000</code></td><td>Minified JS/CSS/JSON single lines triggering Prism regex stalls</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="sec3">
+      <h2><span class="num">3</span>Per-file behavioral delta</h2>
+      <table>
+        <thead><tr><th>File</th><th>Change</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/d1ef8f9d100ee1bdfd3bf7265dbf078486ab35b6/src/components/features/files-tab/highlighted-source-view.tsx">highlighted-source-view.tsx</a></td>
+            <td>Wrapped in <code>React.memo</code>, hoisted <code>customStyle</code>/<code>codeTagProps</code>/<code>lineNumberStyle</code>, memoized <code>SyntaxHighlighter</code>, and routed over-budget files to <code>file-content-viewer-plain</code>.</td>
+          </tr>
+          <tr>
+            <td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/d1ef8f9d100ee1bdfd3bf7265dbf078486ab35b6/src/components/features/files-tab/file-content-viewer.tsx">file-content-viewer.tsx</a></td>
+            <td>Wrapped in <code>React.memo</code> so unrelated <code>FilesTab</code> updates skip re-rendering the viewer.</td>
+          </tr>
+          <tr>
+            <td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/d1ef8f9d100ee1bdfd3bf7265dbf078486ab35b6/src/components/features/markdown/code.tsx">markdown/code.tsx</a></td>
+            <td>Wrapped in <code>React.memo</code>, memoized highlighted block, and falls back to plain <code>&lt;pre&gt;&lt;code&gt;</code> for over-budget fenced code blocks.</td>
+          </tr>
+          <tr>
+            <td><a class="src" href="https://github.com/DevinVinson/OpenHands/blob/d1ef8f9d100ee1bdfd3bf7265dbf078486ab35b6/src/components/features/chat/tool-visualizers/primitives/code-block.tsx">tool-visualizers/primitives/code-block.tsx</a></td>
+            <td>Wrapped in <code>React.memo</code>, hoisted static style props, memoized highlighted block, and added plain <code>&lt;pre&gt;</code> fallback when expanded tool output exceeds budget.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout warn">
+        <strong>&#9888; Follow-up note:</strong> A future virtualized or Monaco-backed viewer can re-enable syntax highlighting on huge files; this PR provides immediate, zero-dependency DOM &amp; CPU bounds without changing the visual appearance of normal files.
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

@@ -6,7 +6,7 @@ import { useWorkspaceFiles } from "#/hooks/query/use-workspace-files";
 import { openWorkspaceFile } from "#/services/canvas-ui";
 import { looksLikeWorkspaceFilePath, toFilesTabPath } from "#/utils/path-utils";
 import { cn } from "#/utils/utils";
-import { code as defaultCode } from "../markdown/code";
+import { code as DefaultCode } from "../markdown/code";
 import { anchor as defaultAnchor } from "../markdown/anchor";
 
 /** True while rendering Markdown descendants of an existing `<a>`. */
@@ -127,7 +127,7 @@ export function ChatCode(props: CodeProps) {
     );
   }
 
-  return defaultCode(props);
+  return <DefaultCode {...props} />;
 }
 
 /**
