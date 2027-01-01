@@ -242,4 +242,15 @@ describe("ModelSelector", () => {
       expect(group?.className).toContain("focus-within:ring-1");
     }
   });
+
+  it("lets the provider and model fields shrink to a narrow container", () => {
+    // A fieldset defaults to `min-width: min-content`, which kept these fields
+    // wider than the inline LLM modal on a phone and clipped their chevrons.
+    renderWithQuery(<ModelSelector />);
+
+    for (const testId of ["llm-provider-input", "llm-model-input"]) {
+      const fieldset = screen.getByTestId(testId).closest("fieldset");
+      expect(fieldset?.className).toContain("min-w-0");
+    }
+  });
 });
