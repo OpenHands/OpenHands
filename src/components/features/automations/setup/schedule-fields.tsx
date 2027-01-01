@@ -234,8 +234,12 @@ export function ScheduleFields({
               aria-label={t(I18nKey.AUTOMATION_SETUP$AT)}
               data-testid="automation-setup-datetime"
               type="datetime-local"
-              value={scheduleDateTime || defaultScheduleDateTimeLocal()}
-              onChange={(event) => setScheduleDateTime(event.target.value)}
+              value={scheduleDateTime.trim() || defaultScheduleDateTimeLocal()}
+              onChange={(event) =>
+                setScheduleDateTime(
+                  event.target.value.trim() || defaultScheduleDateTimeLocal(),
+                )
+              }
               className={cn(
                 formControlFieldClassName,
                 "w-(--automation-setup-datetime-width) min-w-0 max-w-full",

@@ -573,6 +573,69 @@ describe("AutomationSetupPanel", () => {
     );
   });
 
+  it("saves the displayed Once date after clearing the datetime input instead of daily 09:00", async () => {
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-once-cleared",
+    });
+    renderPanel();
+
+    await user.click(screen.getByTestId("automation-setup-frequency-once"));
+    const datetimeInput = screen.getByTestId(
+      "automation-setup-datetime",
+    ) as HTMLInputElement;
+    fireEvent.change(datetimeInput, { target: { value: "" } });
+
+    const displayed = datetimeInput.value;
+    const match = displayed.match(
+      /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/,
+    );
+    expect(match).not.toBeNull();
+    const expectedCron = `${Number(match![5])} ${Number(match![4])} ${Number(match![3])} ${Number(match![2])} *`;
+
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    await waitFor(() => {
+      expect(AutomationService.createAutomationDraft).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      vi.mocked(AutomationService.createAutomationDraft).mock.calls[0]?.[0]
+        ?.trigger,
+    ).toEqual({
+      type: "cron",
+      schedule: expectedCron,
+      timezone: "America/New_York",
+    });
+  });
+
+  it("saves an explicitly selected Once date as its matching cron expression", async () => {
+    const user = userEvent.setup();
+    vi.mocked(AutomationService.createAutomationDraft).mockResolvedValue({
+      id: "automation-once-explicit",
+    });
+    renderPanel();
+
+    await user.click(screen.getByTestId("automation-setup-frequency-once"));
+    const datetimeInput = screen.getByTestId("automation-setup-datetime");
+    fireEvent.change(datetimeInput, {
+      target: { value: "2027-03-15T14:30" },
+    });
+
+    await user.click(screen.getByTestId("automation-setup-create"));
+
+    await waitFor(() => {
+      expect(AutomationService.createAutomationDraft).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      vi.mocked(AutomationService.createAutomationDraft).mock.calls[0]?.[0]
+        ?.trigger,
+    ).toEqual({
+      type: "cron",
+      schedule: "30 14 15 3 *",
+      timezone: "America/New_York",
+    });
+  });
+
   it("switches between prompt and custom, and reveals plugin fields on the prompt page", async () => {
     const user = userEvent.setup();
     renderPanel();
