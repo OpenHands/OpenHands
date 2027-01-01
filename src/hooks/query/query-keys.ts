@@ -108,6 +108,15 @@ export const SKILL_CATALOG_QUERY_KEYS = {
   all: ["skill-catalog"] as const,
 } as const;
 
+/** The workspace skill list, scoped to the backend that serves it. */
+export const SKILLS_QUERY_KEYS = {
+  list: (
+    backendId: string,
+    orgId: string | null | undefined,
+    projectDir: string | null,
+  ) => ["skills", backendId, orgId ?? null, projectDir] as const,
+} as const;
+
 export const PROVIDER_CONNECTIONS_QUERY_KEYS = {
   all: ["provider-connections"] as const,
 } as const;
