@@ -4,13 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
-import { useActiveBackend } from "#/contexts/active-backend-context";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
-import {
-  experimentalFeaturesQueryKey,
-  useIsExperimentalFeatureEnabled,
-} from "#/hooks/query/use-experimental-features";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { I18nKey } from "#/i18n/declaration";
 import { useEventStore } from "#/stores/use-event-store";
@@ -23,8 +18,6 @@ import {
 } from "#/components/features/chat/message-reactions";
 import { formControlMultilineFieldClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
-
-export const ASK_USER_EXPERIMENTAL_FEATURE = "ask_user";
 
 export const DecisionCard = React.memo(function DecisionCard({
   askId,
@@ -43,10 +36,6 @@ export const DecisionCard = React.memo(function DecisionCard({
   const { t } = useTranslation("openhands");
   const { conversationId } = useOptionalConversationId();
   const { data: conversation } = useActiveConversation();
-  const { backend } = useActiveBackend();
-  const enabled = useIsExperimentalFeatureEnabled(
-    ASK_USER_EXPERIMENTAL_FEATURE,
-  );
   const queryClient = useQueryClient();
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState(false);
@@ -70,8 +59,7 @@ export const DecisionCard = React.memo(function DecisionCard({
       : undefined;
   const answeredInChat = closing && isMessageEvent(closing);
   const pending = !closing && !saved;
-  const canAnswer =
-    pending && enabled && !planner && !readOnly && !!conversationId;
+  const canAnswer = pending && !planner && !readOnly && !!conversationId;
 
   const submit = async (optionIndex?: number) => {
     if (
@@ -119,11 +107,6 @@ export const DecisionCard = React.memo(function DecisionCard({
       void queryClient.invalidateQueries({
         queryKey: ["conversation-history", conversationId],
       });
-      if (error instanceof HttpError && error.status === 409) {
-        void queryClient.invalidateQueries({
-          queryKey: experimentalFeaturesQueryKey(backend),
-        });
-      }
     } finally {
       inFlight.current = false;
       setSending(false);
@@ -242,9 +225,7 @@ export const DecisionCard = React.memo(function DecisionCard({
                     ? I18nKey.ASK_USER$SUPERSEDED
                     : planner
                       ? I18nKey.ASK_USER$PLANNER
-                      : readOnly
-                        ? I18nKey.ASK_USER$WAITING
-                        : I18nKey.ASK_USER$DISABLED,
+                      : I18nKey.ASK_USER$WAITING,
             )}
           </p>
           {answer && reactions.visible && (

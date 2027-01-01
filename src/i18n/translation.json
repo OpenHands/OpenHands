@@ -107,24 +107,6 @@
     "ca": "Aquesta pregunta ja no està pendent.",
     "id": "Pertanyaan ini tidak lagi menunggu jawaban."
   },
-  "ASK_USER$DISABLED": {
-    "en": "Decision cards are off. You can still answer in chat.",
-    "ja": "決定カードはオフです。チャットで回答できます。",
-    "zh-CN": "决策卡片已关闭。你仍可在聊天中回答。",
-    "zh-TW": "決策卡片已關閉。你仍可在聊天中回答。",
-    "ko-KR": "결정 카드가 꺼져 있습니다. 채팅에서 답변할 수 있습니다.",
-    "no": "Beslutningskort er av. Du kan fortsatt svare i chatten.",
-    "it": "Le schede decisionali sono disattivate. Puoi rispondere in chat.",
-    "pt": "Os cartões de decisão estão desativados. Você ainda pode responder no chat.",
-    "es": "Las tarjetas de decisión están desactivadas. Puedes responder en el chat.",
-    "ar": "بطاقات القرار معطلة. لا يزال بإمكانك الإجابة في المحادثة.",
-    "fr": "Les cartes de décision sont désactivées. Vous pouvez répondre dans la discussion.",
-    "tr": "Karar kartları kapalı. Sohbette yanıt verebilirsiniz.",
-    "de": "Entscheidungskarten sind aus. Du kannst weiterhin im Chat antworten.",
-    "uk": "Картки рішень вимкнено. Ви можете відповісти в чаті.",
-    "ca": "Les targetes de decisió estan desactivades. Pots respondre al xat.",
-    "id": "Kartu keputusan dinonaktifkan. Anda tetap dapat menjawab di obrolan."
-  },
   "ASK_USER$WAITING": {
     "en": "Waiting for an answer.",
     "ja": "回答を待っています。",
