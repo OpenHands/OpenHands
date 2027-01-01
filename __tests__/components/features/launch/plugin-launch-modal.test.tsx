@@ -773,6 +773,46 @@ describe("automation mode preflight", () => {
     expect(input.tagName).toBe("TEXTAREA");
     expect(input).toHaveValue("a\nb");
   });
+
+  it("renders schema fields that have no default and includes required fields when filled", async () => {
+    const user = userEvent.setup();
+    renderModal([{ source: "github:org/recipe" }], {
+      mode: "automation",
+      preflight: {
+        ...cronPreflight,
+        fields: [
+          {
+            key: "count",
+            type: "integer",
+            label: "Count",
+            required: true,
+          },
+          {
+            key: "note",
+            type: "string",
+            label: "Note",
+            required: false,
+          },
+        ],
+      },
+    });
+
+    const countInput = screen.getByTestId("plugin-0-param-count");
+    expect(countInput).toHaveAttribute("type", "number");
+    expect(countInput).toHaveValue(null);
+    expect(screen.getByText("Count *")).toBeInTheDocument();
+    expect(screen.getByTestId("plugin-0-param-note")).toHaveValue("");
+
+    await user.type(countInput, "3");
+    await user.click(screen.getByTestId("trust-checkbox"));
+    await user.click(screen.getByTestId("start-conversation-button"));
+
+    expect(mockOnInstallAutomation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: { count: 3 },
+      }),
+    );
+  });
 });
 
 describe("plugin-launch-plugin-section", () => {
