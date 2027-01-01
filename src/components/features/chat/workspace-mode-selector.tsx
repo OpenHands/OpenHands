@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
 import type { BackendKind } from "#/api/backend-registry/types";
@@ -10,6 +11,7 @@ import {
   type WorkspaceModeChoice,
 } from "#/utils/workspace-mode";
 import { cn } from "#/utils/utils";
+import { clampLeftToViewport } from "#/hooks/use-popover-fixed-placement";
 import { ComboboxCaretInline } from "#/ui/combobox-caret";
 import { Divider } from "#/ui/divider";
 import {
@@ -54,6 +56,8 @@ export function WorkspaceModeSelector({
   const { t } = useTranslation("openhands");
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuOffset, setMenuOffset] = useState(0);
   const label = t(getWorkspaceModeI18nKey(value, backendKind));
   const isIconOnly = displayMode === "icon-only";
 
@@ -84,6 +88,30 @@ export function WorkspaceModeSelector({
 
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);
+  }, [open]);
+
+  // The menu opens from the chip's left edge. When the chip sits far enough
+  // right (next to the workspace chip at phone width), shift the menu left so
+  // it stays inside the viewport. Measured from the anchor, not the menu, so
+  // the shift does not feed back into the next measurement.
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuOffset(0);
+      return undefined;
+    }
+
+    const measure = () => {
+      const container = containerRef.current;
+      const menu = menuRef.current;
+      if (!container || !menu) return;
+      const anchorLeft = container.getBoundingClientRect().left;
+      const menuWidth = menu.getBoundingClientRect().width;
+      setMenuOffset(clampLeftToViewport(anchorLeft, menuWidth) - anchorLeft);
+    };
+
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
   }, [open]);
 
   useEffect(() => {
@@ -128,9 +156,15 @@ export function WorkspaceModeSelector({
 
       {open ? (
         <div
+          ref={menuRef}
           role="menu"
           data-testid={`${testId}-menu`}
-          className="absolute bottom-full left-0 z-50 mb-1.5 w-64 rounded-xl border border-border bg-overlay p-1.5 text-xs text-foreground shadow-lg"
+          style={
+            {
+              "--workspace-mode-menu-left": `${menuOffset}px`,
+            } as CSSProperties
+          }
+          className="absolute bottom-full left-(--workspace-mode-menu-left) z-50 mb-1.5 w-64 rounded-xl border border-border bg-overlay p-1.5 text-xs text-foreground shadow-lg"
         >
           <div className="px-2 py-1 menu-caption-text font-semibold uppercase tracking-wide text-muted">
             {t(I18nKey.CHAT$ENVIRONMENT_LABEL)}
