@@ -293,9 +293,11 @@ export async function validateLocalBackend(
   backend: Pick<Backend, "host" | "apiKey">,
   timeout: number,
 ): Promise<string | null> {
+  // Pass "" (not null) when keyless so getAgentServerClientOptions does not
+  // fall back to the active local backend's session API key.
   const clientOptions = getAgentServerClientOptions({
     host: backend.host,
-    sessionApiKey: backend.apiKey || null,
+    sessionApiKey: backend.apiKey ?? "",
     timeout,
   });
 
