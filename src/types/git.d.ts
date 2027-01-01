@@ -1,6 +1,6 @@
 import { Provider } from "#/types/settings";
 
-interface GitHubErrorReponse {
+interface GitHubErrorResponse {
   message: string;
   documentation_url: string;
   status: number;

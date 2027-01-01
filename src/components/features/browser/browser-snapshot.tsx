@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 
-interface BrowserSnaphsotProps {
+interface BrowserSnapshotProps {
   src: string;
 }
 
-export function BrowserSnapshot({ src }: BrowserSnaphsotProps) {
+export function BrowserSnapshot({ src }: BrowserSnapshotProps) {
   const { t } = useTranslation("openhands");
 
   return (
