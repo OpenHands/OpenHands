@@ -258,6 +258,48 @@ describe("automatic content-editable resizing", () => {
     expect(scenario.editable?.element.style.overflowY).toBe("hidden");
   });
 
+  it("avoids redundant style writes when an empty composer is already at minimum height", () => {
+    const scenario = createHookScenario({
+      height: 20,
+      minHeight: 20,
+      text: "",
+    });
+    scenario.editable!.element.style.overflowY = "hidden";
+    scenario.animationFrames.flushAll();
+
+    const setPropertySpy = vi.spyOn(
+      scenario.editable!.element.style,
+      "setProperty",
+    );
+
+    act(() => scenario.result.current.smartResize());
+    scenario.animationFrames.flushAll();
+
+    expect(setPropertySpy).not.toHaveBeenCalled();
+  });
+
+  it("writes the resolved height once without an intermediate restore write", () => {
+    const scenario = createHookScenario({
+      height: 20,
+      scrollHeight: 80,
+      minHeight: 20,
+      maxHeight: 120,
+    });
+    scenario.editable!.element.style.overflowY = "hidden";
+    const setPropertySpy = vi.spyOn(
+      scenario.editable!.element.style,
+      "setProperty",
+    );
+
+    scenario.animationFrames.flushAll();
+
+    const heightWrites = setPropertySpy.mock.calls
+      .filter(([prop]) => prop === "height")
+      .map(([, val]) => val);
+    expect(heightWrites).toEqual(["auto"]);
+    expect(scenario.editable!.element.style.height).toBe("80px");
+  });
+
   it("resizes without a height callback", () => {
     const scenario = createHookScenario({
       callbacks: false,

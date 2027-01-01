@@ -75,13 +75,13 @@ export function getClipboardFiles(clipboardData: DataTransfer): File[] {
   return fromItems;
 }
 /**
- * Check if contentEditable element is truly empty
+ * Check if contentEditable element is truly empty without forcing layout.
  */
 export const isContentEmpty = (element: HTMLDivElement | null): boolean => {
   if (!element) {
     return true;
   }
-  const text = element.innerText || element.textContent || "";
+  const text = element.textContent ?? "";
   return text.trim() === "";
 };
 
@@ -123,7 +123,7 @@ export const clearFileInput = (element: HTMLInputElement | null): void => {
  * Ensure cursor stays visible when content is scrollable
  */
 export const ensureCursorVisible = (element: HTMLElement | null): void => {
-  if (!element) {
+  if (!element || element.style.overflowY === "hidden") {
     return;
   }
 
