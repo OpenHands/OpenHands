@@ -1,7 +1,10 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import type { IntegrationCatalogEntry } from "@openhands/extensions/integrations";
-import { InstallServerModal } from "#/components/features/mcp-page";
+import {
+  CustomServerEditor,
+  InstallServerModal,
+} from "#/components/features/mcp-page";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { ConfirmationModal } from "#/components/shared/modals/confirmation-modal";
 import { useNavigation } from "#/context/navigation-context";
@@ -90,6 +93,7 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
   const [selectedName, setSelectedName] = React.useState(ALL_MARKETPLACES);
   const [mcpTarget, setMcpTarget] = React.useState<McpTarget | null>(null);
   const [showAddModal, setShowAddModal] = React.useState(false);
+  const [showCustomEditor, setShowCustomEditor] = React.useState(false);
   const [confirmRemove, setConfirmRemove] = React.useState(false);
   const [confirmTrust, setConfirmTrust] = React.useState(false);
 
@@ -178,15 +182,28 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
     <>
       <MarketplaceHeader
         action={
-          <BrandButton
-            type="button"
-            variant="secondary"
-            testId="marketplace-add-button"
-            className="flex-shrink-0 whitespace-nowrap"
-            onClick={() => setShowAddModal(true)}
-          >
-            {t(I18nKey.MARKETPLACES$ADD_BUTTON)}
-          </BrandButton>
+          <div className="flex flex-shrink-0 gap-2">
+            {/* Customize is just the Marketplace with the switch on, so
+                the custom-server entry from the MCP page lives here too. */}
+            <BrandButton
+              type="button"
+              variant="secondary"
+              testId="mcp-add-custom-server"
+              className="whitespace-nowrap"
+              onClick={() => setShowCustomEditor(true)}
+            >
+              {t(I18nKey.MCP$ADD_CUSTOM)}
+            </BrandButton>
+            <BrandButton
+              type="button"
+              variant="secondary"
+              testId="marketplace-add-button"
+              className="whitespace-nowrap"
+              onClick={() => setShowAddModal(true)}
+            >
+              {t(I18nKey.MARKETPLACES$ADD_BUTTON)}
+            </BrandButton>
+          </div>
         }
       />
 
@@ -254,6 +271,14 @@ export function ServerMarketplace({ marketplaces }: ServerMarketplaceProps) {
             name: mcpTarget.name,
           }}
           onClose={() => setMcpTarget(null)}
+        />
+      )}
+
+      {showCustomEditor && (
+        <CustomServerEditor
+          server={{ id: "", type: "sse" }}
+          existingServers={mcpServers}
+          onClose={() => setShowCustomEditor(false)}
         />
       )}
 
