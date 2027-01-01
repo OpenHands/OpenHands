@@ -86,6 +86,10 @@ jobs:
         if: matrix.full_checks
         run: npm test
 
+      - name: Test Windows
+        if: matrix.name == 'windows'
+        run: npm run test:windows
+
       - name: Build app
         run: npm run build
 
