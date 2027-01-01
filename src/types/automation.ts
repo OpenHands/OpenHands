@@ -416,6 +416,7 @@ export interface FactoryInstalledMetricCard {
     unit?: string | null;
     precision?: number | null;
     currency?: string | null;
+    notation?: string | null;
   } | null;
   sizes?: string[] | null;
   default_view?: {

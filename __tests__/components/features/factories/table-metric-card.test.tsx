@@ -27,6 +27,7 @@ import type {
   MetricCardRead,
   TableCardDeclaration,
   TableCell,
+  TableColumn,
 } from "#/types/factory-cards";
 
 const columns = [
@@ -405,6 +406,85 @@ const barWidths = () =>
         "--table-bar-share",
       ),
     );
+
+describe("TableMetricCard number cells", () => {
+  const usageColumns: TableColumn[] = [
+    { name: "member", title: "Member", type: "string" },
+    { name: "tokens", title: "Tokens", type: "integer" },
+    {
+      name: "cost",
+      title: "Cost",
+      type: "number",
+      display: { format: "currency", currency: "USD" },
+    },
+    {
+      name: "calls",
+      title: "Calls",
+      type: "integer",
+      display: { notation: "standard" },
+    },
+  ];
+  const usageRead = (usageRows: TableCell[][]): MetricCardRead => ({
+    ...tableRead(),
+    result: {
+      type: "table",
+      columns: usageColumns,
+      rows: usageRows,
+      totalRows: usageRows.length,
+      snapshotAt: "2026-12-18T13:10:00Z",
+      headline: null,
+      window: { label: "7d", until: "2026-12-19T09:00:00Z" },
+    },
+  });
+  const renderUsage = (
+    usageRows: TableCell[][],
+    display: TableCardDeclaration["display"] = declaration.display,
+  ) =>
+    render(
+      <MemoryRouter basename="/canvas" initialEntries={["/canvas/factories"]}>
+        <TableMetricCard
+          declaration={{ ...declaration, display, columns: usageColumns }}
+          size="full"
+          title={display.title}
+          state={{ status: "read", read: usageRead(usageRows) }}
+        />
+      </MemoryRouter>,
+    );
+
+  it("writes a large number short, a currency with its cents, and a column's standard notation in full", () => {
+    // Act
+    renderUsage([["ada", 787_454_899, 0, 12_345]]);
+
+    // Assert
+    const row = screen.getByText("ada").closest("tr") as HTMLElement;
+    expect(
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["ada", "787.5M", "$0.00", "12,345"]);
+  });
+
+  it("takes the card's notation for a column that declares none", () => {
+    // Act
+    renderUsage([["ada", 4_321, 0.5, 12_345]], {
+      ...declaration.display,
+      notation: "compact",
+    });
+
+    // Assert
+    const row = screen.getByText("ada").closest("tr") as HTMLElement;
+    expect(within(row).getByText("4.3k")).toBeInTheDocument();
+    expect(within(row).getByText("12,345")).toBeInTheDocument();
+  });
+
+  it("keeps the display text a cell sends", () => {
+    // Act
+    renderUsage([["ada", { v: 787_454_899, f: "about 790M" }, 0, 1]]);
+
+    // Assert
+    expect(screen.getByText("about 790M")).toBeInTheDocument();
+  });
+});
 
 describe("TableMetricCard compact rows", () => {
   it("scales each bar to the column's largest value, largest row first", () => {

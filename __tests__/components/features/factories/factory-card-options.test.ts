@@ -268,6 +268,73 @@ describe("an installed metric card's options", () => {
     if (found?.kind !== "metric") throw new Error("extra");
     return found;
   };
+  it("carries a declared notation to a metric card and a table card", () => {
+    // Arrange
+    const withNotation: Factory = {
+      ...factory,
+      metric_cards: [
+        {
+          id: "tokens",
+          type: "metric",
+          title: "Tokens",
+          query: { key: "merged_prs", operation: "sum" },
+          display: { notation: "compact" },
+        },
+        {
+          id: "usage",
+          type: "table",
+          title: "Usage",
+          query: { key: "usage" },
+          display: { notation: "standard" },
+        },
+        {
+          id: "odd",
+          type: "metric",
+          title: "Odd",
+          query: { key: "merged_prs", operation: "sum" },
+          display: { notation: "short" },
+        },
+      ],
+      outcome_keys: {
+        merged_prs: { kind: "flow" },
+        usage: {
+          type: "json",
+          shape: "table.v1",
+          columns: [
+            {
+              name: "tokens",
+              type: "integer",
+              display: { notation: "compact" },
+            },
+          ],
+        },
+      },
+    };
+
+    // Act
+    const cards = factoryCardsFor(withNotation);
+
+    // Assert
+    const displays = Object.fromEntries(
+      cards.flatMap((card) =>
+        card.kind === "metric" || card.kind === "table"
+          ? [[card.id, card.declaration.display.notation]]
+          : [],
+      ),
+    );
+    expect(displays).toMatchObject({
+      tokens: "compact",
+      usage: "standard",
+      odd: undefined,
+    });
+    const usage = cards.find((card) => card.id === "usage");
+    expect(usage?.kind === "table" && usage.declaration.columns[0]).toEqual({
+      name: "tokens",
+      type: "integer",
+      display: { notation: "compact" },
+    });
+  });
+
   const offered = (
     card: MetricFactoryCard,
     saved?: Partial<MetricCardView>,
