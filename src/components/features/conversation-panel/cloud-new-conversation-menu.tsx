@@ -255,14 +255,13 @@ export function CloudNewConversationMenu({
 
   const showPopover = open && (!useFixedPlacement || fixedBox !== null);
 
-  const fixedStyle: React.CSSProperties | undefined =
+  const fixedStyle =
     useFixedPlacement && fixedBox
-      ? {
-          position: "fixed",
-          top: fixedBox.top,
-          left: fixedBox.left,
-          width: fixedBox.width,
-        }
+      ? ({
+          "--cloud-menu-top": `${fixedBox.top}px`,
+          "--cloud-menu-left": `${fixedBox.left}px`,
+          "--cloud-menu-width": `${fixedBox.width}px`,
+        } as React.CSSProperties)
       : undefined;
 
   return (
@@ -284,8 +283,9 @@ export function CloudNewConversationMenu({
           data-testid={popoverTestId}
           className={cn(
             NEW_CONVERSATION_DROPDOWN_SURFACE,
-            !useFixedPlacement &&
-              cn("absolute top-full mt-0", popoverClassName),
+            useFixedPlacement
+              ? "fixed top-(--cloud-menu-top) left-(--cloud-menu-left) w-(--cloud-menu-width)"
+              : cn("absolute top-full mt-0", popoverClassName),
           )}
           style={fixedStyle}
         >
@@ -365,7 +365,7 @@ export function CloudNewConversationMenu({
             )}
             {isError && (
               <li
-                className="px-2 py-2 text-sm text-danger dark:text-[#F87171]"
+                className="px-2 py-2 text-sm text-danger dark:text-repository-menu-error-dark"
                 data-testid="cloud-repo-error"
               >
                 {t(I18nKey.HOME$FAILED_TO_LOAD_REPOSITORIES)}
