@@ -10,6 +10,10 @@ can reach it from anywhere via a browser.
 > machine that holds production credentials**, and lock it down before exposing
 > it to the public internet.
 
+## Container image architecture
+
+The all-in-one `ghcr.io/openhands/agent-canvas` image is published for `linux/arm64` and `linux/amd64`, including ARM64 hosts such as OCI Ampere A1 VMs. See the [Docker instructions](../README.md) for running the image and configuring persistent volumes.
+
 ## Quickstart
 
 1. **Provision a machine** — a cloud VM or dedicated hardware (Mac Mini, NUC, etc.)
