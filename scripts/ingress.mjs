@@ -47,7 +47,7 @@ import {
 function parseArgs() {
   const args = process.argv.slice(2);
   const config = {
-    port: 8000,
+    port: undefined,
     host: null,
     routes: {},
     defaultBackend: null,
@@ -161,7 +161,12 @@ function buildConfig(args, env = process.env) {
   }
 
   return {
-    port: args.port || parseInt(env.INGRESS_PORT, 10) || 8000,
+    port:
+      args.port !== undefined
+        ? args.port
+        : Number.isNaN(parseInt(env.INGRESS_PORT, 10))
+          ? 8000
+          : parseInt(env.INGRESS_PORT, 10),
     host: resolveBindHost({ flag: args.host, env: env.INGRESS_HOST }),
     routes,
     defaultBackend: args.defaultBackend || env.INGRESS_DEFAULT || null,
