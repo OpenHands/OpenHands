@@ -380,4 +380,46 @@ describe("FileContentViewer", () => {
       act(() => applyColorTheme(DEFAULT_COLOR_THEME));
     }
   });
+
+  it("distinguishes 401/403 access-denied responses from 404 file-not-found responses", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    });
+
+    const { unmount } = renderViewer("secret.html");
+
+    expect(
+      await screen.findByTestId("file-content-viewer-error"),
+    ).toHaveTextContent("FILES$ACCESS_DENIED_ERROR");
+    unmount();
+
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    });
+
+    renderViewer("missing.html");
+
+    expect(
+      await screen.findByTestId("file-content-viewer-error"),
+    ).toHaveTextContent("Failed to read missing.html: 404");
+  });
+
+  it("shows access-denied when workspace-session authentication fails with 401", async () => {
+    useWorkspaceSessionMock.mockReturnValue({
+      data: null,
+      isLoading: false,
+      isError: true,
+      error: Object.assign(new Error("Unauthorized"), { status: 401 }),
+    });
+
+    renderViewer("report.html");
+
+    expect(
+      await screen.findByTestId("file-content-viewer-error"),
+    ).toHaveTextContent("FILES$ACCESS_DENIED_ERROR");
+  });
 });

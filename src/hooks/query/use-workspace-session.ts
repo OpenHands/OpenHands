@@ -43,6 +43,48 @@ export interface WorkspaceSession {
  * callers can gate iframe / img rendering on a definite "the cookie is
  * set" signal rather than guessing.
  */
+export interface WorkspaceSessionQueryParams {
+  conversationId: string;
+  conversationUrl?: string | null;
+  sessionApiKey?: string | null;
+}
+
+/**
+ * Shared TanStack Query options for minting or reusing the cookie-authenticated
+ * workspace static-asset session for a specific conversation.
+ */
+export function getWorkspaceSessionQueryOptions({
+  conversationId,
+  conversationUrl,
+  sessionApiKey,
+}: WorkspaceSessionQueryParams) {
+  return {
+    queryKey: [
+      "workspace-session",
+      conversationId,
+      conversationUrl,
+      sessionApiKey,
+    ] as const,
+    queryFn: async (): Promise<WorkspaceSession> => {
+      const workspace = new RemoteWorkspace(
+        getAgentServerClientOptions({
+          conversationUrl,
+          sessionApiKey,
+        }),
+      );
+      const baseUrl = await workspace.startWorkspaceSession(conversationId);
+      return { baseUrl };
+    },
+    // The cookie is sticky; minting it once per page-load is plenty.
+    staleTime: Infinity,
+    gcTime: Infinity,
+    // No auto-retry: a 401 here means the session API key isn't valid for
+    // this conversation, which won't fix itself on a second POST. The
+    // user can re-trigger by reloading or switching conversation.
+    retry: false,
+  };
+}
+
 export function useWorkspaceSession(): {
   data: WorkspaceSession | null;
   isLoading: boolean;
@@ -60,30 +102,12 @@ export function useWorkspaceSession(): {
   const enabled = runtimeIsReady && !!conversationId && isLocal;
 
   const query = useQuery<WorkspaceSession>({
-    queryKey: [
-      "workspace-session",
-      conversationId,
+    ...getWorkspaceSessionQueryOptions({
+      conversationId: conversationId ?? "",
       conversationUrl,
       sessionApiKey,
-    ],
-    queryFn: async () => {
-      const workspace = new RemoteWorkspace(
-        getAgentServerClientOptions({
-          conversationUrl,
-          sessionApiKey,
-        }),
-      );
-      const baseUrl = await workspace.startWorkspaceSession(conversationId!);
-      return { baseUrl };
-    },
+    }),
     enabled,
-    // The cookie is sticky; minting it once per page-load is plenty.
-    staleTime: Infinity,
-    gcTime: Infinity,
-    // No auto-retry: a 401 here means the session API key isn't valid for
-    // this conversation, which won't fix itself on a second POST. The
-    // user can re-trigger by reloading or switching conversation.
-    retry: false,
   });
 
   return {

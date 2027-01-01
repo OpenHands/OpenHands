@@ -83,6 +83,11 @@ describe("path-utils", () => {
       expect(looksLikeWorkspaceFilePath("test.md")).toBe(true);
       expect(looksLikeWorkspaceFilePath("src/app.ts")).toBe(true);
       expect(looksLikeWorkspaceFilePath("docs/guide.md:12")).toBe(true);
+      expect(looksLikeWorkspaceFilePath("report.html")).toBe(true);
+      expect(looksLikeWorkspaceFilePath("bundle.zip")).toBe(true);
+      expect(looksLikeWorkspaceFilePath("dist/archive.tar.gz")).toBe(true);
+      expect(looksLikeWorkspaceFilePath("charts/summary.png")).toBe(true);
+      expect(looksLikeWorkspaceFilePath("exports/data.csv")).toBe(true);
     });
 
     it("rejects non-path dotted tokens, versions, MIME types, and URLs", () => {

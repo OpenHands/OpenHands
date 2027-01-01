@@ -13,6 +13,7 @@ import {
 } from "#/services/canvas-ui";
 import { useConversationStore } from "#/stores/conversation-store";
 import { useFilesTabStore } from "#/stores/files-tab-store";
+import { useWorkspaceMutationCounter } from "#/stores/use-workspace-mutation-counter";
 import type { CanvasUIAction } from "#/types/agent-server/core";
 import { isCanvasUIActionEvent } from "#/types/agent-server/type-guards";
 import {
@@ -187,12 +188,13 @@ describe("openWorkspaceFile", () => {
     });
   });
 
-  it("delegates to navigate_to_file with the active conversation", () => {
+  it("delegates to navigate_to_file with the active conversation and bumps the workspace mutation counter", () => {
     ConversationService.setCurrentConversation({
       id: "conv-1",
       workspace: { working_dir: "/Users/me/project" },
     } as never);
     setConversationState("conv-1", { selectedTab: "terminal" });
+    useWorkspaceMutationCounter.setState({ count: 3 });
 
     openWorkspaceFile("/Users/me/project/test.md");
 
@@ -202,6 +204,7 @@ describe("openWorkspaceFile", () => {
     expect(useFilesTabStore.getState().selectedConversationId).toBe("conv-1");
     expect(useFilesTabStore.getState().openPaths).toEqual(["test.md"]);
     expect(getConversationState("conv-1").selectedTab).toBe("files");
+    expect(useWorkspaceMutationCounter.getState().count).toBe(4);
   });
 });
 
