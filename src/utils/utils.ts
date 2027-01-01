@@ -211,7 +211,7 @@ export const getGitProviderBaseUrl = (
   // DevOps is the exception: its connection `host` holds the organization, not
   // an instance, and OpenHands serves dev.azure.com only.
   if (host && host.trim() !== "" && gitProvider !== "azure_devops") {
-    return host.startsWith("http") ? host : `https://${host}`;
+    return /^https?:\/\//i.test(host) ? host : `https://${host}`;
   }
 
   // Fall back to defaults

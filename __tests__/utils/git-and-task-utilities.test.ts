@@ -64,8 +64,7 @@ describe("getGitProviderBaseUrl", () => {
   it.each([
     "https://git.example.com",
     "http://git.example.com",
-    // `startsWith("http")` also accepts these; they must pass through
-    // unchanged rather than being prefixed a second time.
+    "HTTPS://git.example.com:8443",
     "https://git.example.com:8443/base",
   ])("uses the already-schemed host %s verbatim", (host) => {
     expect(getGitProviderBaseUrl("github", host)).toBe(host);
@@ -216,6 +215,16 @@ describe("constructRepositoryUrl", () => {
       expect(constructRepositoryUrl(provider, repositoryName)).toBe(expected);
     },
   );
+
+  it("uses HTTPS for a GitLab hostname starting with http", () => {
+    expect(
+      constructRepositoryUrl(
+        "gitlab",
+        "acme/tools",
+        "http-gitlab.example.com:8443",
+      ),
+    ).toBe("https://http-gitlab.example.com:8443/acme/tools");
+  });
 
   it("uses the projects/repos layout for Bitbucket Data Center", () => {
     expect(

@@ -14,7 +14,7 @@ export interface LocalGitInfo {
   repository: string | null;
   branch: string | null;
   provider: Provider | null;
-  /** Browsable host of the origin remote, e.g. `gitlab.example.com`. */
+  /** Web host of the remote, including its port or explicit HTTP scheme. */
   host: string | null;
   remoteUrl: string | null;
 }
@@ -71,15 +71,14 @@ async function probeGitInfo(
 
   const parsedRemote = parseGitRemoteUrl(remoteUrl);
   const host = parsedRemote?.host ?? null;
-  const provider =
-    parsedRemote?.provider ??
-    (host
+  const configured =
+    host && !parsedRemote?.provider
       ? await GitProviderItemsService.detectConfiguredProvider(host)
-      : null);
+      : null;
   return {
     repository: parsedRemote?.repository ?? null,
-    provider,
-    host,
+    provider: parsedRemote?.provider ?? configured?.provider ?? null,
+    host: configured?.host ?? host,
     remoteUrl: remoteUrl || null,
     branch,
   };
