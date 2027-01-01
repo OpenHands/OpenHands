@@ -10,7 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { groupAlive, privatePurgeAllowed } from "./lib/process-groups.mjs";
+import {
+  groupAlive,
+  privatePurgeAllowed,
+  signalGroup,
+} from "./lib/process-groups.mjs";
 
 function fixture(rows) {
   const root = mkdtempSync(join(tmpdir(), "oh-process-groups-"));
@@ -269,6 +273,50 @@ test("malformed process metadata cannot authorize cleanup", () => {
   } finally {
     f.clean();
   }
+});
+
+test("a group signal reports the races a caller cannot avoid and rethrows the rest", () => {
+  const calls = [];
+  assert.equal(
+    signalGroup(77, "SIGTERM", {
+      kill: (pid, signal) => calls.push([pid, signal]),
+    }),
+    true,
+  );
+  assert.deepEqual(calls, [[-77, "SIGTERM"]]);
+  // A group that exited after its liveness check, and a member the caller may
+  // not signal, both leave the group's fate to groupAlive().
+  for (const code of ["ESRCH", "EPERM"]) {
+    assert.equal(
+      signalGroup(77, "SIGKILL", {
+        kill: () => {
+          throw Object.assign(new Error(`kill ${code}`), { code });
+        },
+      }),
+      false,
+      code,
+    );
+  }
+  assert.throws(
+    () =>
+      signalGroup(77, "SIGTERM", {
+        kill: () => {
+          throw Object.assign(new Error("bad signal"), { code: "EINVAL" });
+        },
+      }),
+    /bad signal/,
+  );
+});
+
+test("a group signal refuses an invalid group id before delivering anything", () => {
+  const calls = [];
+  const kill = (...args) => calls.push(args);
+  // Zero and one coerce into the caller's own group and a user-wide broadcast;
+  // a negative id becomes an arbitrary single pid. None is a process group.
+  for (const pgid of [0, 1, -5, null, undefined, NaN]) {
+    assert.equal(signalGroup(pgid, "SIGKILL", { kill }), false, String(pgid));
+  }
+  assert.deepEqual(calls, []);
 });
 
 test("private purge and claim release require a stopped group and every port closed", () => {
