@@ -7,6 +7,7 @@
 // contributor guidance and several script JSDocs. This test fails when those
 // references drift from the central pin so the next bump cannot silently leave
 // docs behind.
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,6 +70,30 @@ describe("docs/example references stay in sync with config/defaults.json", () =>
     expect(src).toContain(`"openhands-workspace (>=${agentServerVersion})"`);
     expect(src).toContain(
       `">=${agentServerVersion}", "==${agentServerVersion}", "(>=${agentServerVersion})", "~=${agentServerVersion}"`,
+    );
+  });
+});
+
+// The README instructs `docker exec`, whose shell only sees the image
+// environment: variables the entrypoint sets for itself (like `STATE_DIR`) are
+// empty there, so the documented path must not depend on them.
+describe("documented session-key path works from docker exec", () => {
+  it("resolves to an absolute path without entrypoint-only variables", () => {
+    const readme = read("README.md");
+    const match = readme.match(
+      /docker exec <container> sh -c 'cat "([^"]+api-key\.txt)"'/,
+    );
+    expect(match).not.toBeNull();
+    const documentedPath = match![1];
+
+    const result = spawnSync(
+      "sh",
+      ["-c", `HOME=/home/openhands; printf '%s' "${documentedPath}"`],
+      { encoding: "utf-8", env: { PATH: process.env.PATH ?? "" } },
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(
+      "/home/openhands/.openhands/agent-canvas/api-key.txt",
     );
   });
 });
