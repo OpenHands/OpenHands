@@ -98,6 +98,49 @@ manage the volume out of band; otherwise the chart uses the
 `StatefulSet`'s `volumeClaimTemplates` (recommended — data survives pod
 rescheduling and image upgrades).
 
+### Using Azure Files SSD (NFS 4.1) on AKS
+
+On Azure Kubernetes Service (AKS), you can back `persistence` with a `ReadWriteMany` **Azure Files SSD Provisioned v2 (`PremiumV2_LRS`, NFS 4.1)** volume via the built-in `file.csi.azure.com` CSI driver so `~/workspace` survives cross-node rescheduling without RWO disk detach/attach delays.
+
+> [!IMPORTANT]
+> Because the default configuration stores the automation **SQLite** database under `~/.openhands` on the same PVC, configure an external PostgreSQL database via `config.automationDbUrl` whenever using an NFS/RWX backend such as Azure Files.
+
+1. Create an NFS 4.1 `StorageClass` (requires AKS 1.35+ / Azure Files CSI driver `v1.35.0+` for Provisioned v2; on earlier AKS versions, use `skuName: Premium_LRS` and omit `provisionedIops` / `provisionedBandwidth`):
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: azurefiles-agent-nfs-v2
+provisioner: file.csi.azure.com
+parameters:
+  skuName: PremiumV2_LRS
+  protocol: nfs
+  provisionedIops: "10000"
+  provisionedBandwidth: "250"
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+allowVolumeExpansion: true
+mountOptions:
+  - nconnect=4
+  - noatime
+  - actimeo=30
+```
+
+2. Point the chart at the `StorageClass` with `ReadWriteMany` and an external Postgres `automationDbUrl`:
+
+```yaml
+persistence:
+  enabled: true
+  storageClassName: azurefiles-agent-nfs-v2
+  accessModes:
+    - ReadWriteMany
+  size: 100Gi
+
+config:
+  automationDbUrl: postgresql+asyncpg://user:pass@postgres/agentcanvas
+```
+
 ## RBAC
 
 RBAC is **off by default** — the pod runs under its own ServiceAccount
