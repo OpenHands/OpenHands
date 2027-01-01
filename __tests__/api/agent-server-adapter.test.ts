@@ -902,6 +902,7 @@ describe("toAppConversation", () => {
         {
           modelName: "agent-model",
           accumulatedCost: 1.5,
+          hasUnpricedUsage: false,
           usage: {
             prompt_tokens: 100,
             completion_tokens: 20,
@@ -912,6 +913,7 @@ describe("toAppConversation", () => {
         {
           modelName: "condenser-model",
           accumulatedCost: 0.5,
+          hasUnpricedUsage: false,
           usage: {
             prompt_tokens: 40,
             completion_tokens: 10,
