@@ -1,6 +1,5 @@
 import type {
   MetricsSnapshot,
-  RuntimeConversationInfo,
   RuntimeConversationStats,
   TokenUsage,
   UsageBreakdownEntry,
@@ -134,10 +133,4 @@ export function combineUsageMetrics(
     accumulated_token_usage: combinedTokenUsage,
     usage_breakdown: buildUsageBreakdown(stats.usage_to_metrics),
   };
-}
-
-export function getCombinedMetrics(
-  conversationInfo: RuntimeConversationInfo,
-): MetricsSnapshot {
-  return combineUsageMetrics(conversationInfo.stats);
 }
