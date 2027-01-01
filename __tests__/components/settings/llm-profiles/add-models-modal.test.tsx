@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import userEvent from "@testing-library/user-event";
 import React from "react";
@@ -234,6 +234,15 @@ describe("AddModelsModal", () => {
     // by the selected connection.
     expect(screen.getByText("gpt-4o-mini")).toBeInTheDocument();
     expect(screen.queryByText("openai/gpt-4o-mini")).not.toBeInTheDocument();
+    // The full id stays available as the row's title tooltip and as the
+    // checkbox's name.
+    expect(screen.getByText("gpt-4o-mini")).toHaveAttribute(
+      "title",
+      "openai/gpt-4o-mini",
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "openai/gpt-4o-mini" }),
+    ).toBeInTheDocument();
     // No per-row name editor.
     expect(
       screen.queryByTestId("add-models-name-openai/gpt-4o-mini"),
@@ -582,6 +591,88 @@ describe("AddModelsModal", () => {
     await userEvent.click(screen.getByTestId("add-models-select-all"));
     expect(screen.getByTestId("add-models-submit")).toHaveTextContent(
       "Add 3 profiles",
+    );
+  });
+
+  it("names each model checkbox after its model so clicking the name toggles it", async () => {
+    renderModal(null);
+    await chooseOpenAI();
+    await screen.findByTestId("add-models-row-openai/gpt-4o-mini");
+
+    // Every row is reachable by its full model id, never as an unnamed box,
+    // and the "Select all" box keeps its own separate name.
+    const checkbox = screen.getByRole("checkbox", {
+      name: "openai/gpt-4o-mini",
+    });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(4);
+    expect(checkbox).toBe(
+      screen.getByTestId("add-models-check-openai/gpt-4o-mini"),
+    );
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select all" })).toBe(
+      screen.getByTestId("add-models-select-all"),
+    );
+
+    // The name is part of the click target.
+    await userEvent.click(screen.getByText("gpt-4o-mini"));
+    expect(checkbox).toBeChecked();
+    expect(screen.getByTestId("add-models-submit")).toHaveTextContent(
+      "Add 1 profiles",
+    );
+
+    await userEvent.click(screen.getByText("gpt-4o-mini"));
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByTestId("add-models-submit")).toHaveTextContent(
+      "Add 0 profiles",
+    );
+  });
+
+  it("keeps the row's Saved and Failed marks out of the checkbox names", async () => {
+    vi.mocked(ProfilesService.saveProfile)
+      .mockResolvedValueOnce({ name: "a", message: "ok" })
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce({ name: "c", message: "ok" });
+    renderModal();
+    await screen.findByTestId("add-models-row-openai/gpt-4o");
+    await userEvent.click(screen.getByTestId("add-models-submit"));
+
+    // The marks render inside their rows, outside the labelled control, and
+    // each checkbox keeps its plain model-id name once the run has settled.
+    for (const [model, mark] of [
+      ["openai/gpt-4o", "Saved"],
+      ["openai/gpt-4o-mini", "Failed"],
+    ] as const) {
+      const row = screen.getByTestId(`add-models-row-${model}`);
+      expect(within(row).getByText(mark)).toBeInTheDocument();
+      expect(
+        (within(row).getByRole("checkbox", { name: model }) as HTMLInputElement)
+          .checked,
+      ).toBe(true);
+    }
+  });
+
+  it("tells checkboxes with the same visible name apart by full model id", async () => {
+    // Two providers can list the same model, which renders the same visible
+    // name twice. Each checkbox stays individually addressable by its full id.
+    const multiProviderModels: LLMModelPage = {
+      items: [
+        model("openai", "shared-model", true),
+        model("other", "shared-model", true),
+      ],
+      next_page_id: null,
+    };
+    vi.mocked(ConfigService.searchModels).mockResolvedValue(
+      multiProviderModels,
+    );
+    renderModal();
+    await screen.findByTestId("add-models-row-openai/shared-model");
+
+    expect(screen.getAllByText("shared-model")).toHaveLength(2);
+    expect(screen.getByRole("checkbox", { name: "openai/shared-model" })).toBe(
+      screen.getByTestId("add-models-check-openai/shared-model"),
+    );
+    expect(screen.getByRole("checkbox", { name: "other/shared-model" })).toBe(
+      screen.getByTestId("add-models-check-other/shared-model"),
     );
   });
 
