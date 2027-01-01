@@ -335,7 +335,6 @@ describe("LlmSettingsScreen", () => {
           auth_type: "subscription",
           model: "gpt-5.6-luna",
           subscription_vendor: "openai",
-          temperature: null,
         },
       },
     });

@@ -316,7 +316,7 @@ describe("sdk settings schema helpers", () => {
     });
   });
 
-  it("resets fields outside the selected view back to schema defaults", () => {
+  it("keeps dirty values from every view instead of resetting out-of-view fields", () => {
     const schema = structuredClone(BASE_SETTINGS.agent_settings_schema!);
     schema.sections[0].fields.push({
       key: "llm.timeout",
@@ -356,40 +356,26 @@ describe("sdk settings schema helpers", () => {
       "llm.litellm_extra_body": true,
     };
 
-    expect(
-      buildSdkSettingsPayloadForView(schema, values, dirty, "basic"),
-    ).toEqual({
-      llm: {
-        model: "anthropic/claude-sonnet-4-20250514",
-        timeout: 30,
-        litellm_extra_body: {},
-      },
-      verification: { critic_enabled: true, critic_mode: "finish_and_message" },
-      mcp_config: null,
-    });
-
-    expect(
-      buildSdkSettingsPayloadForView(schema, values, dirty, "advanced"),
-    ).toEqual({
-      llm: {
-        model: "anthropic/claude-sonnet-4-20250514",
-        timeout: 90,
-        litellm_extra_body: {},
-      },
-      verification: { critic_enabled: true, critic_mode: "finish_and_message" },
-      mcp_config: null,
-    });
-
-    expect(
-      buildSdkSettingsPayloadForView(schema, values, dirty, "all"),
-    ).toEqual({
+    const expectedPayload = {
       llm: {
         model: "anthropic/claude-sonnet-4-20250514",
         timeout: 90,
         litellm_extra_body: { metadata: { tier: "sample" } },
       },
       verification: { critic_enabled: true, critic_mode: "all_actions" },
-    });
+    };
+
+    expect(
+      buildSdkSettingsPayloadForView(schema, values, dirty, "basic"),
+    ).toEqual(expectedPayload);
+
+    expect(
+      buildSdkSettingsPayloadForView(schema, values, dirty, "advanced"),
+    ).toEqual(expectedPayload);
+
+    expect(
+      buildSdkSettingsPayloadForView(schema, values, dirty, "all"),
+    ).toEqual(expectedPayload);
   });
 
   describe("isValidSettingsSchema", () => {
@@ -1167,7 +1153,7 @@ describe("sdk settings schema helpers", () => {
       ).toEqual({});
     });
 
-    it("resets an out-of-view field with no default to null", () => {
+    it("keeps an out-of-view dirty field with no default as-is", () => {
       const field = getMockField({
         key: "optional",
         default: undefined,
@@ -1181,7 +1167,7 @@ describe("sdk settings schema helpers", () => {
           { optional: true },
           "basic",
         ),
-      ).toEqual({ optional: null });
+      ).toEqual({ optional: "changed" });
     });
   });
 
