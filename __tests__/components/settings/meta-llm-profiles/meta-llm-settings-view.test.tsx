@@ -614,6 +614,36 @@ describe("MetaLlmSettingsView", () => {
     expect(screen.getByTestId("meta-profile-set-active")).toBeDisabled();
   });
 
+  it("closes the actions menu when its trigger is clicked again", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MetaLlmSettingsView />);
+    const trigger = screen.getByTestId("meta-profile-menu-trigger-balanced");
+
+    await user.click(trigger);
+    expect(screen.getByTestId("meta-profile-actions-menu")).toBeInTheDocument();
+    await user.click(trigger);
+
+    expect(
+      screen.queryByTestId("meta-profile-actions-menu"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("moves focus through the actions menu and back to its trigger", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MetaLlmSettingsView />);
+    const trigger = screen.getByTestId("meta-profile-menu-trigger-balanced");
+
+    await user.click(trigger);
+    expect(screen.getByTestId("meta-profile-edit")).toHaveFocus();
+
+    // "balanced" is active, so its disabled Set active item is skipped.
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByTestId("meta-profile-delete")).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
+  });
+
   it("renders the Run-at-conversation-start toggle disabled when no meta-profile is active", () => {
     vi.mocked(useMetaProfilesHook.useMetaProfiles).mockReturnValue({
       data: { meta_profiles: [], active_meta_profile: null },

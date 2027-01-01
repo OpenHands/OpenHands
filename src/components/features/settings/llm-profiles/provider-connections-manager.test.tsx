@@ -204,6 +204,29 @@ describe("ProviderConnectionsManager", () => {
     expect(onAddModels).toHaveBeenCalledWith(connection);
   });
 
+  it("moves focus into the connection menu and back to its trigger", async () => {
+    const user = userEvent.setup();
+    renderWith(
+      <ProviderConnectionsManager
+        connections={[connection]}
+        linkedCountById={{}}
+        isLoading={false}
+        onAddModels={vi.fn()}
+        loadError={null}
+      />,
+    );
+    const trigger = screen.getByTestId("provider-connection-menu-trigger");
+
+    await user.click(trigger);
+    expect(screen.getByTestId("provider-connection-add-models")).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByTestId("provider-connection-actions-menu"),
+    ).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
   it("shows supported providers in the edit-connection selector", async () => {
     const user = userEvent.setup();
 
