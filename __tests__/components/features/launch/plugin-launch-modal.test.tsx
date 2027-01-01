@@ -802,3 +802,57 @@ describe("plugin-launch-plugin-section", () => {
     });
   });
 });
+
+describe("automation mode number fields seeded from a launch link", () => {
+  const countField: SchemaFormField = {
+    key: "count",
+    type: "integer",
+    label: "Count",
+    required: false,
+  };
+
+  function renderWithLinkCount(count: unknown) {
+    renderModal(
+      [{ source: "/plugins/qaf19b", parameters: { greeting: "hi", count } }],
+      { mode: "automation", preflight: { fields: [countField] } },
+    );
+  }
+
+  async function install(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByTestId("trust-checkbox"));
+    await user.click(screen.getByTestId("start-conversation-button"));
+    expect(mockOnInstallAutomation).toHaveBeenCalledTimes(1);
+    return (mockOnInstallAutomation.mock.calls[0][0] as PluginSpec[])[0]
+      .parameters;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("drops a non-numeric link value that the number input cannot show", async () => {
+    const user = userEvent.setup();
+    renderWithLinkCount("x");
+
+    expect(screen.getByTestId("plugin-0-param-count")).toHaveValue(null);
+    expect(await install(user)).toStrictEqual({ greeting: "hi" });
+  });
+
+  it("shows a numeric-string link value and sends it as a number", async () => {
+    const user = userEvent.setup();
+    renderWithLinkCount("5");
+
+    expect(screen.getByTestId("plugin-0-param-count")).toHaveValue(5);
+    expect(await install(user)).toStrictEqual({ greeting: "hi", count: 5 });
+  });
+
+  it("omits the value when the user clears a typed number", async () => {
+    const user = userEvent.setup();
+    renderWithLinkCount("x");
+
+    const input = screen.getByTestId("plugin-0-param-count");
+    await user.type(input, "7");
+    await user.clear(input);
+    expect(await install(user)).toStrictEqual({ greeting: "hi" });
+  });
+});

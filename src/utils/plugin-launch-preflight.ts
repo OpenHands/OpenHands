@@ -125,6 +125,35 @@ export function stripEmptyConfigValues(
 }
 
 /**
+ * Coerce URL-pre-encoded values for number and integer schema fields to what
+ * the number input can show: a numeric string becomes a number, and a value
+ * the input would render as empty (e.g. "x", or a fraction for an integer
+ * field) is dropped. Otherwise the form looks empty while the create request
+ * still sends the hidden value (OpenHands#20831). Enum fields render a select
+ * that shows any value, so they are left unchanged.
+ */
+export function coerceNumberSchemaValues(
+  parameters: Record<string, unknown>,
+  fields: SchemaFormField[],
+): Record<string, unknown> {
+  const coerced: Record<string, unknown> = { ...parameters };
+  for (const field of fields) {
+    const value = coerced[field.key];
+    if (field.type !== "number" && field.type !== "integer") continue;
+    if (field.options || value === undefined || typeof value === "number") {
+      continue;
+    }
+    const parsed =
+      typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+    const valid =
+      Number.isFinite(parsed) &&
+      (field.type === "number" || Number.isInteger(parsed));
+    coerced[field.key] = valid ? parsed : undefined;
+  }
+  return coerced;
+}
+
+/**
  * Stable template id for install dedupe: repeated badge clicks return the
  * existing automation (HTTP 200) instead of creating a duplicate. Uses
  * positional slots rather than a `/`-joined path so values containing `/`

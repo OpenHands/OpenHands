@@ -4,9 +4,11 @@ import type { PluginSpec } from "#/api/conversation-service/agent-server-convers
 import {
   applySchemaDefaults,
   buildCronTrigger,
+  coerceNumberSchemaValues,
   configSchemaToFormFields,
   pluginSpecTemplateId,
   stripEmptyConfigValues,
+  type SchemaFormField,
 } from "./plugin-launch-preflight";
 
 function makePreflight(
@@ -203,5 +205,45 @@ describe("buildCronTrigger", () => {
   it("returns null without a cron suggestion", () => {
     expect(buildCronTrigger(null, "x", "UTC")).toBeNull();
     expect(buildCronTrigger({ type: "event" }, "x", "UTC")).toBeNull();
+  });
+});
+
+describe("coerceNumberSchemaValues", () => {
+  const fields: SchemaFormField[] = [
+    { key: "count", type: "integer", label: "count", required: false },
+    { key: "ratio", type: "number", label: "ratio", required: false },
+    { key: "name", type: "string", label: "name", required: false },
+  ];
+
+  it("converts numeric strings to numbers for number and integer fields", () => {
+    expect(
+      coerceNumberSchemaValues({ count: "5", ratio: "0.5", name: "7" }, fields),
+    ).toStrictEqual({ count: 5, ratio: 0.5, name: "7" });
+  });
+
+  it("drops values a number input cannot show", () => {
+    expect(
+      coerceNumberSchemaValues({ count: "x", ratio: "", name: "x" }, fields),
+    ).toStrictEqual({ count: undefined, ratio: undefined, name: "x" });
+  });
+
+  it("drops a fractional value for an integer field", () => {
+    expect(
+      coerceNumberSchemaValues({ count: "2.5", ratio: 2.5 }, fields),
+    ).toStrictEqual({ count: undefined, ratio: 2.5 });
+  });
+
+  it("keeps a numeric enum value for the select to show", () => {
+    const enumField: SchemaFormField = {
+      key: "priority",
+      type: "integer",
+      label: "priority",
+      required: false,
+      options: ["1", "2"],
+      enumValues: [1, 2],
+    };
+    expect(
+      coerceNumberSchemaValues({ priority: "high" }, [enumField]),
+    ).toStrictEqual({ priority: "high" });
   });
 });
