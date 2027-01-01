@@ -17,7 +17,19 @@ interface UseResolvedWorkspacesResult {
    */
   parents: LocalWorkspaceParent[];
   isLoading: boolean;
+  /**
+   * True when the workspace list request or an explicitly saved parent scan
+   * failed. Excludes best-effort implicit dev probes (such as `/projects`) so
+   * callers do not show false scan warnings on platforms where those paths do
+   * not exist.
+   */
   isError: boolean;
+  /**
+   * True when any discovery query failed, including best-effort implicit
+   * parent probes. Callers should check this before assuming the resolved list
+   * is complete enough to discard a persisted workspace selection.
+   */
+  hasDiscoveryError: boolean;
   error: unknown;
 }
 
@@ -57,22 +69,26 @@ export function useResolvedWorkspaces(): UseResolvedWorkspacesResult {
     error: listError,
   } = useLocalWorkspaces();
   const workspacesUnsupported = isAgentServerVersionError(listError);
+  const hasWorkspacesData = data !== undefined;
   const workspaces = data?.workspaces ?? [];
   const storedParents = data?.workspaceParents ?? [];
 
   // Merge stored parents with the implicit ones, deduping on path so a
-  // user-added `/projects` doesn't trigger a second query.
+  // user-added `/projects` doesn't trigger a second query. Wait until the
+  // workspace list loads so unsupported agent servers are never probed.
   const workspaceParents = useMemo(() => {
     const seen = new Set(storedParents.map((p) => p.path));
     // Filter out implicit parents that conflict with user-added ones (by path)
     // so custom names/ids are preserved.
     const implicitParents =
-      INCLUDE_IMPLICIT_WORKSPACE_PARENTS && !workspacesUnsupported
+      INCLUDE_IMPLICIT_WORKSPACE_PARENTS &&
+      hasWorkspacesData &&
+      !workspacesUnsupported
         ? IMPLICIT_WORKSPACE_PARENTS
         : [];
     const extras = implicitParents.filter((p) => !seen.has(p.path));
     return extras.length === 0 ? storedParents : [...storedParents, ...extras];
-  }, [storedParents, workspacesUnsupported]);
+  }, [storedParents, hasWorkspacesData, workspacesUnsupported]);
 
   const parentQueries = useQueries({
     queries: workspacesUnsupported
@@ -86,7 +102,14 @@ export function useResolvedWorkspaces(): UseResolvedWorkspacesResult {
   });
 
   const isLoading = isLoadingList || parentQueries.some((q) => q.isLoading);
-  const isError = isErrorList || parentQueries.some((q) => q.isError);
+  // Implicit dev-mode parents (appended after `storedParents`) are best-effort
+  // probes such as `/projects` that fail on Windows; only errors from the list
+  // endpoint or explicitly saved parents should surface as a scan error, while
+  // any failed discovery query keeps persisted selections from being discarded.
+  const isError =
+    isErrorList ||
+    parentQueries.some((q, index) => index < storedParents.length && q.isError);
+  const hasDiscoveryError = isError || parentQueries.some((q) => q.isError);
 
   // Stable string fingerprint that changes whenever any parent's subdir
   // results change. Avoids spreading timestamps into the `useMemo` deps,
@@ -131,6 +154,7 @@ export function useResolvedWorkspaces(): UseResolvedWorkspacesResult {
     parents: workspaceParents,
     isLoading,
     isError,
+    hasDiscoveryError,
     error: listError,
   };
 }

@@ -76,15 +76,17 @@ mockUseIsCreatingConversation.mockReturnValue(false);
 function renderForm({
   workspaces = [],
   workspaceParents = [],
+  onConfirm,
 }: {
   workspaces?: LocalWorkspace[];
   workspaceParents?: LocalWorkspaceParent[];
+  onConfirm?: (workspace: LocalWorkspace) => void;
 } = {}) {
   vi.spyOn(WorkspacesService, "listWorkspaces").mockResolvedValue({
     workspaces,
     workspaceParents,
   });
-  return render(<WorkspaceSelectionForm />, {
+  return render(<WorkspaceSelectionForm onConfirm={onConfirm} />, {
     wrapper: ({ children }) => (
       <QueryClientProvider
         client={
@@ -352,6 +354,7 @@ describe("WorkspaceSelectionForm (server-backed workspaces)", () => {
     expect(screen.getByTestId("workspace-status-message")).toHaveTextContent(
       "HOME$WORKSPACES_UNSUPPORTED_AGENT_SERVER",
     );
+    expect(mockSearchSubdirectories).not.toHaveBeenCalled();
   });
 
   it("Add Workspace dispatches addWorkspaces to the agent-server", async () => {
@@ -716,6 +719,221 @@ describe("WorkspaceSelectionForm (server-backed workspaces)", () => {
     expect(addParentsSpy).toHaveBeenCalledWith([
       { id: "/Users/me/dev", name: "dev", path: "/Users/me/dev" },
     ]);
+  });
+
+  it("omits the scan warning when a saved parent loads and the implicit /projects probe fails", async () => {
+    // Arrange
+    const savedParent = {
+      id: String.raw`C:\Users\me\dev`,
+      name: "dev",
+      path: String.raw`C:\Users\me\dev`,
+    };
+    const childPath = String.raw`C:\Users\me\dev\alpha`;
+    const onConfirm = vi.fn();
+    mockSearchSubdirectories.mockImplementation(async (path: string) => {
+      if (path === savedParent.path) {
+        return {
+          items: [{ name: "alpha", path: childPath }],
+          next_page_id: null,
+        };
+      }
+      if (path === "/projects") {
+        throw new Error("Path must be absolute");
+      }
+      return { items: [], next_page_id: null };
+    });
+    renderForm({ workspaceParents: [savedParent], onConfirm });
+    const user = userEvent.setup();
+
+    // Act
+    const menu = await openWorkspaceDropdown(user);
+    await user.click(await within(menu).findByText("alpha"));
+    await user.click(screen.getByTestId("workspace-launch-button"));
+
+    // Assert
+    expect(
+      screen.queryByTestId("workspace-status-message"),
+    ).not.toBeInTheDocument();
+    expect(onConfirm).toHaveBeenCalledWith({
+      id: childPath,
+      name: "alpha",
+      path: childPath,
+      parentPath: savedParent.path,
+    });
+  });
+
+  it("omits the scan warning when no saved parents exist and the implicit /projects probe fails", async () => {
+    // Arrange
+    mockSearchSubdirectories.mockRejectedValue(
+      new Error("Path must be absolute"),
+    );
+    renderForm({ workspaceParents: [] });
+
+    // Act
+    const dropdown = await screen.findByTestId("workspace-dropdown");
+    await waitFor(() => expect(dropdown).not.toBeDisabled());
+    await waitFor(() =>
+      expect(mockSearchSubdirectories).toHaveBeenCalledWith(
+        "/projects",
+        undefined,
+      ),
+    );
+
+    // Assert
+    expect(
+      screen.queryByTestId("workspace-status-message"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the scan warning when an explicitly saved parent fails while keeping healthy parent children selectable", async () => {
+    // Arrange
+    const healthyParent = {
+      id: String.raw`C:\Users\me\good`,
+      name: "good",
+      path: String.raw`C:\Users\me\good`,
+    };
+    const brokenParent = {
+      id: String.raw`C:\Users\me\missing`,
+      name: "missing",
+      path: String.raw`C:\Users\me\missing`,
+    };
+    const childPath = String.raw`C:\Users\me\good\alpha`;
+    mockSearchSubdirectories.mockImplementation(async (path: string) => {
+      if (path === healthyParent.path) {
+        return {
+          items: [{ name: "alpha", path: childPath }],
+          next_page_id: null,
+        };
+      }
+      throw new Error("Failed to scan directory");
+    });
+    renderForm({ workspaceParents: [healthyParent, brokenParent] });
+    const user = userEvent.setup();
+
+    // Act
+    const menu = await openWorkspaceDropdown(user);
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.getByTestId("workspace-status-message")).toHaveTextContent(
+        "HOME$WORKSPACE_SCAN_ERROR",
+      ),
+    );
+    expect(await within(menu).findByText("alpha")).toBeInTheDocument();
+  });
+
+  it("shows the scan warning and queries once when /projects is explicitly saved and fails", async () => {
+    // Arrange
+    const explicitProjectsParent = {
+      id: "/projects",
+      name: "/projects",
+      path: "/projects",
+    };
+    mockSearchSubdirectories.mockRejectedValue(
+      new Error("Path must be absolute"),
+    );
+    renderForm({ workspaceParents: [explicitProjectsParent] });
+
+    // Act & Assert
+    await waitFor(() =>
+      expect(screen.getByTestId("workspace-status-message")).toHaveTextContent(
+        "HOME$WORKSPACE_SCAN_ERROR",
+      ),
+    );
+    expect(mockSearchSubdirectories).toHaveBeenCalledTimes(1);
+    expect(mockSearchSubdirectories).toHaveBeenCalledWith(
+      "/projects",
+      undefined,
+    );
+  });
+
+  it("discovers and confirms workspaces from the implicit /projects parent when it succeeds", async () => {
+    // Arrange
+    const onConfirm = vi.fn();
+    mockSearchSubdirectories.mockImplementation(async (path: string) => {
+      if (path === "/projects") {
+        return {
+          items: [{ name: "demo", path: "/projects/demo" }],
+          next_page_id: null,
+        };
+      }
+      return { items: [], next_page_id: null };
+    });
+    renderForm({ workspaceParents: [], onConfirm });
+    const user = userEvent.setup();
+
+    // Act
+    const menu = await openWorkspaceDropdown(user);
+    await user.click(await within(menu).findByText("demo"));
+    await user.click(screen.getByTestId("workspace-launch-button"));
+
+    // Assert
+    expect(
+      screen.queryByTestId("workspace-status-message"),
+    ).not.toBeInTheDocument();
+    expect(onConfirm).toHaveBeenCalledWith({
+      id: "/projects/demo",
+      name: "demo",
+      path: "/projects/demo",
+      parentPath: "/projects",
+    });
+  });
+
+  it("preserves a persisted implicit /projects workspace across a temporary probe failure and restores it on recovery", async () => {
+    // Arrange: initial discovery succeeds and user selects an implicit child.
+    let shouldFailProjectsProbe = false;
+    mockSearchSubdirectories.mockImplementation(async (path: string) => {
+      if (path === "/projects") {
+        if (shouldFailProjectsProbe) {
+          throw new Error("Temporary failure scanning /projects");
+        }
+        return {
+          items: [{ name: "demo", path: "/projects/demo" }],
+          next_page_id: null,
+        };
+      }
+      return { items: [], next_page_id: null };
+    });
+
+    const user = userEvent.setup();
+    const { unmount } = renderForm({ workspaceParents: [] });
+    const menu = await openWorkspaceDropdown(user);
+    await user.click(await within(menu).findByText("demo"));
+
+    await waitFor(() =>
+      expect(
+        window.sessionStorage.getItem(HOME_SELECTED_WORKSPACE_PATH_KEY),
+      ).toBe("/projects/demo"),
+    );
+
+    // Act 1: implicit probe temporarily fails on reload — no scan warning, but
+    // persisted selection must not be discarded while discovery is incomplete.
+    unmount();
+    shouldFailProjectsProbe = true;
+    const { unmount: unmountDuringOutage } = renderForm({
+      workspaceParents: [],
+    });
+
+    const dropdownDuringOutage = await screen.findByTestId(
+      "workspace-dropdown",
+    );
+    await waitFor(() => expect(dropdownDuringOutage).not.toBeDisabled());
+    expect(
+      screen.queryByTestId("workspace-status-message"),
+    ).not.toBeInTheDocument();
+    expect(
+      window.sessionStorage.getItem(HOME_SELECTED_WORKSPACE_PATH_KEY),
+    ).toBe("/projects/demo");
+
+    // Act 2: implicit probe recovers — persisted workspace is restored.
+    unmountDuringOutage();
+    shouldFailProjectsProbe = false;
+    renderForm({ workspaceParents: [] });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("workspace-dropdown")).toHaveValue("demo"),
+    );
+    expect(screen.getByTestId("workspace-launch-button")).not.toBeDisabled();
   });
 });
 
