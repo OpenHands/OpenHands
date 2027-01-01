@@ -8,6 +8,7 @@ import {
   VERIFIED_MODELS_STALE_TIME,
   fetchVerifiedModelsByProvider,
 } from "./use-verified-models";
+import { CONFIG_MODELS_QUERY_KEYS } from "./query-keys";
 
 const MAX_PAGINATION_DEPTH = 10;
 
@@ -56,7 +57,7 @@ export const useProviderModels = (provider: string | null) => {
   ] as const;
 
   return useQuery({
-    queryKey: ["config", "models", provider, ...backendScope],
+    queryKey: [...CONFIG_MODELS_QUERY_KEYS.all, provider, ...backendScope],
     queryFn: async ({ client }) => {
       const verifiedByProvider = await client.fetchQuery({
         queryKey: [...VERIFIED_MODELS_QUERY_KEY, ...backendScope],
