@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import { MCPServerForm } from "#/components/features/settings/mcp-settings/mcp-server-form";
 
@@ -785,5 +786,38 @@ describe("MCPServerForm validation", () => {
       ).toBeInTheDocument();
       expect(onSubmit).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("MCPServerForm server-type options", () => {
+  const noop = () => {};
+
+  it("marks SSE deprecated and recommends Streamable HTTP", async () => {
+    // Arrange
+    render(
+      <MCPServerForm
+        mode="add"
+        server={{ id: "tmp", type: "shttp" }}
+        existingServers={[]}
+        onSubmit={vi.fn()}
+        onCancel={noop}
+      />,
+    );
+    const user = userEvent.setup();
+    const dropdown = screen.getByTestId("server-type-dropdown");
+    expect(dropdown).not.toBeNull();
+
+    // Act
+    await user.click(dropdown);
+
+    // Assert
+    expect(
+      await screen.findByText(
+        /SETTINGS\$MCP_SERVER_TYPE_SSE \(.*SETTINGS\$MCP_SERVER_TYPE_SSE_DEPRECATED/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/SETTINGS\$MCP_SERVER_TYPE_SHTTP \(.*RECOMMENDED/),
+    ).toBeInTheDocument();
   });
 });

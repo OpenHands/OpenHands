@@ -87,12 +87,26 @@ export function MCPServerForm({
   const [error, setError] = React.useState<string | null>(null);
   const formRef = React.useRef<HTMLFormElement>(null);
 
+  // SSE is deprecated by the MCP 2026-07-28 spec in favour of Streamable HTTP
+  // (shttp). It keeps working for the documented 12-month window, so it stays
+  // selectable, but the label says so and offers a replacement beside it.
   const serverTypeOptions = [
     ...(!runtimeOnly
-      ? [{ key: "sse", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SSE) }]
+      ? [
+          {
+            key: "sse",
+            label: `${t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SSE)} (${t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SSE_DEPRECATED)})`,
+          },
+          {
+            key: "shttp",
+            label: `${t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SHTTP)} (${t(I18nKey.ASK_USER$RECOMMENDED)})`,
+          },
+        ]
       : []),
     { key: "stdio", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_STDIO) },
-    { key: "shttp", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SHTTP) },
+    ...(runtimeOnly
+      ? [{ key: "shttp", label: t(I18nKey.SETTINGS$MCP_SERVER_TYPE_SHTTP) }]
+      : []),
   ];
   const authModeOptions = [
     { key: "none", label: t(I18nKey.SETTINGS$MCP_AUTH_MODE_NONE) },
