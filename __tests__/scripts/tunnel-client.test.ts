@@ -359,4 +359,47 @@ describe("startPortForwardTunnel", () => {
       }),
     ).rejects.toThrow();
   });
+
+  it.each(["..", "sess/../../other", "sess#frag", "sess?x=1"])(
+    "rejects invalid sessionId %j before opening a listener",
+    async (badSessionId) => {
+      await expect(
+        startPortForwardTunnel({
+          sessionId: badSessionId,
+          remotePort,
+          accessToken: "test-token",
+          apiUrl: "https://api.example.test",
+        }),
+      ).rejects.toThrow(/Invalid MARS session ID/i);
+    },
+  );
+
+  it("records the failure and closes the local socket if WebSocketImpl throws synchronously", async () => {
+    // Arrange
+    class ThrowingWebSocket {
+      constructor() {
+        throw new Error("Invalid WebSocket URL");
+      }
+    }
+    tunnel = await startPortForwardTunnel({
+      sessionId,
+      remotePort,
+      accessToken: "test-token",
+      apiUrl: "https://api.example.test",
+      WebSocketImpl:
+        ThrowingWebSocket as unknown as typeof import("ws").default,
+    });
+
+    // Act
+    const socket = net.connect({ port: tunnel.localPort, host: "127.0.0.1" });
+    socket.on("error", () => {});
+    await new Promise((resolve) => socket.once("close", resolve));
+
+    // Assert
+    expect(tunnel.getLastUpstreamFailure()).toEqual({
+      closeCode: null,
+      httpStatus: null,
+      message: "Invalid WebSocket URL",
+    });
+  });
 });

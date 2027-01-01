@@ -82,3 +82,70 @@ describe("buildOpenHandsManifest", () => {
     expect(() => buildOpenHandsManifest({ size })).toThrow(MarsApiError);
   });
 });
+
+describe("path segment identifier validation", () => {
+  it.each([
+    "",
+    "..",
+    ".",
+    "sess/../../account",
+    "sess\\other",
+    "sess?foo=1",
+    "sess#frag",
+    "bad\nid",
+    {} as unknown as string,
+  ])(
+    "rejects traversal, delimiter, or non-string session/config ID %j before calling fetch",
+    async (badId) => {
+      // Arrange
+      const { client, fetchImpl } = clientAnswering({});
+
+      // Act & Assert
+      await expect(client.getSession(badId)).rejects.toMatchObject({
+        name: "MarsApiError",
+        status: 400,
+      });
+      await expect(client.pauseSession(badId)).rejects.toMatchObject({
+        name: "MarsApiError",
+        status: 400,
+      });
+      await expect(client.resumeSession(badId)).rejects.toMatchObject({
+        name: "MarsApiError",
+        status: 400,
+      });
+      await expect(client.destroySession(badId)).rejects.toMatchObject({
+        name: "MarsApiError",
+        status: 400,
+      });
+      await expect(client.getAgentConfig(badId)).rejects.toMatchObject({
+        name: "MarsApiError",
+        status: 400,
+      });
+      await expect(client.listConfigSessions(badId)).rejects.toMatchObject({
+        name: "MarsApiError",
+        status: 400,
+      });
+      await expect(client.deleteAgentConfig(badId)).rejects.toMatchObject({
+        name: "MarsApiError",
+        status: 400,
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    },
+  );
+
+  it("allows opaque string IDs and percent-encodes spaces and literal percent sequences", async () => {
+    // Arrange
+    const { client, fetchImpl } = clientAnswering({
+      session: { session_id: "sess a%2f1" },
+    });
+
+    // Act
+    await client.getSession("sess a%2f1");
+
+    // Assert
+    expect(fetchImpl).toHaveBeenCalledWith(
+      `${API_URL}/v2/agents/sessions/sess%20a%252f1`,
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+});
