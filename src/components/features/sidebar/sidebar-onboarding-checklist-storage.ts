@@ -6,16 +6,30 @@ import {
   SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY,
 } from "./sidebar-onboarding-checklist.constants";
 
-export function readSidebarOnboardingChecklistDismissed(): boolean {
+function readFlag(key: string): boolean {
   if (typeof window === "undefined") {
     return false;
   }
+  try {
+    return window.localStorage.getItem(key) === "true";
+  } catch {
+    return false;
+  }
+}
 
-  return (
-    window.localStorage.getItem(
-      SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY,
-    ) === "true"
-  );
+function writeFlag(key: string, value: boolean): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(key, value ? "true" : "false");
+  } catch {
+    // Ignore storage quota or security errors in restricted environments.
+  }
+}
+
+export function readSidebarOnboardingChecklistDismissed(): boolean {
+  return readFlag(SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY);
 }
 
 export function getSidebarOnboardingChecklistDismissedSnapshot(): boolean {
@@ -44,74 +58,41 @@ export function subscribeSidebarOnboardingChecklistDismissed(
 export function writeSidebarOnboardingChecklistDismissed(
   dismissed: boolean,
 ): void {
-  window.localStorage.setItem(
-    SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY,
-    dismissed ? "true" : "false",
-  );
+  writeFlag(SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_STORAGE_KEY, dismissed);
   window.dispatchEvent(
     new Event(SIDEBAR_ONBOARDING_CHECKLIST_DISMISSED_CHANGE_EVENT),
   );
 }
 
 export function readSidebarOnboardingChecklistMinimized(): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  return (
-    window.localStorage.getItem(
-      SIDEBAR_ONBOARDING_CHECKLIST_MINIMIZED_STORAGE_KEY,
-    ) === "true"
-  );
+  return readFlag(SIDEBAR_ONBOARDING_CHECKLIST_MINIMIZED_STORAGE_KEY);
 }
 
 export function writeSidebarOnboardingChecklistMinimized(
   minimized: boolean,
 ): void {
-  window.localStorage.setItem(
-    SIDEBAR_ONBOARDING_CHECKLIST_MINIMIZED_STORAGE_KEY,
-    minimized ? "true" : "false",
-  );
+  writeFlag(SIDEBAR_ONBOARDING_CHECKLIST_MINIMIZED_STORAGE_KEY, minimized);
 }
 
 export function readSidebarOnboardingChecklistCustomizeExplored(): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  return (
-    window.localStorage.getItem(
-      SIDEBAR_ONBOARDING_CHECKLIST_CUSTOMIZE_EXPLORED_STORAGE_KEY,
-    ) === "true"
-  );
+  return readFlag(SIDEBAR_ONBOARDING_CHECKLIST_CUSTOMIZE_EXPLORED_STORAGE_KEY);
 }
 
 export function writeSidebarOnboardingChecklistCustomizeExplored(
   explored: boolean,
 ): void {
-  window.localStorage.setItem(
+  writeFlag(
     SIDEBAR_ONBOARDING_CHECKLIST_CUSTOMIZE_EXPLORED_STORAGE_KEY,
-    explored ? "true" : "false",
+    explored,
   );
 }
 
 export function readSidebarOnboardingChecklistSlackJoined(): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  return (
-    window.localStorage.getItem(
-      SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY,
-    ) === "true"
-  );
+  return readFlag(SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY);
 }
 
 export function writeSidebarOnboardingChecklistSlackJoined(
   joined: boolean,
 ): void {
-  window.localStorage.setItem(
-    SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY,
-    joined ? "true" : "false",
-  );
+  writeFlag(SIDEBAR_ONBOARDING_CHECKLIST_SLACK_JOINED_STORAGE_KEY, joined);
 }
