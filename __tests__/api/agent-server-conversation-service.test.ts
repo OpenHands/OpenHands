@@ -4197,6 +4197,88 @@ describe("AgentServerConversationService", () => {
       });
     });
 
+    it("does not copy local_planning_conversation_id onto a fork or delete the source planner when the fork is deleted", async () => {
+      // Arrange
+      setStoredConversationMetadata("source-with-planner", {
+        selected_repository: "OpenHands/agent-canvas",
+        selected_branch: "main",
+        git_provider: "github",
+        local_planning_conversation_id: "source-planner",
+      });
+      const fork = makeDirectConversation({ id: "fork-without-planner" });
+      mockForkConversation.mockResolvedValue(fork);
+      mockHttpGet.mockResolvedValue({
+        data: [
+          makeDirectConversation({
+            id: "fork-without-planner",
+            sub_conversation_ids: [],
+          }),
+        ],
+      });
+      mockHttpDelete.mockResolvedValue({ data: {} });
+
+      // Act
+      await AgentServerConversationService.forkConversation(
+        "source-with-planner",
+        "event-7",
+      );
+      await AgentServerConversationService.deleteConversation(
+        "fork-without-planner",
+      );
+
+      // Assert
+      expect(
+        getStoredConversationMetadata("source-with-planner")
+          ?.local_planning_conversation_id,
+      ).toBe("source-planner");
+      expect(mockHttpDelete).toHaveBeenCalledTimes(1);
+      expect(mockHttpDelete).toHaveBeenCalledWith(
+        "/api/conversations/fork-without-planner",
+      );
+    });
+
+    it("ignores a stored local_planning_conversation_id hint owned by a different parent", async () => {
+      // Arrange
+      setStoredConversationMetadata("legacy-fork", {
+        selected_repository: null,
+        selected_branch: null,
+        git_provider: null,
+        local_planning_conversation_id: "source-planner",
+      });
+      mockHttpGet.mockImplementation(
+        (_url: string, opts?: { params?: { ids?: string[] } }) => {
+          const ids = opts?.params?.ids ?? [];
+          if (ids.includes("legacy-fork")) {
+            return Promise.resolve({
+              data: [
+                makeDirectConversation({
+                  id: "legacy-fork",
+                  sub_conversation_ids: [],
+                }),
+              ],
+            });
+          }
+          return Promise.resolve({
+            data: [
+              makeDirectConversation({
+                id: "source-planner",
+                tags: { plannerparent: "source-conv" },
+              }),
+            ],
+          });
+        },
+      );
+
+      // Act
+      const planningIds =
+        await AgentServerConversationService.getLocalPlanningConversationIds(
+          "legacy-fork",
+        );
+
+      // Assert
+      expect(planningIds).toEqual([]);
+    });
+
     it("forks without optional title or source metadata", async () => {
       const fork = makeDirectConversation({ id: "fork-conv" });
       mockForkConversation.mockResolvedValue(fork);
