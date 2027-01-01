@@ -5,6 +5,7 @@ import { useSettings } from "#/hooks/query/use-settings";
 import { AvailableLanguages } from "#/i18n";
 import { DEFAULT_SETTINGS } from "#/services/settings";
 import { setTelemetryConsent } from "#/services/telemetry";
+import type { Settings } from "#/types/settings";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { SettingsSwitch } from "#/components/features/settings/settings-switch";
 import { SettingsInput } from "#/components/features/settings/settings-input";
@@ -81,6 +82,8 @@ function AppSettingsForm() {
     titleLlmProfileInput === undefined
       ? storedTitleLlmProfile
       : titleLlmProfileInput;
+  const titleLlmProfileHasChanged =
+    selectedTitleLlmProfile !== storedTitleLlmProfile;
   const titleLlmProfileItems = React.useMemo(
     () => [
       {
@@ -104,51 +107,65 @@ function AppSettingsForm() {
 
   // @spec APS-001 — Clear the application draft only after a successful save.
   const formAction = (formData: FormData) => {
-    const languageLabel = formData.get("language-input")?.toString();
-    const languageValue = AvailableLanguages.find(
-      ({ label }) => label === languageLabel,
-    )?.value;
-    const language = languageValue || DEFAULT_SETTINGS.language;
+    const changes: Partial<Settings> = {};
 
+    if (languageInputHasChanged) {
+      const languageLabel = formData.get("language-input")?.toString();
+      const languageValue = AvailableLanguages.find(
+        ({ label }) => label === languageLabel,
+      )?.value;
+      changes.language = languageValue || DEFAULT_SETTINGS.language;
+    }
+
+    const analyticsChanged = !isCloudBackend && analyticsSwitchHasChanged;
     const enableAnalytics = isCloudBackend
       ? true
       : formData.get("enable-analytics-switch")?.toString() === "on";
-    const enableSoundNotifications =
-      formData.get("enable-sound-notifications-switch")?.toString() === "on";
+    if (analyticsChanged) {
+      changes.user_consents_to_analytics = enableAnalytics;
+    }
 
-    const gitUserName =
-      formData.get("git-user-name-input")?.toString() ||
-      DEFAULT_SETTINGS.git_user_name;
-    const gitUserEmail =
-      formData.get("git-user-email-input")?.toString() ||
-      DEFAULT_SETTINGS.git_user_email;
+    if (soundNotificationsSwitchHasChanged) {
+      changes.enable_sound_notifications =
+        formData.get("enable-sound-notifications-switch")?.toString() === "on";
+    }
 
-    saveSettings(
-      {
-        language,
-        ...(!isCloudBackend && { user_consents_to_analytics: enableAnalytics }),
-        enable_sound_notifications: enableSoundNotifications,
-        git_user_name: gitUserName,
-        git_user_email: gitUserEmail,
-        title_llm_profile: selectedTitleLlmProfile,
-      },
-      {
-        onSuccess: () => {
+    if (gitUserNameHasChanged) {
+      changes.git_user_name =
+        formData.get("git-user-name-input")?.toString() ||
+        DEFAULT_SETTINGS.git_user_name;
+    }
+
+    if (gitUserEmailHasChanged) {
+      changes.git_user_email =
+        formData.get("git-user-email-input")?.toString() ||
+        DEFAULT_SETTINGS.git_user_email;
+    }
+
+    if (titleLlmProfileHasChanged) {
+      changes.title_llm_profile = selectedTitleLlmProfile;
+    }
+
+    if (Object.keys(changes).length === 0) return;
+
+    saveSettings(changes, {
+      onSuccess: () => {
+        if (analyticsChanged) {
           void setTelemetryConsent(enableAnalytics ? "granted" : "denied");
-          displaySuccessToast(t(I18nKey.SETTINGS$SAVED));
-          setLanguageInputHasChanged(false);
-          setAnalyticsSwitchHasChanged(false);
-          setSoundNotificationsSwitchHasChanged(false);
-          setGitUserNameHasChanged(false);
-          setGitUserEmailHasChanged(false);
-          setTitleLlmProfileInput(undefined);
-        },
-        onError: (error) => {
-          const errorMessage = retrieveAxiosErrorMessage(error);
-          displayErrorToast(errorMessage || t(I18nKey.ERROR$GENERIC));
-        },
+        }
+        displaySuccessToast(t(I18nKey.SETTINGS$SAVED));
+        setLanguageInputHasChanged(false);
+        setAnalyticsSwitchHasChanged(false);
+        setSoundNotificationsSwitchHasChanged(false);
+        setGitUserNameHasChanged(false);
+        setGitUserEmailHasChanged(false);
+        setTitleLlmProfileInput(undefined);
       },
-    );
+      onError: (error) => {
+        const errorMessage = retrieveAxiosErrorMessage(error);
+        displayErrorToast(errorMessage || t(I18nKey.ERROR$GENERIC));
+      },
+    });
   };
 
   const checkIfLanguageInputHasChanged = (value: string) => {
@@ -189,7 +206,7 @@ function AppSettingsForm() {
     !languageInputHasChanged &&
     !analyticsSwitchHasChanged &&
     !soundNotificationsSwitchHasChanged &&
-    selectedTitleLlmProfile === storedTitleLlmProfile &&
+    !titleLlmProfileHasChanged &&
     !gitUserNameHasChanged &&
     !gitUserEmailHasChanged;
 
