@@ -32,9 +32,24 @@ const attemptOf = (slot: StreamingDeltaEvent): number => slot.attempt ?? 1;
 const isSameSocket = (event: UIEvent, isFromPlanningAgent: boolean): boolean =>
   Boolean(event.isFromPlanningAgent) === isFromPlanningAgent;
 
+// Scan from the tail because live streaming slots and recently-issued actions
+// almost always sit near the end of `uiEvents` (avoids O(n) scans per delta).
+function findLastIndex<T>(
+  items: readonly T[],
+  predicate: (item: T) => boolean,
+): number {
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    if (predicate(items[i])) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 // `item_id` is a uuid, so the slot lookup needs no socket scoping.
 const findSlotIndex = (uiEvents: UIEvent[], itemId: string): number =>
-  uiEvents.findIndex(
+  findLastIndex(
+    uiEvents,
     (event) => isStreamingDeltaEvent(event) && event.id === itemId,
   );
 
@@ -291,7 +306,8 @@ export const handleEventForUI = (
   }
 
   if (isACPToolCallEvent(event)) {
-    const existingIndex = newUiEvents.findIndex(
+    const existingIndex = findLastIndex(
+      newUiEvents,
       (uiEvent) =>
         isACPToolCallEvent(uiEvent) &&
         uiEvent.tool_call_id === event.tool_call_id,
@@ -322,9 +338,12 @@ export const handleEventForUI = (
   if (isUserRejectObservation(event)) {
     // Like their observations above, a rejection never replaces a ThinkAction
     // or FinishAction: the content to display is in the action itself
-    const rejectedAction = newUiEvents.find(
+    const rejectedIndex = findLastIndex(
+      newUiEvents,
       (uiEvent) => uiEvent.id === event.action_id,
     );
+    const rejectedAction =
+      rejectedIndex !== -1 ? newUiEvents[rejectedIndex] : undefined;
     if (
       rejectedAction &&
       isActionEvent(rejectedAction) &&
@@ -339,7 +358,8 @@ export const handleEventForUI = (
   // does; left unreplaced, the rejected action would keep reading as in flight.
   if (isObservationEvent(event) || isUserRejectObservation(event)) {
     // Find and replace the corresponding action from uiEvents
-    const actionIndex = newUiEvents.findIndex(
+    const actionIndex = findLastIndex(
+      newUiEvents,
       (uiEvent) => uiEvent.id === event.action_id,
     );
     if (actionIndex !== -1) {
