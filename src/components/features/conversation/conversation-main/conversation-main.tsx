@@ -90,7 +90,7 @@ function AutomationSetupDockedComposer({
 function getDesktopTabPanelClass(isRightPanelShown: boolean) {
   return isRightPanelShown
     ? "translate-x-0 opacity-100"
-    : "translate-x-full opacity-0";
+    : "translate-x-full opacity-0 pointer-events-none";
 }
 
 export function ConversationMain({ children }: { children?: ReactNode } = {}) {
@@ -304,15 +304,7 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
 
       <div
         ref={containerRef}
-        className={cn(
-          "flex flex-1 overflow-hidden",
-          isMobile
-            ? "flex-col"
-            : cn(
-                "duration-300 ease-in-out",
-                isDragging ? "transition-none" : "transition-all",
-              ),
-        )}
+        className={cn("flex flex-1 overflow-hidden", isMobile && "flex-col")}
       >
         {/* Chat Panel - always mounted, styled differently for mobile/desktop.
             Owns its own header (name + status) and gets bottom padding so the
@@ -429,9 +421,12 @@ export function ConversationMain({ children }: { children?: ReactNode } = {}) {
         {!isMobile && (
           <div
             data-testid="conversation-right-panel"
+            inert={!isRightPanelShown}
             className={cn(
-              "duration-300 ease-in-out overflow-hidden w-(--conversation-tools-width)",
-              isDragging ? "transition-panel-reveal" : "transition-all",
+              "duration-300 ease-in-out overflow-hidden contain-layout contain-paint w-(--conversation-tools-width)",
+              isDragging || isSecondaryDrawerOpen
+                ? "transition-panel-reveal"
+                : "transition-panel-drawer",
               getDesktopTabPanelClass(isRightPanelShown),
             )}
             style={

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { useEventStore, type OHEvent } from "#/stores/use-event-store";
 import { useWorkspaceMutationCounter } from "#/stores/use-workspace-mutation-counter";
@@ -49,6 +49,65 @@ function isBashObservation(event: OHEvent): boolean {
   );
 }
 
+interface ClientAutoRefreshState {
+  ownerOrder: symbol[];
+  listeners: Set<() => void>;
+  // Track which events we've already reacted to. Two parallel stores:
+  //
+  // 1. `processedIds` — keys events that *have* an id. The event store
+  //    re-sorts on insert when out-of-order events arrive (an older event
+  //    can land *between* two newer ones already in the array), so we
+  //    cannot use a `slice(processedCount)` trick — it would miss a
+  //    late-arriving older event because the array length grew but the
+  //    tail we just diffed didn't contain it. Type matches the event
+  //    store's own dedup set (`Set<string | number>` in `use-event-store.ts`)
+  //    so a stray numeric id can't sneak past.
+  //
+  // 2. `processedEvents` — keys events that have NO id. Keying by object
+  //    reference (via a WeakSet) processes each id-less event exactly once
+  //    without collapsing distinct id-less arrivals onto `undefined`.
+  processedIds: Set<string | number>;
+  processedEvents: WeakSet<OHEvent>;
+  pending: { fileEdits: boolean; bashCommands: boolean };
+  lastRefreshAt: number;
+  refreshTimer: ReturnType<typeof setTimeout> | null;
+}
+
+// Share one active leader and dedup/throttle state per QueryClient so
+// mounting this hook in both ChatInterface and FilesTab (desktop split view)
+// never double-scans events, double-invalidates queries, or re-renders
+// non-leader callers on streaming events — while standalone mounts (mobile
+// /panel route or embedded ChatPanel) remain self-sufficient.
+const clientStates = new WeakMap<QueryClient, ClientAutoRefreshState>();
+
+function getOrCreateClientState(
+  queryClient: QueryClient,
+): ClientAutoRefreshState {
+  let state = clientStates.get(queryClient);
+  if (!state) {
+    state = {
+      ownerOrder: [],
+      listeners: new Set(),
+      processedIds: new Set(),
+      processedEvents: new WeakSet(),
+      pending: { fileEdits: false, bashCommands: false },
+      lastRefreshAt: Number.NEGATIVE_INFINITY,
+      refreshTimer: null,
+    };
+    clientStates.set(queryClient, state);
+  }
+  return state;
+}
+
+function notifyOwnerChange(state: ClientAutoRefreshState) {
+  for (const listener of state.listeners) {
+    listener();
+  }
+}
+
+const selectEvents = (state: { events: OHEvent[] }) => state.events;
+const selectNoEvents = (): OHEvent[] | null => null;
+
 /**
  * Watches the conversation event stream and invalidates the workspace file
  * queries whenever the agent commits a file-editor mutation (create / edit /
@@ -66,54 +125,78 @@ function isBashObservation(event: OHEvent): boolean {
  * actively-mounted queries, so the cost is limited to when the Files tab is
  * open.
  *
- * Mount this hook inside any component that should drive auto-refresh —
- * the Files tab is the obvious caller. Each mount refreshes at most once per
- * `REFRESH_THROTTLE_MS`, so a burst of events (such as a history replay)
- * produces one leading and one trailing refresh rather than one per event.
+ * Multiple mounts against the same `QueryClient` (for example desktop
+ * `ChatInterface` + `FilesTab`) elect a single active leader; standby mounts
+ * do not subscribe to `useEventStore.events`, preventing redundant scans,
+ * re-renders, and duplicate query invalidations.
  */
 export function useAutoRefreshFilesOnEdit(): void {
   const queryClient = useQueryClient();
-  const events = useEventStore((state) => state.events);
-  const bumpWorkspaceMutationCounter = useWorkspaceMutationCounter(
-    (state) => state.bump,
+  const instanceIdRef = useRef<symbol | null>(null);
+  if (instanceIdRef.current === null) {
+    instanceIdRef.current = Symbol("auto-refresh-files-on-edit");
+  }
+  const instanceId = instanceIdRef.current;
+
+  const subscribeLeader = useCallback(
+    (onStoreChange: () => void) => {
+      const state = getOrCreateClientState(queryClient);
+      state.listeners.add(onStoreChange);
+      return () => {
+        state.listeners.delete(onStoreChange);
+      };
+    },
+    [queryClient],
   );
 
-  // Track which events we've already reacted to. Two parallel stores:
-  //
-  // 1. `processedIdsRef` — keys events that *have* an id. The event store
-  //    re-sorts on insert when out-of-order events arrive (an older event
-  //    can land *between* two newer ones already in the array), so we
-  //    cannot use a `slice(processedCount)` trick — it would miss a
-  //    late-arriving older event because the array length grew but the
-  //    tail we just diffed didn't contain it. Using a Set of ids is O(n)
-  //    per render in the worst case but small in practice and immune to
-  //    reordering. Type matches the event store's own dedup set
-  //    (`Set<string | number>` in `use-event-store.ts`) so a stray
-  //    numeric id (legacy server payload, hand-crafted test event, …)
-  //    can't sneak past.
-  //
-  // 2. `processedEventsRef` — keys events that have NO id. We cannot put
-  //    a literal `undefined` into the id Set: that would make the second,
-  //    third, … id-less arrival collide on the same `undefined` key and
-  //    silently skip them. We also cannot just skip dedup for id-less
-  //    events: the events array is rebuilt on every store mutation but
-  //    its element references are stable, so the same id-less event
-  //    appears in the array forever and would re-bump the workspace
-  //    mutation counter on every subsequent re-render. Keying by object
-  //    reference (via a WeakSet) gives us "process each id-less event
-  //    exactly once" — durable, free, no held-onto memory after the
-  //    store clears.
-  const processedIdsRef = useRef<Set<string | number>>(new Set());
-  const processedEventsRef = useRef<WeakSet<OHEvent>>(new WeakSet());
-  const pendingRef = useRef({ fileEdits: false, bashCommands: false });
-  const lastRefreshAtRef = useRef(Number.NEGATIVE_INFINITY);
-  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const getLeaderSnapshot = useCallback(() => {
+    const state = clientStates.get(queryClient);
+    return state?.ownerOrder[0] === instanceId;
+  }, [queryClient, instanceId]);
+
+  const isLeader = useSyncExternalStore(
+    subscribeLeader,
+    getLeaderSnapshot,
+    getLeaderSnapshot,
+  );
+
+  useEffect(() => {
+    const state = getOrCreateClientState(queryClient);
+    const previousLeader = state.ownerOrder[0];
+    state.ownerOrder.push(instanceId);
+    if (state.ownerOrder[0] !== previousLeader) {
+      notifyOwnerChange(state);
+    }
+
+    return () => {
+      const currentState = clientStates.get(queryClient);
+      if (!currentState) return;
+      const prevLeader = currentState.ownerOrder[0];
+      const idx = currentState.ownerOrder.indexOf(instanceId);
+      if (idx !== -1) {
+        currentState.ownerOrder.splice(idx, 1);
+      }
+      if (currentState.ownerOrder.length === 0) {
+        if (currentState.refreshTimer !== null) {
+          clearTimeout(currentState.refreshTimer);
+          currentState.refreshTimer = null;
+        }
+        clientStates.delete(queryClient);
+      } else if (currentState.ownerOrder[0] !== prevLeader) {
+        notifyOwnerChange(currentState);
+      }
+    };
+  }, [queryClient, instanceId]);
+
+  const events = useEventStore(isLeader ? selectEvents : selectNoEvents);
 
   const refresh = useCallback(() => {
-    refreshTimerRef.current = null;
-    lastRefreshAtRef.current = Date.now();
-    const { fileEdits, bashCommands } = pendingRef.current;
-    pendingRef.current = { fileEdits: false, bashCommands: false };
+    const state = clientStates.get(queryClient);
+    if (!state) return;
+    state.refreshTimer = null;
+    state.lastRefreshAt = Date.now();
+    const { fileEdits, bashCommands } = state.pending;
+    state.pending = { fileEdits: false, bashCommands: false };
 
     // Editor and bash mutations both change what the git Diff view shows —
     // including the per-file diff content of an already-expanded file.
@@ -137,20 +220,20 @@ export function useAutoRefreshFilesOnEdit(): void {
       // file on disk — e.g. tweaking style.css would silently have no
       // visible effect on the rendered index.html until the user reloaded
       // the whole canvas.
-      bumpWorkspaceMutationCounter();
+      useWorkspaceMutationCounter.getState().bump();
     }
-  }, [queryClient, bumpWorkspaceMutationCounter]);
-
-  useEffect(
-    () => () => {
-      if (refreshTimerRef.current !== null) {
-        clearTimeout(refreshTimerRef.current);
-      }
-    },
-    [],
-  );
+  }, [queryClient]);
 
   useEffect(() => {
+    if (!isLeader || !events) return;
+    const state = clientStates.get(queryClient);
+    if (!state) return;
+
+    if (events.length === 0) {
+      state.processedIds.clear();
+      return;
+    }
+
     let hasNewFileEdits = false;
     let hasNewBashCommands = false;
     for (const event of events) {
@@ -158,14 +241,14 @@ export function useAutoRefreshFilesOnEdit(): void {
         "id" in event ? event.id : undefined;
       const alreadyProcessed =
         id !== undefined
-          ? processedIdsRef.current.has(id)
-          : processedEventsRef.current.has(event);
+          ? state.processedIds.has(id)
+          : state.processedEvents.has(event);
       // Inverted predicate so we avoid `continue` (banned by repo lint).
       if (!alreadyProcessed) {
         if (id !== undefined) {
-          processedIdsRef.current.add(id);
+          state.processedIds.add(id);
         } else {
-          processedEventsRef.current.add(event);
+          state.processedEvents.add(event);
         }
         if (isFileMutationObservation(event)) hasNewFileEdits = true;
         else if (isBashObservation(event)) hasNewBashCommands = true;
@@ -174,15 +257,15 @@ export function useAutoRefreshFilesOnEdit(): void {
 
     if (!hasNewFileEdits && !hasNewBashCommands) return;
 
-    pendingRef.current.fileEdits ||= hasNewFileEdits;
-    pendingRef.current.bashCommands ||= hasNewBashCommands;
-    if (refreshTimerRef.current !== null) return;
+    state.pending.fileEdits ||= hasNewFileEdits;
+    state.pending.bashCommands ||= hasNewBashCommands;
+    if (state.refreshTimer !== null) return;
 
-    const wait = lastRefreshAtRef.current + REFRESH_THROTTLE_MS - Date.now();
+    const wait = state.lastRefreshAt + REFRESH_THROTTLE_MS - Date.now();
     if (wait <= 0) {
       refresh();
     } else {
-      refreshTimerRef.current = setTimeout(refresh, wait);
+      state.refreshTimer = setTimeout(refresh, wait);
     }
-  }, [events, refresh]);
+  }, [isLeader, events, queryClient, refresh]);
 }

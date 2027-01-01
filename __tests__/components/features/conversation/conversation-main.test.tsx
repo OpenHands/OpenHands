@@ -589,4 +589,34 @@ describe("ConversationMain - Layout Transition Stability", () => {
       ).not.toBeInTheDocument();
     },
   );
+
+  it("scopes desktop drawer transitions and isolates the collapsed right panel", () => {
+    mockIsRightPanelShown = false;
+    const { rerender } = renderConversationMain();
+
+    const rightPanel = screen.getByTestId("conversation-right-panel");
+    const splitContainer = rightPanel.parentElement;
+
+    expect(splitContainer).not.toHaveClass("transition-all");
+    expect(rightPanel).not.toHaveClass("transition-all");
+    expect(rightPanel).toHaveClass(
+      "transition-panel-drawer",
+      "contain-layout",
+      "contain-paint",
+      "pointer-events-none",
+    );
+    expect(rightPanel).toHaveAttribute("inert");
+    expect(rightPanel).toHaveStyle({
+      "--conversation-tools-width": "0%",
+    });
+
+    mockIsRightPanelShown = true;
+    rerender(conversationMainTree());
+
+    expect(rightPanel).not.toHaveAttribute("inert");
+    expect(rightPanel).not.toHaveClass("pointer-events-none");
+    expect(rightPanel).toHaveStyle({
+      "--conversation-tools-width": "50%",
+    });
+  });
 });
