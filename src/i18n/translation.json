@@ -47843,6 +47843,24 @@
     "ca": "Les converses iniciades sense un perfil d'agent fan servir una llista d'eines personalitzada: {{names}}.",
     "id": "Percakapan yang dimulai tanpa profil agen menggunakan daftar alat khusus: {{names}}."
   },
+  "ACTION_MESSAGE$ASK_USER": {
+    "en": "Asked a question",
+    "ja": "質問しました",
+    "zh-CN": "提出了一个问题",
+    "zh-TW": "提出了一個問題",
+    "ko-KR": "질문을 했습니다",
+    "no": "Stilte et spørsmål",
+    "it": "Ha fatto una domanda",
+    "pt": "Fez uma pergunta",
+    "es": "Hizo una pregunta",
+    "ar": "طرح سؤالاً",
+    "fr": "A posé une question",
+    "tr": "Bir soru sordu",
+    "de": "Hat eine Frage gestellt",
+    "uk": "Поставив запитання",
+    "ca": "Ha fet una pregunta",
+    "id": "Mengajukan pertanyaan"
+  },
   "TEMPLATE_SETUP$CUSTOMIZE": {
     "en": "Customize",
     "ja": "カスタマイズ",
