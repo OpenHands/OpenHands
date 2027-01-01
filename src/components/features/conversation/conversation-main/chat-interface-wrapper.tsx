@@ -1,10 +1,15 @@
 import { useRef, type ReactNode, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChatInterface } from "../../chat/chat-interface";
-import { CHAT_THREAD_CLASS_NAME } from "../../chat/chat-layout";
+import { CHAT_THREAD_BASE_CLASS_NAME } from "../../chat/chat-layout";
 import { ConversationOverviewPanel } from "../conversation-overview-panel";
 import { useConversationStore } from "#/stores/conversation-store";
 import { useBreakpoint } from "#/hooks/use-breakpoint";
+import {
+  chatColumnWidthClassName,
+  useChatColumnWidthStore,
+} from "#/stores/chat-column-width-store";
+import { cn } from "#/utils/utils";
 import { useConversationOverviewColumnSpace } from "#/hooks/use-conversation-overview-column-space";
 import {
   CONVERSATION_OVERVIEW_COLUMN_WIDTH_PX,
@@ -34,6 +39,9 @@ export function ChatInterfaceWrapper({
 }: ChatInterfaceWrapperProps) {
   const isMobile = useBreakpoint();
   const reduceMotion = useReducedMotion();
+  const chatColumnWidth = useChatColumnWidthStore(
+    (state) => state.chatColumnWidth,
+  );
   const enableOverviewMotion = !reduceMotion && import.meta.env.MODE !== "test";
   const isOverviewPanelShown = useConversationStore(
     (state) => state.isOverviewPanelShown,
@@ -52,7 +60,14 @@ export function ChatInterfaceWrapper({
       className="flex h-full min-h-0 w-full overflow-hidden"
     >
       <div className="flex min-h-0 min-w-0 flex-1 justify-center overflow-hidden">
-        <div className={CHAT_THREAD_CLASS_NAME}>
+        <div
+          data-testid="chat-thread-column"
+          data-chat-column-width={chatColumnWidth}
+          className={cn(
+            CHAT_THREAD_BASE_CLASS_NAME,
+            chatColumnWidthClassName(chatColumnWidth),
+          )}
+        >
           {pendingContent ?? (
             <ChatInterface
               showGitControlBar={showGitControlBar}
