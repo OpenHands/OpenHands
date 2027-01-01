@@ -42,7 +42,7 @@ import { useSaveFieldsAsSecrets } from "#/hooks/mutation/use-save-fields-as-secr
 import { makeMcpTestErrorMessage } from "#/utils/mcp-test-error-message";
 import { modalTitleLgClassName } from "#/utils/modal-classes";
 import McpService from "#/api/mcp-service/mcp-service.api";
-import { toMcpServerName } from "#/utils/mcp-server-name";
+import { isValidMcpServerName, toMcpServerName } from "#/utils/mcp-server-name";
 
 /**
  * Renders a helperText string as React nodes, converting any `[text](url)`
@@ -222,6 +222,13 @@ export function InstallServerModal({
   const [isFinalizingInstall, setIsFinalizingInstall] = React.useState(false);
   const [isAuthorizingOAuth, setIsAuthorizingOAuth] = React.useState(false);
   const template = option?.transport;
+  const [customName, setCustomName] = React.useState<string>();
+  const serverName =
+    customName ??
+    (template?.kind === "stdio"
+      ? template.serverName
+      : toMcpServerName(entry.id));
+
   // stdio servers on cloud backends get a synthetic test success (they only
   // run inside the sandbox); never seed card health from it.
   const isSyntheticTest = isCloudBackend && template?.kind === "stdio";
@@ -499,11 +506,7 @@ export function InstallServerModal({
     const payload: MCPServerConfig = {
       id: "",
       type: template.kind,
-      // Name remote servers after the catalog slug (e.g. "github") so they
-      // get a referenceable, LLM-tool-safe mcp_config key instead of the
-      // auto-generated "sse"/"shttp" fallback. Stdio installs already carry
-      // serverName from the catalog.
-      name: toMcpServerName(entry.id),
+      name: serverName.trim(),
       url,
       ...(auth && { auth }),
       ...(hasFieldHeaders &&
@@ -551,7 +554,7 @@ export function InstallServerModal({
     const payload: MCPServerConfig = {
       id: "",
       type: "stdio",
-      name: stdio.serverName,
+      name: serverName.trim(),
       command: stdio.command,
       args: [...stdio.args, ...extraArgs],
       ...(Object.keys(env).length > 0 && { env }),
@@ -561,6 +564,15 @@ export function InstallServerModal({
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (option && !isValidMcpServerName(serverName.trim())) {
+      return setGlobalError(
+        t(
+          serverName.trim()
+            ? I18nKey.SETTINGS$MCP_ERROR_NAME_INVALID
+            : I18nKey.SETTINGS$MCP_ERROR_NAME_REQUIRED,
+        ),
+      );
+    }
     setGlobalError(null);
     if (template?.kind === "shttp" || template?.kind === "sse") {
       return handleHttpServerSubmit();
@@ -884,7 +896,24 @@ export function InstallServerModal({
                 </div>
               )}
 
-              <div className="flex flex-col gap-3">{renderFields()}</div>
+              <div className="flex flex-col gap-3">
+                {option && (
+                  <SettingsInput
+                    testId="mcp-install-field-name"
+                    name="serverName"
+                    type="text"
+                    label={t(I18nKey.SETTINGS$MCP_SERVER_NAME)}
+                    value={serverName}
+                    onChange={(value) => {
+                      setCustomName(value);
+                      setGlobalError(null);
+                    }}
+                    required
+                    className="w-full"
+                  />
+                )}
+                {renderFields()}
+              </div>
 
               {/* @spec MCP-006 — Library installs never dead-end */}
               {!option && (
@@ -908,7 +937,10 @@ export function InstallServerModal({
                 </p>
               )}
 
-              <div className="flex justify-end gap-2 mt-2">
+              <div
+                data-dialog-actions=""
+                className="flex justify-end gap-2 mt-2"
+              >
                 <BrandButton
                   type="button"
                   variant="secondary"

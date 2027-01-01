@@ -756,32 +756,33 @@ export async function deleteProfileIfExists(page: Page, profileName: string) {
  * list.
  */
 export async function activateProfileViaUI(page: Page, profileName: string) {
-  // The agent only offers the LLM profiles that are switched on for it.
-  const available = page.getByTestId(
-    `agent-profile-available-llm-${profileName}`,
-  );
-  await expect(available).toBeAttached({ timeout: 15_000 });
-  // The switch's input is visually hidden, so act on it without a hit test.
-  if (!(await available.isChecked())) await available.check({ force: true });
-
-  // The "Default" choice renders once the agent may use more than one LLM
-  // profile; a single profile is the default without it.
-  const availableCount = await page
-    .locator(
-      'input[data-testid^="agent-profile-available-llm-"]:not([data-testid="agent-profile-available-llm-all"]):checked',
-    )
-    .count();
-  if (availableCount > 1) {
-    await page.getByTestId(`agent-profile-default-llm-${profileName}`).check();
+  // Picking a default also switches that LLM profile on for the agent.
+  await expect(
+    page.getByTestId(`agent-profile-available-llm-${profileName}`),
+  ).toBeAttached({ timeout: 15_000 });
+  const defaultLlm = page.getByTestId("agent-profile-default-llm");
+  if (!(await defaultLlm.inputValue()).startsWith(`${profileName} (`)) {
+    // The list closes when the page scrolls, which clicking may cause.
+    await expect(async () => {
+      await defaultLlm.click();
+      await page
+        .getByRole("option")
+        .filter({ hasText: `${profileName} (` })
+        .click({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect
+      .poll(() => defaultLlm.inputValue())
+      .toContain(`${profileName} (`);
   }
 
-  // Save is disabled when this profile already was the agent's LLM profile.
+  // There is nothing to save when this already was the agent's LLM profile.
   const saveButton = page.getByTestId("save-agent-profile-btn");
-  if (await saveButton.isEnabled()) {
+  if (await saveButton.isVisible()) {
     await saveButton.click();
-  } else {
-    await page.getByTestId("back-to-agent-profiles").click();
+    // A successful save keeps the editor open, with nothing left to save.
+    await expect(saveButton).toBeHidden({ timeout: 15_000 });
   }
+  await page.getByTestId("back-to-agent-profiles").click();
   await waitForTestId(page, "add-agent-profile");
 
   await expect
@@ -820,8 +821,8 @@ export async function selectDropdownOption(
  *
  * The Agents page (`/agents`, #19129) is the agent profile library and the
  * home of everything an agent is set up with: its editor holds the embedded
- * `agent-settings-screen` form, the LLM profiles, and the collapsed Secrets,
- * MCP servers and Skills sections. Locates the row by the profile-name
+ * `agent-settings-screen` form, one collapsible row per section. Opens the
+ * "Name and type" and "Model" sections, which most callers need. Locates the row by the profile-name
  * span's `title` attribute to avoid substring collisions between profile
  * names.
  */
@@ -837,16 +838,34 @@ export async function openAgentProfileEditor(page: Page, profileName: string) {
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.getByTestId("agent-profile-edit").click();
   await waitForTestId(page, "agent-settings-screen");
+  await openAgentSection(page, "agent-identity-section");
+  await openAgentSection(page, "agent-model-section");
+}
+
+/** Expand one section of the open agent editor. */
+export async function openAgentSection(page: Page, sectionTestId: string) {
+  const toggle = page.getByTestId(`${sectionTestId}-toggle`);
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true")
+    await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
 
 /**
- * Open the MCP servers section of the `default` agent's editor, which holds
- * the installed servers and the MCP marketplace.
+ * Open the MCP servers section of the `default` agent's editor, which lists
+ * the installed servers.
  */
 export async function openAgentMcpSection(page: Page) {
   await openAgentProfileEditor(page, "default");
-  await page.getByTestId("agent-mcp-section").locator("summary").click();
+  await openAgentSection(page, "agent-mcp-section");
   await waitForTestId(page, "agent-mcp-setup");
+}
+
+/** Open the MCP marketplace popup from the `default` agent's editor. */
+export async function openAgentMcpLibrary(page: Page) {
+  await openAgentMcpSection(page);
+  await page.getByTestId("agent-mcp-browse").click();
+  await waitForTestId(page, "mcp-marketplace-grid");
 }
 
 /**
@@ -861,8 +880,8 @@ export async function resetToOpenHandsAgentViaUI(page: Page) {
   const saveBtn = page.getByTestId("save-agent-profile-btn");
   await expect(saveBtn).toBeEnabled({ timeout: 5_000 });
   await saveBtn.click();
-  // A successful save returns the editor to the profile list.
-  await waitForTestId(page, "add-agent-profile", 10_000);
+  // A successful save keeps the editor open, with nothing left to save.
+  await expect(saveBtn).toBeHidden({ timeout: 10_000 });
 }
 
 /**

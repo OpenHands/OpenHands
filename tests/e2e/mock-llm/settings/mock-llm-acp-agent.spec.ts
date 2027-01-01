@@ -135,8 +135,8 @@ test.describe("mock-LLM ACP agent conversation", () => {
       await expect(saveBtn).toBeEnabled({ timeout: 5_000 });
       await saveBtn.click();
 
-      // A successful save returns the editor to the profile list.
-      await waitForTestId(page, "add-agent-profile", 10_000);
+      // A successful save keeps the editor open, with nothing left to save.
+      await expect(saveBtn).toBeHidden({ timeout: 10_000 });
     });
 
     // ── Verify: agent-profiles API reflects the ACP configuration ──

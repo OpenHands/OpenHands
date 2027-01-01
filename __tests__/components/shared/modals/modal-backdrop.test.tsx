@@ -454,6 +454,31 @@ describe("ModalBackdrop Escape layering", () => {
     },
   );
 
+  it("closes only the topmost of nested dialogs on Escape", async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const onCloseOuter = vi.fn();
+    const onCloseInner = vi.fn();
+    const nested = (isInnerOpen: boolean) => (
+      <ModalBackdrop onClose={onCloseOuter}>
+        {isInnerOpen ? (
+          <ModalBackdrop onClose={onCloseInner}>
+            <p>inner dialog</p>
+          </ModalBackdrop>
+        ) : null}
+      </ModalBackdrop>
+    );
+    const { rerender } = render(nested(false));
+    rerender(nested(true));
+
+    // Act
+    await user.keyboard("{Escape}");
+
+    // Assert
+    expect(onCloseInner).toHaveBeenCalledTimes(1);
+    expect(onCloseOuter).not.toHaveBeenCalled();
+  });
+
   it("lets an open combobox listbox take Escape and closes the dialog on the next press", async () => {
     // React Aria's ComboBox closes its listbox on Escape and lets the event
     // keep propagating; the dialog must wait for a second Escape (#19646).
@@ -498,7 +523,9 @@ describe("ModalBackdrop Escape layering", () => {
 
     // Assert: only the listbox closes; the dialog stays open.
     expect(onCloseDialog).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "test dialog" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "test dialog" }),
+    ).toBeInTheDocument();
 
     // Act: second Escape, listbox closed.
     rerender(<DialogWithCombobox listboxOpen={false} />);

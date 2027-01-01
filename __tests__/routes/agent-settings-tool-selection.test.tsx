@@ -54,6 +54,8 @@ it.each([false, true])(
           }
         >
           <AgentSettingsScreen
+            openSections={["tools"]}
+            onOpenSectionsChange={vi.fn()}
             agentSettingsOverride={{
               agent_kind: "openhands",
               tools: clearWhilePending ? [] : null,
@@ -67,17 +69,12 @@ it.each([false, true])(
     );
     if (!clearWhilePending) {
       expect(
-        await screen.findByTestId("agent-settings-tools-mode"),
+        await screen.findByTestId("agent-settings-tools-mode-custom"),
       ).toBeDisabled();
     }
     await act(async () => resolveCatalog(CATALOG));
     if (!clearWhilePending) {
-      await user.click(screen.getByTestId("agent-settings-tools-mode"));
-      await user.click(
-        await screen.findByRole("option", {
-          name: "SETTINGS$AGENT_PROFILE_TOOLS_CHOOSE",
-        }),
-      );
+      await user.click(screen.getByTestId("agent-settings-tools-mode-custom"));
     }
     await waitFor(() =>
       expect(control!.buildAgentProfileFields()).toMatchObject({
@@ -103,6 +100,8 @@ it.each(["saved", "cleared"] as const)(
           }
         >
           <AgentSettingsScreen
+            openSections={["tools"]}
+            onOpenSectionsChange={vi.fn()}
             agentSettingsOverride={{
               agent_kind: "openhands",
               tools: selection === "saved" ? [] : null,
@@ -114,28 +113,22 @@ it.each(["saved", "cleared"] as const)(
         </QueryClientProvider>
       </MemoryRouter>,
     );
-    const setMode = async (mode: "STANDARD" | "CHOOSE") => {
-      await user.click(screen.getByTestId("agent-settings-tools-mode"));
-      await user.click(
-        await screen.findByRole("option", {
-          name: `SETTINGS$AGENT_PROFILE_TOOLS_${mode}`,
-        }),
-      );
-    };
+    const setMode = (mode: "standard" | "custom") =>
+      user.click(screen.getByTestId(`agent-settings-tools-mode-${mode}`));
     await waitFor(() =>
       expect(
-        screen.getByTestId("agent-settings-tools-mode"),
+        screen.getByTestId("agent-settings-tools-mode-custom"),
       ).not.toBeDisabled(),
     );
     if (selection === "cleared") {
-      await setMode("CHOOSE");
+      await setMode("custom");
       await user.click(
         await screen.findByTestId("agent-settings-tool-terminal"),
       );
     }
 
-    await setMode("STANDARD");
-    await setMode("CHOOSE");
+    await setMode("standard");
+    await setMode("custom");
 
     expect(
       screen.getByTestId("agent-settings-tool-terminal"),
@@ -157,6 +150,8 @@ it("reports a failed catalog load and recovers on retry", async () => {
         }
       >
         <AgentSettingsScreen
+          openSections={["tools"]}
+          onOpenSectionsChange={vi.fn()}
           agentSettingsOverride={{ agent_kind: "openhands", tools: null }}
           onSaveControlChange={() => {}}
         />
@@ -176,7 +171,9 @@ it("reports a failed catalog load and recovers on retry", async () => {
   expect(
     screen.queryByTestId("agent-settings-tools-load-failed"),
   ).not.toBeInTheDocument();
-  expect(screen.getByTestId("agent-settings-tools-mode")).not.toBeDisabled();
+  expect(
+    screen.getByTestId("agent-settings-tools-mode-custom"),
+  ).not.toBeDisabled();
 });
 
 it("locks a custom selection until the catalog loads", async () => {
@@ -191,6 +188,8 @@ it("locks a custom selection until the catalog loads", async () => {
         }
       >
         <AgentSettingsScreen
+          openSections={["tools"]}
+          onOpenSectionsChange={vi.fn()}
           agentSettingsOverride={{
             agent_kind: "openhands",
             tools: [{ name: "terminal", params: {} }],
@@ -225,6 +224,8 @@ it("describes a stored tool the picker would otherwise filter out", async () => 
         }
       >
         <AgentSettingsScreen
+          openSections={["tools"]}
+          onOpenSectionsChange={vi.fn()}
           agentSettingsOverride={{
             agent_kind: "openhands",
             tools: [{ name: "browser_tool_set", params: {} }],
@@ -260,6 +261,8 @@ it("hides tools on a cloud backend and leaves the stored selection alone", async
         }
       >
         <AgentSettingsScreen
+          openSections={["tools"]}
+          onOpenSectionsChange={vi.fn()}
           agentSettingsOverride={{
             agent_kind: "openhands",
             tools: [{ name: "terminal", params: {} }],

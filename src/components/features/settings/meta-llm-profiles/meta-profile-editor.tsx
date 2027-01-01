@@ -21,6 +21,8 @@ import {
 const NO_ROUTER_CONNECTION_KEY = "";
 
 interface MetaProfileEditorProps {
+  /** Leaves the heading to the popup that holds the editor. */
+  hideTitle?: boolean;
   mode: "create" | "edit";
   initialName?: string;
   initialConfig?: MetaProfile;
@@ -75,6 +77,7 @@ const normalizeConfig = (config?: MetaProfile): MetaProfile => ({
 });
 
 export function MetaProfileEditor({
+  hideTitle = false,
   mode,
   initialName,
   initialConfig,
@@ -186,13 +189,15 @@ export function MetaProfileEditor({
 
   return (
     <div className="flex flex-col gap-6" data-testid="meta-profile-editor">
-      <Typography.H3>
-        {t(
-          isEdit
-            ? I18nKey.SETTINGS$EDIT_META_PROFILE
-            : I18nKey.SETTINGS$NEW_META_PROFILE,
-        )}
-      </Typography.H3>
+      {hideTitle ? null : (
+        <Typography.H3>
+          {t(
+            isEdit
+              ? I18nKey.SETTINGS$EDIT_META_PROFILE
+              : I18nKey.SETTINGS$NEW_META_PROFILE,
+          )}
+        </Typography.H3>
+      )}
 
       <div className="flex flex-col gap-1">
         <ProfileNameInput
@@ -345,7 +350,7 @@ export function MetaProfileEditor({
         />
       ) : null}
 
-      <div className="flex items-center gap-3">
+      <div data-dialog-actions="" className="flex items-center gap-3">
         <BrandButton
           testId="meta-profile-save"
           type="button"

@@ -179,9 +179,26 @@ measurement seeds, thresholds, row identity and read-only/plain-list behavior.
 
 `agent-inline-llm-editor-height` keeps the editor's `70vh` max-height and
 existing vertical scrolling.
-`chat-input-llm-profile-picker.tsx` and `agent-profiles-local-view.tsx` reject
-new arbitrary values. Preserve the original viewport/rem units and profile
-selection behavior when changing these owners.
+`chat-input-llm-profile-picker.tsx` and `agent-item-popup.tsx` (which uses the
+utility above phone width) reject new arbitrary values. Preserve the original
+viewport/rem units and profile selection behavior when changing these owners.
+
+## Agent profile editor
+
+The URL owns which agent is being edited and which sections are open
+(`/agents?agent=<name>&open=model,mcp`, or `?new=1`), through
+`agent-editor-url.ts`; there is no second copy in component state. The route
+(`agent-profiles-settings.tsx`) guards unsaved edits with `useBlocker`, so leave
+the editor by navigating, not by clearing state. Section edits wait for the
+agent's Save, which keeps the editor open: it reloads the agent as stored, and
+a new agent moves to `?agent=<name>` as a rename does. Items shared between agents (LLM profiles, MCP servers, secrets,
+routers) save at once from their own popup, and their delete dialogs name the
+agents that use them. A closed section is unmounted unless it passes
+`keepMounted`, so keep draft values in the form, not in the section.
+
+Dialogs under a `PhoneFullDialogContext` provider fill a phone screen and dock
+the button row marked `data-dialog-actions`. Escape closes only the topmost open
+`ModalBackdrop`.
 
 ## Settings list height
 

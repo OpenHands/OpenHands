@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { LoadingSpinner } from "#/components/shared/loading-spinner";
@@ -16,12 +16,15 @@ interface DeleteProfileModalProps {
   profile: ProfileInfo | null;
   onClose: () => void;
   onDeleted?: (name: string) => void;
+  /** Extra warning, such as which agents use the profile. */
+  children?: ReactNode;
 }
 
 export function DeleteProfileModal({
   profile,
   onClose,
   onDeleted,
+  children,
 }: DeleteProfileModalProps) {
   const { t } = useTranslation("openhands");
   const deleteProfile = useDeleteLlmProfile();
@@ -96,6 +99,7 @@ export function DeleteProfileModal({
       <p className="text-sm break-words">
         {t(I18nKey.SETTINGS$LLM_PROFILE_DELETE_WARNING)}
       </p>
+      {children}
     </ApiKeyModalBase>
   );
 }

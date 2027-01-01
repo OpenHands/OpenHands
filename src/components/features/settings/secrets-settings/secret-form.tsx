@@ -364,7 +364,7 @@ export function SecretForm({
         />
       </label>
 
-      <div className="flex items-center gap-4">
+      <div data-dialog-actions="" className="flex items-center gap-4">
         <BrandButton
           testId="cancel-button"
           type="button"

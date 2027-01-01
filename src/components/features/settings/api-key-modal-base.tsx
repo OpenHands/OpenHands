@@ -94,7 +94,14 @@ export function ApiKeyModalBase({
       >
         <BaseModalTitle id="modal-title" title={title} />
         {children}
-        <div className="w-full flex justify-end gap-2 mt-2">{footer}</div>
+        {footer ? (
+          <div
+            data-dialog-actions=""
+            className="w-full flex justify-end gap-2 mt-2"
+          >
+            {footer}
+          </div>
+        ) : null}
       </div>
     </ModalBackdrop>
   );

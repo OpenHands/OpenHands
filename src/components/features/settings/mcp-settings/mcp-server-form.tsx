@@ -742,6 +742,7 @@ export function MCPServerForm({
       )}
 
       <div
+        data-dialog-actions=""
         className={cn(
           "flex w-full flex-wrap items-center gap-2",
           onDelete ? "justify-between" : "justify-end",

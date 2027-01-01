@@ -82,6 +82,10 @@ describe("InstallServerModal", () => {
 
     await screen.findByTestId("mcp-install-modal");
 
+    const name = screen.getByTestId("mcp-install-field-name");
+    expect(name).toHaveValue("slack");
+    fireEvent.change(name, { target: { value: "team-slack" } });
+
     // Fail fast when required fields are empty.
     fireEvent.click(screen.getByTestId("mcp-install-submit"));
     await waitFor(() => {
@@ -100,7 +104,7 @@ describe("InstallServerModal", () => {
       mcp_config: Record<string, unknown>;
     };
     expect(sentMcpConfig.mcp_config).toMatchObject({
-      slack: {
+      "team-slack": {
         url: "https://mcp.slack.com/mcp",
         auth: { strategy: "bearer", value: "xoxp-abc" },
       },
@@ -131,7 +135,8 @@ describe("InstallServerModal", () => {
     );
     await screen.findByTestId("mcp-install-modal");
 
-    // Act: complete the install.
+    const name = screen.getByTestId("mcp-install-field-name");
+    fireEvent.change(name, { target: { value: "team-search" } });
     fireEvent.change(screen.getByTestId("mcp-install-field-TAVILY_API_KEY"), {
       target: { value: "tvly-secret" },
     });
@@ -142,7 +147,7 @@ describe("InstallServerModal", () => {
     const expectedKey = getMcpServerHealthKey({
       id: "irrelevant-for-key",
       type: "stdio",
-      name: "tavily",
+      name: "team-search",
       command: "npx",
       args: ["-y", "tavily-mcp"],
       env: { TAVILY_API_KEY: "tvly-secret" },

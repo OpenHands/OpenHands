@@ -1325,6 +1325,50 @@ code .token {
   max-height: 70vh;
 }
 
+/* A dialog that fills a phone screen, with its marked action row docked. */
+@utility phone-full-dialog {
+  @media (width < 40rem) {
+    & > :last-child {
+      display: flex;
+      width: 100%;
+      height: 100%;
+    }
+
+    & > :last-child > * {
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      max-height: none;
+      overflow-y: auto;
+      border: 0;
+      border-radius: 0;
+    }
+
+    & > :last-child > :has([data-dialog-actions]) {
+      padding: 1.5rem;
+    }
+
+    & > :last-child :has([data-dialog-actions]) {
+      display: flex;
+      flex-direction: column;
+      flex-grow: 1;
+    }
+
+    & [data-dialog-actions] {
+      position: sticky;
+      z-index: 10;
+      bottom: -1.5rem;
+      flex-shrink: 0;
+      align-self: stretch;
+      width: auto;
+      margin: auto -1.5rem -1.5rem;
+      border-top: 1px solid var(--oh-border);
+      padding: 1rem 1.5rem;
+      background: var(--oh-color-base-secondary);
+    }
+  }
+}
+
 @utility agent-inline-llm-editor-height {
   max-height: 70vh;
 }

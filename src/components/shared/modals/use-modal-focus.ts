@@ -190,5 +190,10 @@ export function useModalFocus<T extends HTMLElement = HTMLDivElement>({
     }
   }, []);
 
-  return { rootRef, onFocus, onKeyDown };
+  const isTopmost = React.useCallback(
+    () => topmostModalRoot() === rootRef.current,
+    [],
+  );
+
+  return { rootRef, onFocus, onKeyDown, isTopmost };
 }

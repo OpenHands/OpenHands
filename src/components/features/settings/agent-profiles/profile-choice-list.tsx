@@ -1,5 +1,13 @@
 import { useTranslation } from "react-i18next";
+import { Pencil, Trash2 } from "lucide-react";
 import { I18nKey } from "#/i18n/declaration";
+import { settingsListIconActionButtonClassName } from "#/utils/settings-list-classes";
+import { cn } from "#/utils/utils";
+
+const actionClassName = cn(
+  settingsListIconActionButtonClassName,
+  "size-8 shrink-0 disabled:opacity-50",
+);
 
 export interface ProfileChoice {
   name: string;
@@ -75,11 +83,11 @@ export function ProfileChoiceList({
                 type="button"
                 onClick={() => onEdit(choice.name)}
                 disabled={disabled}
-                className="shrink-0 rounded px-2 py-1 text-xs text-foreground hover:bg-interactive-hover disabled:opacity-50"
+                className={actionClassName}
                 data-testid={`${testId}-edit-${choice.name}`}
                 aria-label={`${t(I18nKey.BUTTON$EDIT)} ${choice.name}`}
               >
-                {t(I18nKey.BUTTON$EDIT)}
+                <Pencil aria-hidden className="size-4" />
               </button>
             ) : null}
             {choice.selectable !== false && onDelete ? (
@@ -87,11 +95,11 @@ export function ProfileChoiceList({
                 type="button"
                 onClick={() => onDelete(choice.name)}
                 disabled={disabled}
-                className="shrink-0 rounded px-2 py-1 text-xs text-feedback-error hover:bg-interactive-hover disabled:opacity-50"
+                className={actionClassName}
                 data-testid={`${testId}-delete-${choice.name}`}
                 aria-label={`${t(I18nKey.BUTTON$DELETE)} ${choice.name}`}
               >
-                {t(I18nKey.BUTTON$DELETE)}
+                <Trash2 aria-hidden className="size-4" />
               </button>
             ) : null}
           </div>
