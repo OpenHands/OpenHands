@@ -58,6 +58,10 @@ import {
 } from "#/utils/conversation-local-storage";
 
 import { useDraftPersistence } from "#/hooks/chat/use-draft-persistence";
+import {
+  clearPendingTaskMessageLink,
+  linkPendingTaskMessages,
+} from "#/utils/pending-task-message-link";
 
 interface TestSocket {
   readonly readyState: number;
@@ -701,6 +705,69 @@ describe("Conversation websocket behavior", () => {
     expect(useOptimisticUserMessageStore.getState().pendingMessages).toEqual([
       expect.objectContaining({ id: failedId, status: "error" }),
     ]);
+  });
+
+  it("fails the rejected message at once when the server answers it with an error frame", () => {
+    renderProvider();
+    const store = useOptimisticUserMessageStore.getState();
+    const startTaskId = store.enqueuePendingMessage({
+      conversationId: "task-1",
+      text: "start task",
+    });
+    linkPendingTaskMessages("conv-main", "task-1");
+    onTestFinished(() => clearPendingTaskMessageLink("conv-main"));
+    const rejectedId = store.enqueuePendingMessage({
+      conversationId: "conv-main",
+      text: "hello",
+    });
+    const laterId = store.enqueuePendingMessage({
+      conversationId: "conv-main",
+      text: "follow-up",
+    });
+    const otherId = store.enqueuePendingMessage({
+      conversationId: "conv-other",
+      text: "elsewhere",
+    });
+    const detail = "Invalid JSON in /tmp/plugin/.plugin/plugin.json";
+
+    dispatchMainFrame({ type: "error", code: "ValueError", detail });
+
+    expect(useErrorMessageStore.getState().errorMessage).toBe(detail);
+    const statusById = Object.fromEntries(
+      useOptimisticUserMessageStore
+        .getState()
+        .pendingMessages.map((message) => [message.id, message.status]),
+    );
+    expect(statusById).toEqual({
+      [startTaskId]: "sending",
+      [rejectedId]: "error",
+      [laterId]: "sending",
+      [otherId]: "sending",
+    });
+    expect(
+      useOptimisticUserMessageStore
+        .getState()
+        .pendingMessages.find((message) => message.id === rejectedId)
+        ?.errorMessage,
+    ).toBe(detail);
+  });
+
+  it("leaves pending messages alone when the planning socket sends an error frame", () => {
+    renderProvider({
+      subConversations: [makeSubConversation()],
+      subConversationIds: ["conv-planning"],
+    });
+    const pendingId = useOptimisticUserMessageStore
+      .getState()
+      .enqueuePendingMessage({ conversationId: "conv-main", text: "hello" });
+
+    dispatchPlanningFrame({ type: "error", code: "ValueError", detail: "no" });
+
+    expect(
+      useOptimisticUserMessageStore
+        .getState()
+        .pendingMessages.find((message) => message.id === pendingId)?.status,
+    ).toBe("sending");
   });
 
   it("returns no websocket API outside the provider", () => {
