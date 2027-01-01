@@ -14,4 +14,6 @@ export type CustomSecret = {
  */
 export type CustomSecretWithoutValue = Omit<CustomSecret, "value"> & {
   system_managed?: boolean;
+  /** Who owns the secret. Only a cloud backend reports it. */
+  scope?: "personal" | "organization";
 };

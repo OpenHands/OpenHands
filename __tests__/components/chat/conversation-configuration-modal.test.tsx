@@ -57,6 +57,53 @@ function mockCloudRuntimeConversation() {
   );
 }
 
+function organizationMcpServer(
+  name: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    id: `org:${name}`,
+    name,
+    scope: "org",
+    editable: false,
+    type: "http",
+    managed_by: "org",
+    connected: null,
+    ...overrides,
+  };
+}
+
+/** A cloud member with their own `fetch` server, in an org with `servers`. */
+function mockCloudMcpServers(servers: Record<string, unknown>[]) {
+  server.use(
+    http.get("https://cloud.example/api/v1/settings", () =>
+      HttpResponse.json({
+        agent_settings: {
+          mcp_config: {
+            fetch: { command: "python3", args: ["-m", "fetch"], enabled: true },
+          },
+        },
+      }),
+    ),
+    http.get("https://cloud.example/api/agent-profiles/launch-options", () =>
+      HttpResponse.json({
+        llm_profiles: [],
+        mcp_servers: [
+          {
+            id: "personal:fetch",
+            name: "fetch",
+            scope: "personal",
+            editable: true,
+            type: "stdio",
+          },
+          ...servers,
+        ],
+        secrets: [],
+      }),
+    ),
+  );
+}
+
 describe("conversation additions", () => {
   beforeEach(() => {
     __resetActiveStoreForTests();
@@ -477,6 +524,41 @@ describe("conversation additions", () => {
     );
   });
 
+  it("labels saved secrets as personal or organization on a cloud backend", async () => {
+    // Arrange
+    mockCloudRuntimeConversation();
+    server.use(
+      http.get("https://cloud.example/api/v1/secrets/search", () =>
+        HttpResponse.json({
+          items: [
+            { name: "MY_TOKEN", scope: "personal" },
+            { name: "TEAM_TOKEN", scope: "organization" },
+          ],
+          next_page_id: null,
+        }),
+      ),
+    );
+
+    // Act
+    renderCloudConfigurationModal("secrets");
+
+    // Assert
+    const personal = await screen.findByTestId("conversation-secret-MY_TOKEN");
+    const organization = await screen.findByTestId(
+      "conversation-secret-TEAM_TOKEN",
+    );
+    expect(
+      within(personal).getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_SCOPE_PERSONAL,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(organization).getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_SCOPE_ORGANIZATION,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("attaches only enabled, supported saved MCPs without updating settings", async () => {
     server.use(
       http.get("*/api/settings", () =>
@@ -595,6 +677,86 @@ describe("conversation additions", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByTestId("conversation-mcp-add-selected")).toBeDisabled();
+  });
+
+  it("labels the member's own and the organization's MCP servers on a cloud backend", async () => {
+    // Arrange
+    mockCloudMcpServers([organizationMcpServer("jira")]);
+
+    // Act
+    renderCloudConfigurationModal("mcp");
+
+    // Assert
+    const personal = await screen.findByTestId("conversation-mcp-fetch");
+    const organization = await screen.findByTestId("conversation-mcp-jira");
+    expect(
+      within(personal).getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_SCOPE_PERSONAL,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(organization).getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_SCOPE_ORGANIZATION,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("attaches an organization MCP server to a cloud conversation by name", async () => {
+    // Arrange
+    const requests: unknown[] = [];
+    mockCloudMcpServers([organizationMcpServer("jira")]);
+    server.use(
+      http.post(
+        "https://cloud.example/api/v1/app-conversations/:id/mcp",
+        async ({ request }) => {
+          requests.push(await request.json());
+          return HttpResponse.json({ success: true });
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderCloudConfigurationModal("mcp");
+
+    // Act
+    const organization = await screen.findByTestId("conversation-mcp-jira");
+    await user.click(within(organization).getByRole("checkbox"));
+    await user.click(screen.getByTestId("conversation-mcp-add-selected"));
+
+    // Assert
+    await waitFor(() =>
+      expect(requests).toEqual([{ mcp_server_names: ["jira"] }]),
+    );
+  });
+
+  it("leaves out organization MCP servers the member cannot add", async () => {
+    // Arrange: one the member has not authorized, one on SSE, and one that
+    // shares its name with the member's own server.
+    mockCloudMcpServers([
+      organizationMcpServer("jira"),
+      organizationMcpServer("unauthorized", {
+        managed_by: "user",
+        connected: false,
+      }),
+      organizationMcpServer("legacy", { type: "sse" }),
+      organizationMcpServer("fetch"),
+    ]);
+
+    // Act
+    renderCloudConfigurationModal("mcp");
+
+    // Assert
+    await screen.findByTestId("conversation-mcp-jira");
+    expect(
+      screen.queryByTestId("conversation-mcp-unauthorized"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("conversation-mcp-legacy"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("conversation-mcp-fetch")).getByText(
+        I18nKey.CHAT$CONVERSATION_CONFIGURATION_SCOPE_PERSONAL,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("installs a marketplace template into this conversation without saving settings", async () => {
