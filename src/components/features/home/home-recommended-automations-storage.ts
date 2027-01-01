@@ -8,11 +8,15 @@ export function readHomeRecommendedAutomationsDismissed(): boolean {
     return false;
   }
 
-  return (
-    window.localStorage.getItem(
-      HOME_RECOMMENDED_AUTOMATIONS_DISMISSED_STORAGE_KEY,
-    ) === "true"
-  );
+  try {
+    return (
+      window.localStorage.getItem(
+        HOME_RECOMMENDED_AUTOMATIONS_DISMISSED_STORAGE_KEY,
+      ) === "true"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function getHomeRecommendedAutomationsDismissedSnapshot(): boolean {
@@ -42,10 +46,18 @@ export function subscribeHomeRecommendedAutomationsDismissed(
 export function writeHomeRecommendedAutomationsDismissed(
   dismissed: boolean,
 ): void {
-  window.localStorage.setItem(
-    HOME_RECOMMENDED_AUTOMATIONS_DISMISSED_STORAGE_KEY,
-    dismissed ? "true" : "false",
-  );
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(
+      HOME_RECOMMENDED_AUTOMATIONS_DISMISSED_STORAGE_KEY,
+      dismissed ? "true" : "false",
+    );
+  } catch {
+    // Ignore storage quota or security errors in restricted environments.
+  }
   window.dispatchEvent(
     new Event(HOME_RECOMMENDED_AUTOMATIONS_DISMISSED_CHANGE_EVENT),
   );
