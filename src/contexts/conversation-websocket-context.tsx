@@ -173,6 +173,29 @@ function extractMessageEventText(
  * frame also advances the resume cursor and stamps its `seq` on the event, so
  * the UI can place a slot relative to it.
  */
+/**
+ * The server sends an ErrorFrame only in reply to an inbound message it could
+ * not deliver, and it handles inbound messages in order, echoing each one it
+ * accepts before it reads the next. So the oldest bubble still "sending" in
+ * this chat is the one it rejected: fail it now instead of leaving it on
+ * "Sending..." until the pending-message timeout. A start-task message was not
+ * sent on this socket, so it is never the one.
+ */
+const failRejectedPendingMessage = (
+  conversationId: string | null,
+  detail: string,
+) => {
+  if (!conversationId) return;
+  const store = useOptimisticUserMessageStore.getState();
+  const rejected = store.pendingMessages.find(
+    (message) =>
+      message.status === "sending" &&
+      !message.isStartTaskMessage &&
+      matchesPendingConversationId(conversationId, message.conversationId),
+  );
+  if (rejected) store.markPendingMessageError(rejected.id, detail);
+};
+
 const routeSessionFrame = (
   raw: unknown,
   batcher: StreamingDeltaBatcher | null,
@@ -181,6 +204,8 @@ const routeSessionFrame = (
   replayThroughSeq: number | null,
   onSync: (throughSeq: number | null) => void,
   slotMeta: { isFromPlanningAgent?: boolean } = {},
+  /** The route's conversation id, which keys this chat's pending bubbles. */
+  pendingConversationId: string | null = null,
 ): { event: unknown; isReplay: boolean; isTransient: boolean } | null => {
   const frame: SessionFrame | null = asSessionFrame(raw);
   if (!frame) {
@@ -222,6 +247,7 @@ const routeSessionFrame = (
       useErrorMessageStore
         .getState()
         .setErrorMessage(frame.detail, "conversation", frame.code);
+      failRejectedPendingMessage(pendingConversationId, frame.detail);
       return null;
     default:
       return null;
@@ -778,6 +804,8 @@ export function ConversationWebSocketProvider({
                 : null,
             );
           },
+          {},
+          conversationId ?? null,
         );
         if (!routed) return;
         const { event, isReplay, isTransient } = routed;
