@@ -470,6 +470,7 @@ describe("AutomationService.createAutomation", () => {
   it("applies the imported event trigger while disabling the automation", async () => {
     const eventTrigger = {
       type: "event",
+      destination: "continue_conversation",
       source: "github",
       on: ["pull_request.opened", "pull_request.synchronize"],
       filter: "repository.full_name == 'openhands/agent-canvas'",
@@ -563,7 +564,12 @@ describe("AutomationService.createAutomation", () => {
     const scriptSpec: AutomationSpec = {
       name: "Socials monitor",
       prompt: null,
-      trigger: { type: "cron", schedule: "0 9 * * *", timezone: "UTC" },
+      trigger: {
+        type: "event",
+        source: "github",
+        on: "issues.opened",
+        destination: "continue_conversation",
+      },
       enabled: false,
       script: {
         entrypoint: "python3 main.py",
@@ -579,7 +585,10 @@ describe("AutomationService.createAutomation", () => {
     expect(localAxios.post).toHaveBeenNthCalledWith(
       2,
       "/api/automation/v1",
-      expect.objectContaining({ factory_id: "factory-1" }),
+      expect.objectContaining({
+        factory_id: "factory-1",
+        trigger: scriptSpec.trigger,
+      }),
       expect.anything(),
     );
   });
