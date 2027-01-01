@@ -13,6 +13,7 @@
 
 import { test, expect } from "@playwright/test";
 import {
+  BASH_TOKEN,
   REPLY_TOKEN,
   seedLocalStorage,
   routeSessionApiKey,
@@ -21,6 +22,7 @@ import {
   waitForPath,
   getConversationIdFromURL,
   waitForNonUserMessageText,
+  waitForSuccessfulBashObservation,
   deleteConversation,
   ensureMockLLMProfile,
   registerTrajectory,
@@ -111,23 +113,21 @@ test.describe("files tab, conversation overview git, and browser tab", () => {
     // under selective E2E runs no earlier spec leaves an active profile behind.
     await ensureMockLLMProfile(page);
 
-    // Register a trajectory that ensures the workspace has a git remote.
-    // The npm path inherits the host repo; the Docker path bootstraps one.
+    // Initialize the conversation directory itself in both npm and Docker.
+    // A parent checkout can satisfy git rev-parse but has its own origin.
     const gitBootstrap = [
-      "git rev-parse --is-inside-work-tree >/dev/null 2>&1 || git init",
-      // Must configure user.name/email — Docker containers may not have them.
-      "git config user.email test@test.com",
-      "git config user.name test",
-      `git remote get-url origin >/dev/null 2>&1 || git remote add origin https://github.com/${EXPECTED_REPO_SLUG}.git`,
-      "git rev-parse --verify HEAD >/dev/null 2>&1 || git commit --allow-empty -m init",
+      "git init",
+      `git remote add origin https://github.com/${EXPECTED_REPO_SLUG}.git`,
+      "git -c user.email=test@test.com -c user.name=test commit --allow-empty -m init",
+      `echo ${BASH_TOKEN}`,
     ].join(" && ");
     await registerTrajectory(request, "files-and-git", [
+      // The server generates a title before the agent's first turn.
+      { text: "Check workspace Git identity" },
       {
         tool_call: {
           name: "terminal",
-          arguments: {
-            command: `${gitBootstrap}; printf 'MOCK_LLM_E2E_BASH_OK\\n'`,
-          },
+          arguments: { command: gitBootstrap },
         },
       },
       { text: REPLY_TOKEN },
@@ -174,8 +174,7 @@ test.describe("files tab, conversation overview git, and browser tab", () => {
     conversationIds.add(conversationId);
     attachedConversationId = conversationId;
 
-    // Wait for the agent to finish replying so the conversation is fully
-    // initialized (WebSocket connected, runtime ready).
+    await waitForSuccessfulBashObservation(request, conversationId);
     await waitForNonUserMessageText(page, REPLY_TOKEN, 60_000);
 
     await seedWorkspaceMetadata(page, conversationId, WORKSPACE_PATH);
@@ -228,19 +227,10 @@ test.describe("files tab, conversation overview git, and browser tab", () => {
       await expect(workspaceRow).toContainText(workspaceName);
     });
 
-    // When useLocalGitInfo detects a remote (trajectory ran git init +
-    // remote add in step 2), the overview git section surfaces the repo
-    // slug. In Docker the bash WebSocket probe may be slower — soft-check.
-    await test.step("check for overview git repo (git detection)", async () => {
+    await test.step("verify the overview repository slug", async () => {
       const repoRow = page.getByTestId("conversation-overview-git-repo");
-      try {
-        await expect(repoRow).toBeVisible({ timeout: 20_000 });
-        await expect(repoRow).toContainText(EXPECTED_REPO_SLUG);
-      } catch {
-        console.log(
-          "Overview git repo not visible — git probe likely still pending",
-        );
-      }
+      await expect(repoRow).toBeVisible({ timeout: 20_000 });
+      await expect(repoRow).toHaveText(EXPECTED_REPO_SLUG);
     });
   });
 
