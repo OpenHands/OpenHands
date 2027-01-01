@@ -301,15 +301,20 @@ export async function validateLocalBackend(
 
   try {
     await new SettingsClient(clientOptions).getSettings();
-    const serverInfo = await new ServerClient(clientOptions).getServerInfo();
-    assertAgentServerVersionIsSupported(serverInfo);
-    return getDisplayAgentServerVersion(serverInfo);
   } catch (error) {
     if (isSdkHttpStatusError(error, 401)) {
       throw new Error(INVALID_BACKEND_API_KEY_ERROR);
     }
-    throw error;
+    // A 409 means settings.json is corrupted or encrypted with a different key,
+    // not that the server is unreachable or unauthenticated.
+    if (!isSdkHttpStatusError(error, 409)) {
+      throw error;
+    }
   }
+
+  const serverInfo = await new ServerClient(clientOptions).getServerInfo();
+  assertAgentServerVersionIsSupported(serverInfo);
+  return getDisplayAgentServerVersion(serverInfo);
 }
 
 /**
