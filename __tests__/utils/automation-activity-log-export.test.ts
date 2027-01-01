@@ -91,6 +91,65 @@ describe("automation-activity-log-export", () => {
     ).toEqual(sampleRow());
   });
 
+  it("leaves a pending run's unset start blank in the export", () => {
+    const run = sampleRun({
+      status: AutomationRunStatus.PENDING,
+      started_at: "1970-01-01T00:00:00Z",
+      completed_at: null,
+    });
+    const row = mapAutomationRunToExportRow(run, automation);
+
+    expect(row.start_time).toBeNull();
+    expect(row.duration_seconds).toBeNull();
+    expect(serializeActivityLogRowsCsv([row])).not.toContain("1970-01-01");
+  });
+
+  it.each(["1970-01-01T00:00:00Z", "invalid"])(
+    "omits the duration when either timestamp is unset or invalid (%s)",
+    (timestamp) => {
+      const missingStart = mapAutomationRunToExportRow(
+        sampleRun({ started_at: timestamp }),
+        automation,
+      );
+      const missingEnd = mapAutomationRunToExportRow(
+        sampleRun({ completed_at: timestamp }),
+        automation,
+      );
+
+      expect(missingStart).toMatchObject({
+        start_time: null,
+        end_time: "2026-01-01T09:01:00Z",
+        duration_seconds: null,
+      });
+      expect(missingEnd).toMatchObject({
+        start_time: "2026-01-01T09:00:00Z",
+        end_time: null,
+        duration_seconds: null,
+      });
+    },
+  );
+
+  it("omits a negative duration but keeps the reported timestamps", () => {
+    const run = sampleRun({ completed_at: "2026-01-01T08:59:59Z" });
+    const row = mapAutomationRunToExportRow(run, automation);
+
+    expect(row).toMatchObject({
+      start_time: run.started_at,
+      end_time: run.completed_at,
+      duration_seconds: null,
+    });
+    expect(serializeActivityLogRowsCsv([row])).toContain(
+      "2026-01-01T08:59:59Z,,FAILED",
+    );
+  });
+
+  it("keeps a zero duration for the same instant in different offsets", () => {
+    const run = sampleRun({ completed_at: "2026-01-01T10:00:00+01:00" });
+    expect(mapAutomationRunToExportRow(run, automation).duration_seconds).toBe(
+      0,
+    );
+  });
+
   it("carries the run's accumulated cost into the export row", () => {
     // Arrange
     const run = sampleRun({ cost: 0.4213 });
