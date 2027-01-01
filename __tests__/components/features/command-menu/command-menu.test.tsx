@@ -572,6 +572,21 @@ describe("CommandMenu", () => {
     ).toHaveAttribute("type", "button");
   });
 
+  it("exposes command groups with accessible names", () => {
+    useCommandMenuStore.getState().open();
+    renderCommandMenu();
+
+    const navigationGroup = screen.getByRole("group", {
+      name: NAVIGATION_GROUP_KEY,
+    });
+
+    expect(
+      within(navigationGroup).getByRole("option", {
+        name: (name) => name.includes(NEW_CHAT_TITLE_KEY),
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("compiles the palette geometry, effects and inherited hint typography", async () => {
     useCommandMenuStore.getState().open();
     renderCommandMenu();
