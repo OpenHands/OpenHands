@@ -19,6 +19,8 @@ export interface SetupRepositoryListProps {
   repositoryAddress: (repository: GitRepository) => string;
   placeholder?: string;
   disabled: boolean;
+  ariaDescribedBy?: string;
+  ariaInvalid?: boolean;
   onChange: (values: string[]) => void;
   onBlur: () => void;
 }
@@ -43,6 +45,8 @@ export function SetupRepositoryList({
   repositoryAddress,
   placeholder,
   disabled,
+  ariaDescribedBy,
+  ariaInvalid,
   onChange,
   onBlur,
 }: SetupRepositoryListProps) {
@@ -100,6 +104,8 @@ export function SetupRepositoryList({
           repositoryName={null}
           placeholder={placeholder}
           disabled={disabled}
+          ariaDescribedBy={ariaDescribedBy}
+          ariaInvalid={ariaInvalid}
           onChange={(selected) => {
             if (selected?.full_name) add(repositoryAddress(selected));
           }}
@@ -120,6 +126,8 @@ export function SetupRepositoryList({
               value={draft}
               placeholder={placeholder}
               isDisabled={disabled}
+              ariaDescribedBy={ariaDescribedBy}
+              ariaInvalid={ariaInvalid}
               onChange={setDraft}
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return;

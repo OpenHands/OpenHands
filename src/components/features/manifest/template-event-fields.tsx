@@ -61,6 +61,7 @@ function triggerFilter(setup: TemplateSetupState) {
 
 function FieldColumn({
   id,
+  fieldName,
   label,
   isControl,
   error,
@@ -68,6 +69,7 @@ function FieldColumn({
   children,
 }: {
   id: string;
+  fieldName?: string;
   label: string;
   /** Whether `id` names a form control the label can point at. */
   isControl: boolean;
@@ -76,7 +78,7 @@ function FieldColumn({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div data-setup-field={fieldName} className="flex min-w-0 flex-col gap-2">
       {isControl ? (
         <label htmlFor={id} className="text-sm">
           {label}
@@ -88,6 +90,7 @@ function FieldColumn({
       {error ? (
         <p
           role="alert"
+          id={`${id}-error`}
           data-testid={`${id}-error`}
           className="text-xs text-feedback-error"
         >
@@ -376,6 +379,7 @@ export function TemplateEventFields({
       <FieldColumn
         id={id}
         label={sourceField.label}
+        fieldName={SOURCE}
         isControl={!fixed}
         error={setup.resolveFieldError(SOURCE)}
         notes={[fixed ? setByTemplate : undefined, sourceField.help]}
@@ -392,6 +396,9 @@ export function TemplateEventFields({
           <EventSourceControl
             id={id}
             label={sourceField.label}
+            errorId={
+              setup.resolveFieldError(SOURCE) ? `${id}-error` : undefined
+            }
             value={fieldText(setup.values[SOURCE])}
             options={setup.reportedEventSources ?? []}
             disabled={disabled}
@@ -432,6 +439,7 @@ export function TemplateEventFields({
         <AutomationEventPicker
           id={id}
           label={eventsField.label}
+          errorId={setup.resolveFieldError(EVENTS) ? `${id}-error` : undefined}
           value={
             single
               ? fieldText(setup.values[EVENTS])
@@ -451,6 +459,7 @@ export function TemplateEventFields({
       <FieldColumn
         id={id}
         label={eventsField.label}
+        fieldName={EVENTS}
         isControl={!fixed}
         error={setup.resolveFieldError(EVENTS)}
         notes={[fixed ? setByTemplate : undefined, eventsField.help]}

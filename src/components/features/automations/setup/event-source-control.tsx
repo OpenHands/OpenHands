@@ -43,6 +43,7 @@ export function EventSourceControl({
   disabled,
   placeholder,
   label,
+  errorId,
   onBlur,
 }: {
   value: string;
@@ -53,6 +54,7 @@ export function EventSourceControl({
   disabled?: boolean;
   placeholder?: string;
   label?: string;
+  errorId?: string;
   onBlur?: () => void;
 }) {
   const { t } = useTranslation("openhands");
@@ -73,6 +75,8 @@ export function EventSourceControl({
         ref={inputRef}
         id={id}
         data-testid={id}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         disabled={disabled}
         readOnly={!canType}
         onClick={canType ? undefined : () => setIsMenuOpen(true)}

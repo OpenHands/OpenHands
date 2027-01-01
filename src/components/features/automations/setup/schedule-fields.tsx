@@ -107,6 +107,10 @@ export function ScheduleFields({
   frequencies = FREQUENCIES,
   timezoneOptions = TIMEZONE_OPTIONS,
   showTimezone = true,
+  scheduleFieldName,
+  timezoneFieldName,
+  scheduleErrorId,
+  timezoneErrorId,
   setFrequency,
   setTime,
   setWeekday,
@@ -136,6 +140,11 @@ export function ScheduleFields({
   timezoneOptions?: readonly string[];
   /** False when the schedule has no timezone to set. */
   showTimezone?: boolean;
+  /** Manifest field identities and error descriptions, when used by template setup. */
+  scheduleFieldName?: string;
+  timezoneFieldName?: string;
+  scheduleErrorId?: string;
+  timezoneErrorId?: string;
   setFrequency: (value: Frequency) => void;
   setTime: (value: string) => void;
   setWeekday: (value: string) => void;
@@ -197,6 +206,21 @@ export function ScheduleFields({
               role="radio"
               data-testid={`automation-setup-frequency-${item}`}
               aria-checked={frequency === item}
+              data-setup-field={
+                frequency === "hourly" && item === frequency
+                  ? scheduleFieldName
+                  : undefined
+              }
+              aria-invalid={
+                frequency === "hourly" && item === frequency && scheduleErrorId
+                  ? true
+                  : undefined
+              }
+              aria-describedby={
+                frequency === "hourly" && item === frequency
+                  ? scheduleErrorId
+                  : undefined
+              }
               onClick={() => setFrequency(item)}
               className={frequencyTabClassName(frequency === item)}
             >
@@ -216,6 +240,9 @@ export function ScheduleFields({
             </span>
             <input
               data-testid="automation-setup-custom-schedule"
+              data-setup-field={scheduleFieldName}
+              aria-invalid={scheduleErrorId ? true : undefined}
+              aria-describedby={scheduleErrorId}
               value={customSchedule}
               onChange={(event) => setCustomSchedule(event.target.value)}
               className={cn(
@@ -233,6 +260,9 @@ export function ScheduleFields({
             <input
               aria-label={t(I18nKey.AUTOMATION_SETUP$AT)}
               data-testid="automation-setup-datetime"
+              data-setup-field={scheduleFieldName}
+              aria-invalid={scheduleErrorId ? true : undefined}
+              aria-describedby={scheduleErrorId}
               type="datetime-local"
               value={scheduleDateTime || defaultScheduleDateTimeLocal()}
               onChange={(event) => setScheduleDateTime(event.target.value)}
@@ -286,6 +316,9 @@ export function ScheduleFields({
             <input
               aria-label={t(I18nKey.AUTOMATION_SETUP$AT)}
               data-testid="automation-setup-time"
+              data-setup-field={scheduleFieldName}
+              aria-invalid={scheduleErrorId ? true : undefined}
+              aria-describedby={scheduleErrorId}
               type="time"
               value={time}
               onChange={(event) => setTime(event.target.value)}
@@ -313,6 +346,9 @@ export function ScheduleFields({
             <select
               aria-label={t(I18nKey.AUTOMATIONS$TIMEZONE)}
               data-testid="automation-setup-timezone"
+              data-setup-field={timezoneFieldName}
+              aria-invalid={timezoneErrorId ? true : undefined}
+              aria-describedby={timezoneErrorId}
               value={timezone}
               onChange={(event) => setTimezone(event.target.value)}
               className={cn(

@@ -88,6 +88,7 @@ export function SetupFormField({
   const { providers: connectedProviders } = useUserProviders();
   const providerHosts = useSettings().data?.provider_tokens_set;
   const testId = `setup-field-${name}`;
+  const errorId = error ? `${testId}-error` : undefined;
   const help = <p className="text-xs text-muted">{field.help}</p>;
 
   const provider: SetupGitProvider = field.provider ?? "github";
@@ -130,6 +131,8 @@ export function SetupFormField({
           repositoryAddress={repositoryAddress}
           placeholder={repositoryPlaceholder}
           disabled={disabled}
+          ariaDescribedBy={errorId}
+          ariaInvalid={error ? true : undefined}
           onChange={onChange}
           onBlur={onBlur}
         />
@@ -149,6 +152,8 @@ export function SetupFormField({
           repositoryName={repository?.full_name ?? fieldText(value) ?? null}
           placeholder={field.placeholder}
           disabled={disabled}
+          ariaDescribedBy={errorId}
+          ariaInvalid={error ? true : undefined}
           onChange={(selected) => {
             onRepositoryChange(selected ?? null);
             onChange(selected ? repositoryAddress(selected) : "");
@@ -179,6 +184,8 @@ export function SetupFormField({
       <div className="flex w-full flex-col gap-2.5">
         <SettingsDropdownInput
           compact={compactDropdown}
+          ariaDescribedBy={errorId}
+          ariaInvalid={error ? true : undefined}
           testId={testId}
           name={name}
           label={<FieldLabelText field={field} />}
@@ -218,6 +225,7 @@ export function SetupFormField({
           placeholder={field.placeholder}
           disabled={disabled}
           aria-invalid={!!error}
+          aria-describedby={errorId}
           onChange={(event) => onChange(event.target.value)}
           onBlur={onBlur}
           className={cn(
@@ -242,6 +250,7 @@ export function SetupFormField({
           accept=".tar,.tar.gz,.tgz,application/gzip,application/x-tar"
           disabled={disabled}
           aria-invalid={!!error}
+          aria-describedby={errorId}
           onChange={(event) => {
             onChange(event.target.files?.[0] ?? "");
             onBlur();
@@ -273,6 +282,7 @@ export function SetupFormField({
           placeholder={field.placeholder}
           disabled={disabled}
           aria-invalid={!!error}
+          aria-describedby={errorId}
           onChange={(event) => onChange(event.target.value)}
           onBlur={onBlur}
           className={cn(
@@ -343,6 +353,7 @@ function FieldError({ testId, error }: { testId: string; error?: string }) {
   return (
     <p
       role="alert"
+      id={`${testId}-error`}
       data-testid={`${testId}-error`}
       className="-mt-1 text-xs text-feedback-error"
     >

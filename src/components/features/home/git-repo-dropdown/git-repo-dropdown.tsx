@@ -36,6 +36,8 @@ export interface GitRepoDropdownProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  ariaDescribedBy?: string;
+  ariaInvalid?: boolean;
   onChange?: (repository?: GitRepository) => void;
 }
 
@@ -47,6 +49,8 @@ export function GitRepoDropdown({
   placeholder,
   className,
   disabled = false,
+  ariaDescribedBy,
+  ariaInvalid,
   onChange,
 }: GitRepoDropdownProps) {
   const { t } = useTranslation("openhands");
@@ -334,6 +338,10 @@ export function GitRepoDropdown({
               setInputValue(e.target.value);
             },
           })}
+          {...(ariaDescribedBy ? { "aria-describedby": ariaDescribedBy } : {})}
+          {...(ariaInvalid === undefined
+            ? {}
+            : { "aria-invalid": ariaInvalid })}
           data-testid="git-repo-dropdown"
         />
 

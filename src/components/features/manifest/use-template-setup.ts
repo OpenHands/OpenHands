@@ -183,6 +183,9 @@ export function useTemplateSetup(
   const [serviceErrors, setServiceErrors] =
     useState<MappedManifestErrors>(NO_SERVICE_ERRORS);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // A blocked explicit Create requests focus once; background blur validation
+  // must not move focus away from the field the user is editing.
+  const [fieldFocusRequest, setFieldFocusRequest] = useState<string[]>([]);
 
   // Blur-triggered preflight reads the values as they are when the field is
   // left, which can be the same tick as the change that caused it.
@@ -587,6 +590,7 @@ export function useTemplateSetup(
           errorCode: "service_error",
         });
       }
+      setFieldFocusRequest(Object.keys(mapped.fieldErrors));
       setServiceErrors(
         hasAnyError(mapped)
           ? mapped
@@ -618,6 +622,7 @@ export function useTemplateSetup(
     );
     if (Object.keys(failures).length > 0) {
       setLocalErrors(failures);
+      setFieldFocusRequest(Object.keys(failures));
       Object.entries(failures).forEach(([field, error]) => {
         trackAutomationSetupBlocked({
           automationId: entry.id,
@@ -646,6 +651,7 @@ export function useTemplateSetup(
     if (result && hasAnyError(result)) {
       setIsSubmitting(false);
       setServiceErrors(result);
+      setFieldFocusRequest(Object.keys(result.fieldErrors));
       Object.entries(result.fieldErrors).forEach(([field]) => {
         trackAutomationSetupBlocked({
           automationId: entry.id,
@@ -755,6 +761,7 @@ export function useTemplateSetup(
     setFieldValue,
     handleFieldBlur,
     resolveFieldError,
+    fieldFocusRequest,
     formErrors: serviceErrors.formErrors,
     isSubmitting,
     isLoadingLlmProfileOptions,

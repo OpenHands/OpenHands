@@ -1,4 +1,4 @@
-import { createElement, useMemo, useRef, useState } from "react";
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import {
@@ -120,6 +120,38 @@ export function TemplateSetupPage({
   const { t } = useTranslation("openhands");
   const navigate = useNavigate();
   const setup = useTemplateSetup(entry, { onDone });
+  const formRef = useRef<HTMLDivElement>(null);
+  const { fieldFocusRequest } = setup;
+  useEffect(() => {
+    if (!formRef.current || fieldFocusRequest.length === 0) return;
+    const requested = new Set(fieldFocusRequest);
+    // The page groups fields into sections, so use rendered form order rather
+    // than the order in which the service or manifest listed errors.
+    const fields =
+      formRef.current.querySelectorAll<HTMLElement>("[data-setup-field]");
+    for (const field of fields) {
+      if (!field.dataset.setupField || !requested.has(field.dataset.setupField))
+        continue;
+      const controlSelector =
+        'input:not([type="hidden"]):not([disabled]), textarea:not([disabled])';
+      const control =
+        (field.matches(
+          controlSelector + ", select:not([disabled]), button:not([disabled])",
+        )
+          ? field
+          : null) ??
+        field.querySelector<HTMLElement>(controlSelector) ??
+        field.querySelector<HTMLElement>(
+          'select:not([disabled]), button[aria-checked="true"]:not([disabled])',
+        );
+      if (!control) continue;
+      control.focus();
+      if (control === document.activeElement) {
+        control.scrollIntoView?.({ block: "nearest" });
+        break;
+      }
+    }
+  }, [fieldFocusRequest]);
   const startConversation = useStartSetupConversation(setup.visibleFields);
   const assistedLaunchInFlight = useRef(false);
   const [isAskingForHelp, setIsAskingForHelp] = useState(false);
@@ -258,7 +290,11 @@ export function TemplateSetupPage({
 
             {isReady ? (
               // Review is now inline with the editable form, not a wizard step.
-              <div data-testid="setup-review" className="flex flex-col gap-6">
+              <div
+                ref={formRef}
+                data-testid="setup-review"
+                className="flex flex-col gap-6"
+              >
                 <TemplateConnections prerequisites={setup.prerequisites} />
                 <TemplateForm
                   entry={entry}
@@ -493,23 +529,26 @@ function TemplateForm({
     field: SetupFormFieldDefinition,
     compactDropdown = false,
   ) => (
-    <SetupFormField
-      key={name}
-      name={name}
-      field={field}
-      compactDropdown={compactDropdown}
-      value={setup.values[name] ?? ""}
-      error={setup.resolveFieldError(name)}
-      options={getFieldOptions(name, field, setup.overrides)}
-      repository={setup.repositories[name] ?? null}
-      disabled={disabled}
-      isOptionsLoading={
-        field.type === "llm-profile" && setup.isLoadingLlmProfileOptions
-      }
-      onChange={(value) => setup.setFieldValue(name, value)}
-      onRepositoryChange={(repository) => setup.setRepository(name, repository)}
-      onBlur={setup.handleFieldBlur}
-    />
+    <div key={name} data-setup-field={name}>
+      <SetupFormField
+        name={name}
+        field={field}
+        compactDropdown={compactDropdown}
+        value={setup.values[name] ?? ""}
+        error={setup.resolveFieldError(name)}
+        options={getFieldOptions(name, field, setup.overrides)}
+        repository={setup.repositories[name] ?? null}
+        disabled={disabled}
+        isOptionsLoading={
+          field.type === "llm-profile" && setup.isLoadingLlmProfileOptions
+        }
+        onChange={(value) => setup.setFieldValue(name, value)}
+        onRepositoryChange={(repository) =>
+          setup.setRepository(name, repository)
+        }
+        onBlur={setup.handleFieldBlur}
+      />
+    </div>
   );
 
   return (
@@ -758,9 +797,16 @@ function TemplateScheduleControl({
           (option) => option.value,
         )
       : [];
-  const error =
-    setup.resolveFieldError(cronName) ??
-    (timezoneName ? setup.resolveFieldError(timezoneName) : undefined);
+  const scheduleError = setup.resolveFieldError(cronName);
+  const timezoneError = timezoneName
+    ? setup.resolveFieldError(timezoneName)
+    : undefined;
+  const scheduleErrorId = scheduleError
+    ? `setup-field-${cronName}-error`
+    : undefined;
+  const timezoneErrorId = timezoneError
+    ? `setup-field-${timezoneName}-error`
+    : undefined;
 
   const update = (patch: Partial<ScheduleFormValues>) => {
     const next = { ...schedule, ...patch };
@@ -785,6 +831,10 @@ function TemplateScheduleControl({
         scheduleDateTime={schedule.scheduleDateTime}
         timezone={timezone || TIMEZONE_OPTIONS[0]}
         showTimezone={timezoneName !== null}
+        scheduleFieldName={cronName}
+        timezoneFieldName={timezoneName ?? undefined}
+        scheduleErrorId={scheduleErrorId}
+        timezoneErrorId={timezoneErrorId}
         customSchedule={schedule.customSchedule}
         frequencies={TEMPLATE_FREQUENCIES}
         timezoneOptions={
@@ -803,13 +853,24 @@ function TemplateScheduleControl({
           setup.handleFieldBlur();
         }}
       />
-      {error ? (
+      {scheduleError ? (
         <p
           role="alert"
-          data-testid={`setup-field-${cronName}-error`}
+          id={scheduleErrorId}
+          data-testid={scheduleErrorId}
           className="text-xs text-feedback-error"
         >
-          {error}
+          {scheduleError}
+        </p>
+      ) : null}
+      {timezoneError ? (
+        <p
+          role="alert"
+          id={timezoneErrorId}
+          data-testid={timezoneErrorId}
+          className="text-xs text-feedback-error"
+        >
+          {timezoneError}
         </p>
       ) : null}
     </div>

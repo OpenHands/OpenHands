@@ -14,6 +14,8 @@ interface SettingsDropdownInputProps {
   items: { key: React.Key; label: string }[];
   label?: ReactNode;
   ariaLabel?: string;
+  ariaDescribedBy?: string;
+  ariaInvalid?: boolean;
   wrapperClassName?: string;
   compact?: boolean;
   placeholder?: string;
@@ -116,6 +118,8 @@ export function SettingsDropdownInput({
   testId,
   label,
   ariaLabel,
+  ariaDescribedBy,
+  ariaInvalid,
   wrapperClassName,
   compact = false,
   name,
@@ -161,6 +165,8 @@ export function SettingsDropdownInput({
         menuTrigger="focus"
         allowsEmptyCollection
         aria-label={ariaLabel ?? (typeof label === "string" ? label : name)}
+        aria-describedby={ariaDescribedBy}
+        isInvalid={ariaInvalid}
         defaultItems={items}
         defaultSelectedKey={defaultSelectedKey}
         selectedKey={selectedKey}

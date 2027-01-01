@@ -1091,6 +1091,81 @@ describe("TemplateSetupPage", () => {
     expect(mocks.runAction.mock.calls[0][3]).toBe("cron");
   });
 
+  it.each(["source", "on"])(
+    "focuses the event %s when service validation rejects it",
+    async (field) => {
+      mocks.capabilities.mockReturnValue(ACTION_DISCOVERED);
+      const { user } = renderPage(EVENT_FIRST_MIXED_TRIGGER_ENTRY);
+      await screen.findByTestId("setup-field-source");
+      await fillForm(user);
+      vi.mocked(AutomationService.validateDraft).mockResolvedValue({
+        valid: false,
+        errors: [
+          {
+            field: `trigger.${field}`,
+            code: "invalid",
+            message: "Invalid event setting",
+          },
+        ],
+      });
+
+      await create(user);
+
+      expect(
+        await screen.findByTestId(`setup-field-${field}-error`),
+      ).toHaveTextContent("Invalid event setting");
+      const control = screen.getByTestId(`setup-field-${field}`);
+      expect(control).toHaveFocus();
+      expect(control).toHaveAttribute("aria-invalid", "true");
+      expect(control).toHaveAccessibleDescription("Invalid event setting");
+    },
+  );
+
+  it("focuses the timezone rather than the schedule when only timezone is rejected", async () => {
+    const { form } = createSetup();
+    const entry = createSetupEntry({
+      setup: createSetup({
+        form: {
+          ...form,
+          triggers: {
+            cron: {
+              ...form.triggers!.cron,
+              timezone: {
+                type: "timezone",
+                label: "Timezone",
+                help: "Choose timezone",
+                default: "UTC",
+                required: true,
+              },
+            },
+          },
+        },
+      }),
+    });
+    const { user } = renderPage(entry);
+    await fillForm(user);
+    vi.mocked(AutomationService.validateDraft).mockResolvedValue({
+      valid: false,
+      errors: [
+        {
+          field: "trigger.timezone",
+          code: "invalid",
+          message: "Invalid timezone",
+        },
+      ],
+    });
+
+    await create(user);
+
+    expect(
+      await screen.findByTestId("setup-field-timezone-error"),
+    ).toHaveTextContent("Invalid timezone");
+    const timezone = screen.getByTestId("automation-setup-timezone");
+    expect(timezone).toHaveFocus();
+    expect(timezone).toHaveAttribute("aria-invalid", "true");
+    expect(timezone).toHaveAccessibleDescription("Invalid timezone");
+  });
+
   it("edits a cron field with the editor's frequency tabs", async () => {
     // Arrange
     mocks.runAction.mockResolvedValue({ response: { id: "automation-1" } });
@@ -1136,6 +1211,14 @@ describe("TemplateSetupPage", () => {
       expect(
         screen.getByTestId("setup-field-schedule-error"),
       ).toHaveTextContent("SETUP$VALIDATION_REQUIRED");
+      expect(screen.getByTestId("automation-setup-time")).toHaveFocus();
+      expect(screen.getByTestId("automation-setup-time")).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+      expect(
+        screen.getByTestId("automation-setup-time"),
+      ).toHaveAccessibleDescription("SETUP$VALIDATION_REQUIRED");
       expect(mocks.runAction).not.toHaveBeenCalled();
     },
   );
@@ -1184,6 +1267,41 @@ describe("TemplateSetupPage", () => {
       field: "widgetName",
       errorCode: "required",
     });
+  });
+
+  it("focuses the missing required field when Create is blocked", async () => {
+    const { user } = renderPage();
+    const repository = screen.getByTestId("setup-field-repository");
+    await user.type(repository, "OpenHands/agent-server-gui");
+
+    await create(user);
+
+    expect(
+      screen.getByTestId("setup-field-widgetName-error"),
+    ).toHaveTextContent("SETUP$VALIDATION_REQUIRED");
+    expect(screen.getByTestId("setup-field-widgetName")).toHaveFocus();
+    expect(repository).toHaveValue("OpenHands/agent-server-gui");
+    expect(mocks.runAction).not.toHaveBeenCalled();
+  });
+
+  it("focuses the first field in form order after preflight rejects Create", async () => {
+    const { user } = renderPage();
+    await fillForm(user);
+    vi.mocked(AutomationService.validateDraft).mockResolvedValue({
+      valid: false,
+      errors: [{ field: "prompt", code: "invalid", message: "Invalid prompt" }],
+    });
+
+    await create(user);
+
+    expect(
+      await screen.findByTestId("setup-field-repository-error"),
+    ).toHaveTextContent("Invalid prompt");
+    expect(
+      screen.getByTestId("setup-field-widgetName-error"),
+    ).toHaveTextContent("Invalid prompt");
+    expect(screen.getByTestId("setup-field-repository")).toHaveFocus();
+    expect(mocks.runAction).not.toHaveBeenCalled();
   });
 
   it("creates from the derived payload and opens what was created", async () => {
@@ -1568,6 +1686,7 @@ describe("TemplateSetupPage", () => {
     expect(
       screen.getByTestId("setup-field-githubTokenSecret-error"),
     ).toHaveTextContent("No such secret");
+    expect(screen.getByTestId("setup-field-githubTokenSecret")).toHaveFocus();
   });
 
   it("omits a connected provider's secret-name field on a self-hosted instance and still names the default", async () => {

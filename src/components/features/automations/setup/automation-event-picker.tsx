@@ -25,6 +25,7 @@ interface Props {
   disabled?: boolean;
   id?: string;
   label?: string;
+  errorId?: string;
 }
 
 export function AutomationEventChips({
@@ -72,6 +73,7 @@ export function AutomationEventPicker({
   disabled = false,
   id = EVENT_KEY_INPUT_ID,
   label,
+  errorId,
 }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -204,8 +206,11 @@ export function AutomationEventPicker({
             disabled,
             onChange: (event) => setQuery(event.currentTarget.value),
             "aria-label": fieldLabel,
-            "aria-describedby": single ? undefined : SELECTION_HINT_ID,
-            "aria-invalid": selected.length === 0,
+            "aria-describedby":
+              [single ? undefined : SELECTION_HINT_ID, errorId]
+                .filter(Boolean)
+                .join(" ") || undefined,
+            "aria-invalid": !!errorId || selected.length === 0,
             "data-testid": id,
             placeholder: t(
               isOpenSet
