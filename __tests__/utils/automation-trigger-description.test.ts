@@ -24,6 +24,10 @@ describe("describeSchedule", () => {
     { schedule: "* * * * *", expected: "Every minute" },
     { schedule: "*/15 * * * *", expected: "Every 15 minutes" },
     { schedule: "5 * * * *", expected: "Every hour at :05" },
+    {
+      schedule: "0 10 5 3 * 0 2027",
+      expected: "Once on March 5, 2027 at 10:00 AM",
+    },
   ])("words $schedule as “$expected”", ({ schedule, expected }) => {
     expect(describeSchedule(cron(schedule), t, "en-US")).toBe(expected);
   });
