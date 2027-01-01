@@ -206,7 +206,7 @@ export function AgentProfilesLocalView() {
   const { t } = useTranslation("openhands");
   const saveProfile = useSaveAgentProfile();
   const renameProfile = useRenameAgentProfile();
-  const { data: profilesData } = useAgentProfiles();
+  const { data: profilesData, isLoading: profilesLoading } = useAgentProfiles();
   const { backend } = useActiveBackend();
   const isCloud = backend.kind === "cloud";
   const localLlmProfiles = useLlmProfiles({ enabled: !isCloud });
@@ -581,7 +581,7 @@ export function AgentProfilesLocalView() {
           onAddProfile={handleAddProfile}
           onEditProfile={handleEditProfile}
         />
-        <ProviderConnectionsSection />
+        <ProviderConnectionsSection profilesLoading={profilesLoading} />
       </div>
     );
   }
