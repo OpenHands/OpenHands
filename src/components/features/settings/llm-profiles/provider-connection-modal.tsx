@@ -17,6 +17,7 @@ import {
 import { getApiErrorMessage } from "#/utils/api-error-message";
 import { I18nKey } from "#/i18n/declaration";
 import { useSearchProviders } from "#/hooks/query/use-search-providers";
+import { useProviderFilter } from "#/hooks/use-provider-filter";
 import { mapProvider } from "#/utils/map-provider";
 import { formControlSettingsFieldClassName } from "#/utils/form-control-classes";
 import { cn } from "#/utils/utils";
@@ -65,6 +66,7 @@ export function ProviderConnectionModal({
   const createConnection = useCreateProviderConnection();
   const updateConnection = useUpdateProviderConnection();
   const { data: providers = [] } = useSearchProviders();
+  const filterProvider = useProviderFilter();
   const firstFieldRef = useRef<HTMLInputElement>(null);
 
   const [displayName, setDisplayName] = useState("");
@@ -210,6 +212,7 @@ export function ProviderConnectionModal({
             allowsEmptyCollection
             isRequired
             aria-label={t(I18nKey.SETTINGS$PROVIDER_CONNECTION_PROVIDER)}
+            defaultFilter={filterProvider}
             selectedKey={provider}
             onSelectionChange={(key) => setProvider(key?.toString() ?? null)}
           >

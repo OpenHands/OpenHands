@@ -12,6 +12,7 @@ import { heroUiAutocompleteSelectorButtonClassName } from "#/ui/combobox-caret";
 import { HelpLink } from "#/ui/help-link";
 import { PRODUCT_URL } from "#/utils/constants";
 import { useSearchProviders } from "#/hooks/query/use-search-providers";
+import { useProviderFilter } from "#/hooks/use-provider-filter";
 import { useProviderModels } from "#/hooks/query/use-provider-models";
 import { FREE_MODEL_BADGE_LABEL } from "#/utils/format-model-name";
 import { FreeOpenHandsModelsNote } from "#/components/shared/free-models-note";
@@ -79,6 +80,7 @@ export function ModelSelector({
   const [selectedModel, setSelectedModel] = React.useState<string | null>(null);
 
   const { data: providers = [] } = useSearchProviders();
+  const filterProvider = useProviderFilter();
   const {
     data: providerModels = [],
     isLoading: isLoadingModels,
@@ -197,6 +199,7 @@ export function ModelSelector({
           isRequired
           isDisabled={isDisabled}
           aria-label={t(I18nKey.LLM$PROVIDER)}
+          defaultFilter={filterProvider}
           onSelectionChange={(key) => {
             if (key?.toString()) handleChangeProvider(key.toString());
           }}
