@@ -960,9 +960,9 @@ describe("ConversationWebSocketProvider — conversation-scoped event store", ()
 
   // The `isConversationStateUpdateEvent` branches used to carry a bare
   // `// TODO: Tests`. The main socket is covered for every key (`full_state`,
-  // `execution_status`, `stats`, `goal`); the planning socket is covered for
-  // its duplicated `execution_status` branch, where the conversation-keyed
-  // store is what keeps the two conversations from overwriting each other.
+  // `execution_status`, `stats`, `goal`), and the planning socket for its
+  // duplicated branches, which must stay scoped to the planning conversation
+  // (or, for the goal, to the conversation the user works in).
   describe("conversation state update events", () => {
     const makeStateUpdate = (key: string, value: unknown) => ({
       id: `evt-state-${key}`,
@@ -1200,6 +1200,113 @@ describe("ConversationWebSocketProvider — conversation-scoped event store", ()
         ExecutionStatus.PAUSED,
       );
       expect(executionStatusByConversation["conv-main"]).toBeUndefined();
+    });
+
+    const renderPlanningCaptured = async (planningId: string) => {
+      const planningConversation = makePlanningConversation(planningId);
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ConversationWebSocketProvider
+            conversationId="conv-main"
+            conversationUrl="http://localhost/api"
+            subConversationIds={[planningConversation.id]}
+            subConversations={[planningConversation]}
+          >
+            <div />
+          </ConversationWebSocketProvider>
+        </QueryClientProvider>,
+      );
+      await waitFor(() => expect(wsCapture.planningOnMessage).not.toBeNull());
+    };
+
+    const deliverPlanning = (event: unknown) =>
+      act(() => {
+        wsCapture.planningOnMessage!({ data: durable(event) });
+      });
+
+    it("keys a planning full_state update to the planning conversation", async () => {
+      // Arrange — the main conversation already reports a status of its own.
+      useConversationStateStore.setState({
+        executionStatusByConversation: {
+          "conv-main": ExecutionStatus.RUNNING,
+        },
+      });
+      await renderPlanningCaptured("planning-full-state");
+
+      // Act
+      deliverPlanning(
+        makeStateUpdate("full_state", {
+          execution_status: ExecutionStatus.PAUSED,
+        }),
+      );
+
+      // Assert — the planning status lands on its own key and the main one is
+      // untouched, so the two sockets cannot overwrite each other.
+      const { executionStatusByConversation } =
+        useConversationStateStore.getState();
+      expect(executionStatusByConversation["planning-full-state"]).toBe(
+        ExecutionStatus.PAUSED,
+      );
+      expect(executionStatusByConversation["conv-main"]).toBe(
+        ExecutionStatus.RUNNING,
+      );
+    });
+
+    it("updates the metrics store from a planning stats update", async () => {
+      await renderPlanningCaptured("planning-stats");
+
+      // Act
+      deliverPlanning(
+        makeStateUpdate("stats", {
+          usage_to_metrics: {
+            default: {
+              model_name: "gpt-4o",
+              accumulated_cost: 0.5,
+              max_budget_per_task: 10,
+              accumulated_token_usage: {
+                model: "gpt-4o",
+                prompt_tokens: 40,
+                completion_tokens: 20,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+                reasoning_tokens: 0,
+                context_window: 128_000,
+                per_turn_token: 300,
+                response_id: "resp-planning",
+              },
+              costs: [],
+              response_latencies: [],
+              token_usages: [],
+            },
+          },
+        }),
+      );
+
+      // Assert
+      const metrics = useMetricsStore.getState();
+      expect(metrics.cost).toBe(0.5);
+      expect(metrics.usage).toMatchObject({ prompt_tokens: 40 });
+    });
+
+    it("mirrors a planning goal update into the goal store under the main conversation", async () => {
+      await renderPlanningCaptured("planning-goal");
+      const goalStatus = {
+        active: true,
+        status: "running" as const,
+        iteration: 2,
+        max_iterations: 5,
+        objective: "Plan the fix",
+        verdict: null,
+      };
+
+      // Act
+      deliverPlanning(makeStateUpdate("goal", goalStatus));
+
+      // Assert — the goal belongs to the conversation the user is working in,
+      // so it is keyed by the main id even though the planner reported it.
+      expect(useGoalStore.getState().statusByConversation["conv-main"]).toEqual(
+        goalStatus,
+      );
     });
   });
 
