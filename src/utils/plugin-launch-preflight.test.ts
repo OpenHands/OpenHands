@@ -126,6 +126,79 @@ describe("applySchemaDefaults", () => {
     expect(merged).toEqual({ repo: "org/repo" });
     expect("verbose" in merged).toBe(false);
   });
+
+  // Link values must match the schema type before seeding: a number input
+  // cannot display a non-numeric string, so it would sit invisible in state
+  // while the install request still sends it (#20831).
+  it("drops a non-numeric link value for a number/integer field", () => {
+    const numericFields = configSchemaToFormFields(
+      makePreflight({
+        name: "p",
+        config_schema: {
+          type: "object",
+          properties: {
+            count: { type: "integer" },
+            ratio: { type: "number" },
+          },
+        },
+      }),
+    );
+    const merged = applySchemaDefaults(
+      { count: "x", ratio: "x" },
+      numericFields,
+    );
+    expect("count" in merged).toBe(false);
+    expect("ratio" in merged).toBe(false);
+  });
+
+  it("coerces a numeric link string to a number (#20831)", () => {
+    const numericFields = configSchemaToFormFields(
+      makePreflight({
+        name: "p",
+        config_schema: {
+          type: "object",
+          properties: {
+            count: { type: "integer" },
+            ratio: { type: "number" },
+          },
+        },
+      }),
+    );
+    const merged = applySchemaDefaults(
+      { count: "5", ratio: "2.5" },
+      numericFields,
+    );
+    expect(merged.count).toBe(5);
+    expect(merged.ratio).toBe(2.5);
+  });
+
+  it("drops a fractional link value for an integer field", () => {
+    const numericFields = configSchemaToFormFields(
+      makePreflight({
+        name: "p",
+        config_schema: {
+          type: "object",
+          properties: { count: { type: "integer" } },
+        },
+      }),
+    );
+    const merged = applySchemaDefaults({ count: "5.5" }, numericFields);
+    expect("count" in merged).toBe(false);
+  });
+
+  it("fills the schema default when a link value is dropped", () => {
+    const withDefault = configSchemaToFormFields(
+      makePreflight({
+        name: "p",
+        config_schema: {
+          type: "object",
+          properties: { count: { type: "integer", default: 3 } },
+        },
+      }),
+    );
+    const merged = applySchemaDefaults({ count: "x" }, withDefault);
+    expect(merged.count).toBe(3);
+  });
 });
 
 describe("stripEmptyConfigValues", () => {
