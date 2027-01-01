@@ -155,7 +155,6 @@ function formatAsOf(value: string, locale: string) {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-    timeZone: "UTC",
   });
 }
 

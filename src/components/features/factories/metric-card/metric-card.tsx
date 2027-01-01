@@ -37,20 +37,23 @@ function useLabels(declaration: MetricCardDeclaration, view: MetricCardView) {
     if (result.headline === "last_full_bucket" && result.headlineBucket) {
       const bucket = result.bucket?.unit;
       const at = new Date(result.headlineBucket);
+      if (bucket === "hour") {
+        const date = at.toLocaleDateString(locale, {
+          month: "short",
+          day: "numeric",
+        });
+        const hour = at.toLocaleTimeString(locale, {
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+        });
+        return t(I18nKey.FACTORY_CARDS$HEADLINE_LAST_FULL_HOUR, { date, hour });
+      }
       const date = at.toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
         timeZone: "UTC",
       });
-      if (bucket === "hour") {
-        const hour = at.toLocaleTimeString(locale, {
-          hour: "2-digit",
-          minute: "2-digit",
-          hourCycle: "h23",
-          timeZone: "UTC",
-        });
-        return t(I18nKey.FACTORY_CARDS$HEADLINE_LAST_FULL_HOUR, { date, hour });
-      }
       return bucket === "week"
         ? t(I18nKey.FACTORY_CARDS$HEADLINE_LAST_FULL_WEEK, { date })
         : t(I18nKey.FACTORY_CARDS$HEADLINE_LAST_FULL_DAY, { date });
@@ -66,7 +69,6 @@ function useLabels(declaration: MetricCardDeclaration, view: MetricCardView) {
           hour: "2-digit",
           minute: "2-digit",
           hourCycle: "h23",
-          timeZone: "UTC",
         }),
       });
     }
@@ -248,6 +250,7 @@ export function MetricCard({
           display={display}
           asOf={read.asOf}
           title={title}
+          bucketUnit={result.bucket?.unit}
         />
       ) : (
         <div className="flex-1" />

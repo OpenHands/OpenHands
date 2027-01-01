@@ -177,6 +177,33 @@ describe("Automation MSW Handlers", () => {
     });
   });
 
+  describe("hourly series reads", () => {
+    it("answers an hour series ending in the open hour for a card grouped by hour", async () => {
+      // Act
+      const res = await fetch(
+        `/api/automation/v1/factories/${MOCK_METRICS_FACTORY_ID}/pages/default/reads`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            window: "24h",
+            cards: [{ card_id: "merged-prs-per-hour" }],
+          }),
+        },
+      );
+      const { cards } = await res.json();
+
+      // Assert
+      const series = cards[0].result;
+      expect(series).toMatchObject({ type: "time_series", group_by: "hour" });
+      const [first, second] = series.points.map(({ time }: { time: string }) =>
+        Date.parse(time),
+      );
+      expect(second - first).toBe(3_600_000);
+      expect(series.points.at(-1).state).toBe("partial");
+    });
+  });
+
   describe("POST /api/automation/v1/validate", () => {
     it.each(PREFLIGHT_EXCHANGES)(
       "reproduces the $name exchange from the contract fixtures",
