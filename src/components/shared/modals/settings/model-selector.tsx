@@ -46,6 +46,13 @@ interface ModelSelectorProps {
     provider: string | null,
     model: string | null,
   ) => void;
+  /**
+   * Called whenever the selected provider changes, including while the user
+   * is still picking a model. The `currentModel` prop only carries a composed
+   * `provider/model` string, so it cannot report a provider the user has
+   * selected but not yet completed.
+   */
+  onProviderChanged?: (provider: string | null) => void;
   wrapperClassName?: string;
   labelClassName?: string;
 }
@@ -69,6 +76,7 @@ export function ModelSelector({
   currentModel,
   onChange,
   onDefaultValuesChanged,
+  onProviderChanged,
   wrapperClassName,
   labelClassName,
 }: ModelSelectorProps) {
@@ -122,6 +130,7 @@ export function ModelSelector({
       setSelectedProvider(provider || null);
       setSelectedModel(model);
       onDefaultValuesChanged?.(provider || null, model);
+      onProviderChanged?.(provider || null);
     }
   }, [currentModel]);
 
@@ -129,14 +138,16 @@ export function ModelSelector({
     setSelectedProvider(provider);
     setSelectedModel(null);
     setLitellmId(`${provider}/`);
+    onProviderChanged?.(provider);
     onChange?.(provider, null);
   };
 
   const handleChangeModel = (model: string) => {
-    let fullModel = `${selectedProvider}/${model}`;
-    if (selectedProvider === "openai") {
-      fullModel = model;
-    }
+    // Keep the provider prefix for every provider, openai included. A bare id
+    // cannot say which provider will receive the request, and the agent server
+    // accepts the prefixed form (`openai/gpt-4o`) just as well as the bare
+    // one — the repository's own default model is stored prefixed.
+    const fullModel = `${selectedProvider}/${model}`;
     setLitellmId(fullModel);
     setSelectedModel(model);
     onChange?.(selectedProvider, model);
@@ -146,6 +157,9 @@ export function ModelSelector({
     setSelectedProvider(null);
     setSelectedModel(null);
     setLitellmId(null);
+    // Report the cleared selection so consumers do not keep showing the
+    // previous provider's limits.
+    onProviderChanged?.(null);
   };
 
   const isSelectedModelFree = Boolean(

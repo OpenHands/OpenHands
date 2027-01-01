@@ -7,6 +7,7 @@ import { useSettings } from "#/hooks/query/use-settings";
 import { SettingsInput } from "#/components/features/settings/settings-input";
 import { SettingsDropdownInput } from "#/components/features/settings/settings-dropdown-input";
 import { OpenAISubscriptionAuthCard } from "#/components/features/settings/llm-settings/openai-subscription-auth-card";
+import { ProviderUploadLimitNote } from "#/components/features/settings/llm-settings/provider-upload-limit-note";
 import { HelpLink } from "#/ui/help-link";
 import { KeyStatusIcon } from "#/components/features/settings/key-status-icon";
 import {
@@ -17,6 +18,7 @@ import {
 import { I18nKey } from "#/i18n/declaration";
 import { Settings, SettingsSchema, SettingsScope } from "#/types/settings";
 import { extractModelAndProvider } from "#/utils/extract-model-and-provider";
+import { providerForLlmSelection } from "#/utils/provider-upload-limits";
 import {
   inferInitialView,
   type SettingsFormValues,
@@ -176,6 +178,42 @@ export function LlmSettingsScreen({
   );
   const [enableSubscriptionModels, setEnableSubscriptionModels] =
     React.useState(initialAuthType === LLM_AUTH_TYPE_SUBSCRIPTION);
+  // The provider the user picked in the model selector. It is tracked
+  // separately from `llm.model` because that value only carries a composed
+  // `provider/model` string, which is empty while a provider is selected but
+  // its model is not.
+  const [selectedProvider, setSelectedProvider] = React.useState<string | null>(
+    null,
+  );
+  // Seed the provider from the persisted model so the note is correct before
+  // the user touches the selector. A subscription profile stores a bare model
+  // id, so the auth type and vendor name the provider there; a bare api-key
+  // model stays ambiguous and leaves the note hidden.
+  React.useEffect(() => {
+    const persistedModel =
+      (typeof initialValueOverrides?.["llm.model"] === "string"
+        ? initialValueOverrides["llm.model"]
+        : undefined) ??
+      (typeof persistedLlmSettings?.model === "string"
+        ? persistedLlmSettings.model
+        : undefined);
+    if (!persistedModel) return;
+    const provider = providerForLlmSelection({
+      model: persistedModel,
+      authType:
+        initialValueOverrides?.[LLM_AUTH_TYPE_KEY] ??
+        persistedLlmSettings?.auth_type,
+      subscriptionVendor:
+        initialValueOverrides?.[LLM_SUBSCRIPTION_VENDOR_KEY] ??
+        persistedLlmSettings?.subscription_vendor,
+    });
+    if (provider) setSelectedProvider(provider);
+  }, [
+    initialValueOverrides?.["llm.model"],
+    persistedLlmSettings?.model,
+    persistedLlmSettings?.auth_type,
+    persistedLlmSettings?.subscription_vendor,
+  ]);
   const { data: subscriptionModels } = useOpenAISubscriptionModels({
     enabled: enableSubscriptionModels,
   });
@@ -436,9 +474,12 @@ export function LlmSettingsScreen({
                         onChange("llm.model", nextModel);
                       }
                     }}
+                    onProviderChanged={setSelectedProvider}
                     wrapperClassName="!flex-col !gap-6"
                     isDisabled={isDisabled}
                   />
+
+                  <ProviderUploadLimitNote provider={selectedProvider} />
 
                   {showConnectionSelector ? renderConnectionSelector() : null}
 
@@ -527,6 +568,7 @@ export function LlmSettingsScreen({
       freeModels,
       settings?.llm_api_key_set,
       subscriptionModels,
+      selectedProvider,
       t,
     ],
   );

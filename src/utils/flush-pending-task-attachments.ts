@@ -41,6 +41,7 @@ export async function flushPendingTaskAttachments(
         conversationId,
         requireAllAttachments: true,
         t: i18n.getFixedT(null, OPENHANDS_I18N_NAMESPACE),
+        provider: pending.provider ?? null,
       });
       consumePendingTaskAttachments(taskId);
     } catch (error) {
