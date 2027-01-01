@@ -10,6 +10,7 @@ import { AGENT_CANVAS_CLIENT_VERSION } from "#/api/client-source";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { Settings } from "#/types/settings";
 import ProfilesService from "#/api/profiles-service/profiles-service.api";
+import { useDesktopNotificationsStore } from "#/stores/desktop-notifications-store";
 import {
   displayErrorToast,
   displaySuccessToast,
@@ -189,6 +190,47 @@ describe("AppSettingsScreen", () => {
         name: "SETTINGS$TITLE_GENERATION_MODEL",
       }),
     ).toHaveValue("SETTINGS$TITLE_GENERATION_AUTOMATIC");
+  });
+
+  it("asks for notification permission only when the user enables desktop notifications", async () => {
+    // Arrange — permission has not been granted yet.
+    const user = userEvent.setup();
+    const requestPermission = vi.fn().mockResolvedValue("granted");
+    vi.stubGlobal("Notification", { permission: "default", requestPermission });
+    useDesktopNotificationsStore.getState().setEnabled(false);
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
+
+    renderAppSettingsScreen();
+    const toggle = await screen.findByTestId("desktop-notifications-switch");
+    expect(requestPermission).not.toHaveBeenCalled();
+
+    // Act
+    await user.click(toggle);
+
+    // Assert — the browser prompt is tied to the switch, and the choice is
+    // remembered locally.
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(useDesktopNotificationsStore.getState().enabled).toBe(true),
+    );
+  });
+
+  it("keeps desktop notifications off and disabled once the browser has denied permission", async () => {
+    // Arrange
+    vi.stubGlobal("Notification", { permission: "denied" });
+    useDesktopNotificationsStore.getState().setEnabled(false);
+    vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
+
+    // Act
+    renderAppSettingsScreen();
+
+    // Assert
+    const toggle = await screen.findByTestId("desktop-notifications-switch");
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeDisabled();
+    expect(
+      screen.getByText("SETTINGS$DESKTOP_NOTIFICATIONS_UNAVAILABLE"),
+    ).toBeInTheDocument();
   });
 
   it("shows and refreshes current service versions in Application settings", async () => {
