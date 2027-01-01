@@ -1,10 +1,15 @@
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLeftEdgeSwipe } from "#/hooks/use-left-edge-swipe";
 
-const onSwipe = vi.fn();
+const drag = {
+  start: vi.fn(),
+  move: vi.fn(),
+  end: vi.fn(),
+  cancel: vi.fn(),
+};
 
 function SwipeSurface({
   enabled = true,
@@ -13,7 +18,7 @@ function SwipeSurface({
   enabled?: boolean;
   children: ReactNode;
 }) {
-  const handlers = useLeftEdgeSwipe({ enabled, onSwipe });
+  const handlers = useLeftEdgeSwipe({ enabled, drag });
   return (
     <div data-testid="surface" {...handlers}>
       {children}
@@ -27,17 +32,48 @@ function touchAt([clientX, clientY]: Point, identifier = 0) {
   return { identifier, clientX, clientY };
 }
 
-/** Touch down at `from`, move through `moves`, and lift at the last point. */
+/** Fires a touch event `time` ms into the gesture, as the browser stamps it. */
+function fireTouch(
+  element: Element,
+  type: "touchStart" | "touchMove" | "touchEnd",
+  init: object,
+  time: number,
+) {
+  const event = createEvent[type](element, init);
+  Object.defineProperty(event, "timeStamp", { value: 1000 + time });
+  fireEvent(element, event);
+}
+
+/**
+ * Touch down at `from`, move through `moves` one every `stepMs`, and lift at
+ * the last point.
+ */
 function swipe(element: Element, from: Point, ...moves: Point[]) {
-  fireEvent.touchStart(element, { touches: [touchAt(from)] });
-  for (const point of moves) {
-    fireEvent.touchMove(element, {
-      touches: [touchAt(point)],
-      changedTouches: [touchAt(point)],
-    });
-  }
+  swipeEvery(16, element, from, ...moves);
+}
+
+function swipeEvery(
+  stepMs: number,
+  element: Element,
+  from: Point,
+  ...moves: Point[]
+) {
+  fireTouch(element, "touchStart", { touches: [touchAt(from)] }, 0);
+  moves.forEach((point, index) => {
+    fireTouch(
+      element,
+      "touchMove",
+      { touches: [touchAt(point)], changedTouches: [touchAt(point)] },
+      (index + 1) * stepMs,
+    );
+  });
   const end = moves.at(-1) ?? from;
-  fireEvent.touchEnd(element, { touches: [], changedTouches: [touchAt(end)] });
+  fireTouch(
+    element,
+    "touchEnd",
+    { touches: [], changedTouches: [touchAt(end)] },
+    moves.length * stepMs,
+  );
 }
 
 /** Mimic a scroll container whose content overflows horizontally or not. */
@@ -69,10 +105,10 @@ function PortaledTarget() {
 
 describe("useLeftEdgeSwipe", () => {
   beforeEach(() => {
-    onSwipe.mockClear();
+    Object.values(drag).forEach((fn) => fn.mockClear());
   });
 
-  it("fires once for a rightward swipe from the left third inside a vertical scroller", () => {
+  it("drags with a rightward swipe from the left third inside a vertical scroller", () => {
     renderSurface(
       <SwipeSurface>
         <div data-testid="message-list">
@@ -90,13 +126,39 @@ describe("useLeftEdgeSwipe", () => {
       [200, 312],
     );
 
-    expect(onSwipe).toHaveBeenCalledOnce();
+    expect(drag.start).toHaveBeenCalledOnce();
+    expect(drag.move.mock.calls.map(([offset]) => offset)).toEqual([
+      30, 80, 160, 160,
+    ]);
+    expect(drag.end).toHaveBeenCalledOnce();
+    expect(drag.end.mock.calls[0][0]).toBe(160);
+    expect(drag.cancel).not.toHaveBeenCalled();
+  });
+
+  it("reports how fast the finger was moving as it lifted, in px/ms", () => {
+    renderSurface(
+      <SwipeSurface>
+        <p data-testid="target">message</p>
+      </SwipeSurface>,
+    );
+
+    // 40px every 10ms, then lifted.
+    swipeEvery(
+      10,
+      screen.getByTestId("target"),
+      [40, 300],
+      [80, 300],
+      [120, 300],
+      [160, 300],
+    );
+
+    expect(drag.end.mock.calls[0][1]).toBeCloseTo(4);
   });
 
   it.each<[string, Point, Point]>([
     ["at the inner edge of the OS gutter", [24, 300], [160, 304]],
     ["at the end of the left third", [130, 300], [260, 304]],
-  ])("fires for a swipe that starts %s", (_name, from, to) => {
+  ])("drags for a swipe that starts %s", (_name, from, to) => {
     renderSurface(
       <SwipeSurface>
         <p data-testid="target">message</p>
@@ -105,10 +167,11 @@ describe("useLeftEdgeSwipe", () => {
 
     swipe(screen.getByTestId("target"), from, to);
 
-    expect(onSwipe).toHaveBeenCalledOnce();
+    expect(drag.start).toHaveBeenCalledOnce();
+    expect(drag.end).toHaveBeenCalledOnce();
   });
 
-  it("fires on release when the browser coalesces the whole swipe", () => {
+  it("drags on release when the browser coalesces the whole swipe", () => {
     renderSurface(
       <SwipeSurface>
         <p data-testid="target">message</p>
@@ -122,17 +185,18 @@ describe("useLeftEdgeSwipe", () => {
       changedTouches: [touchAt([150, 210])],
     });
 
-    expect(onSwipe).toHaveBeenCalledOnce();
+    expect(drag.start).toHaveBeenCalledOnce();
+    expect(drag.end.mock.calls[0][0]).toBe(120);
   });
 
   it.each<[string, Point, ...Point[]]>([
     ["starts in the OS edge gutter", [23, 300], [200, 300]],
     ["starts beyond the left third", [131, 300], [300, 300]],
-    ["is too short", [40, 300], [90, 300]],
+    ["barely moves, as a tap", [40, 300], [45, 300]],
     ["scrolls vertically first", [40, 300], [42, 250], [160, 240]],
     ["is mostly diagonal", [40, 300], [120, 240]],
     ["moves leftward", [100, 300], [40, 300]],
-  ])("does not fire for a touch that %s", (_name, from, ...moves) => {
+  ])("does not drag for a touch that %s", (_name, from, ...moves) => {
     renderSurface(
       <SwipeSurface>
         <p data-testid="target">message</p>
@@ -141,10 +205,11 @@ describe("useLeftEdgeSwipe", () => {
 
     swipe(screen.getByTestId("target"), from, ...moves);
 
-    expect(onSwipe).not.toHaveBeenCalled();
+    expect(drag.start).not.toHaveBeenCalled();
+    expect(drag.end).not.toHaveBeenCalled();
   });
 
-  it("does not fire while disabled", () => {
+  it("does not drag while disabled", () => {
     renderSurface(
       <SwipeSurface enabled={false}>
         <p data-testid="target">message</p>
@@ -153,10 +218,10 @@ describe("useLeftEdgeSwipe", () => {
 
     swipe(screen.getByTestId("target"), [40, 300], [200, 300]);
 
-    expect(onSwipe).not.toHaveBeenCalled();
+    expect(drag.start).not.toHaveBeenCalled();
   });
 
-  it("cancels when a second finger joins", () => {
+  it("cancels the drag when a second finger joins", () => {
     renderSurface(
       <SwipeSurface>
         <p data-testid="target">message</p>
@@ -165,15 +230,34 @@ describe("useLeftEdgeSwipe", () => {
     const target = screen.getByTestId("target");
 
     fireEvent.touchStart(target, { touches: [touchAt([40, 300])] });
+    fireEvent.touchMove(target, { touches: [touchAt([70, 300])] });
     fireEvent.touchMove(target, {
-      touches: [touchAt([70, 300]), touchAt([200, 100], 1)],
+      touches: [touchAt([90, 300]), touchAt([200, 100], 1)],
     });
     fireEvent.touchEnd(target, {
       touches: [],
       changedTouches: [touchAt([200, 300])],
     });
 
-    expect(onSwipe).not.toHaveBeenCalled();
+    expect(drag.start).toHaveBeenCalledOnce();
+    expect(drag.cancel).toHaveBeenCalledOnce();
+    expect(drag.end).not.toHaveBeenCalled();
+  });
+
+  it("cancels the drag when the browser cancels the touch", () => {
+    renderSurface(
+      <SwipeSurface>
+        <p data-testid="target">message</p>
+      </SwipeSurface>,
+    );
+    const target = screen.getByTestId("target");
+
+    fireEvent.touchStart(target, { touches: [touchAt([40, 300])] });
+    fireEvent.touchMove(target, { touches: [touchAt([120, 300])] });
+    fireEvent.touchCancel(target);
+
+    expect(drag.cancel).toHaveBeenCalledOnce();
+    expect(drag.end).not.toHaveBeenCalled();
   });
 
   it.each<[string, () => ReactNode]>([
@@ -203,6 +287,6 @@ describe("useLeftEdgeSwipe", () => {
 
     swipe(screen.getByTestId("target"), [40, 300], [200, 300]);
 
-    expect(onSwipe).not.toHaveBeenCalled();
+    expect(drag.start).not.toHaveBeenCalled();
   });
 });

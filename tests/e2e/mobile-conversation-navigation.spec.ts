@@ -145,6 +145,46 @@ test("swiping right from the chat's left third opens the navigation drawer", asy
   await cdp.detach();
 });
 
+test("the navigation drawer follows the finger in and is swiped back out", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Uses Chromium touch input.");
+  const cdp = await page.context().newCDPSession(page);
+  const menu = page.getByTestId("sidebar-mobile-menu-toggle");
+  const drawer = page.getByTestId("sidebar-mobile-drawer");
+  const chat = (await page
+    .getByTestId("conversation-chat-panel")
+    .boundingBox())!;
+  const y = chat.y + chat.height / 2;
+
+  // Part way through a swipe from the chat, the drawer is under the finger.
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+    });
+  await touch("touchStart", chat.x + 48);
+  for (const x of [70, 100, 130, 168]) await touch("touchMove", chat.x + x);
+  await nextFrames(page);
+  const { width } = (await drawer.boundingBox())!;
+  const dragged = (await drawer.boundingBox())!.x;
+  expect(dragged).toBeGreaterThan(-width);
+  expect(dragged).toBeLessThan(0);
+  expect(Math.abs(dragged - (120 - width))).toBeLessThanOrEqual(2);
+  await touch("touchEnd", chat.x + 168);
+  // Released short of halfway, it slides back out.
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(drawer).toHaveCount(0);
+
+  await menu.tap();
+  await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
+  await swipe(cdp, [width - 40, y], [width - 240, y + 6]);
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(drawer).toHaveCount(0);
+  await cdp.detach();
+});
+
 test("mobile conversation rows are easy to tap without triggering their actions", async ({
   page,
 }) => {
