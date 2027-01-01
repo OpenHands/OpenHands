@@ -23,6 +23,11 @@ export const useUpdateConversation = () => {
     backend.id,
     orgId,
   );
+  const pinnedFilter = {
+    queryKey: CONVERSATION_QUERY_KEYS.pinnedAll,
+    predicate: (query: { queryKey: readonly unknown[] }) =>
+      query.queryKey[4] === backend.id && query.queryKey[5] === orgId,
+  };
   const detailKey = (id: string) =>
     CONVERSATION_QUERY_KEYS.detail(id, backend.id, orgId);
 
@@ -37,6 +42,7 @@ export const useUpdateConversation = () => {
     onMutate: async ({ conversationId, newTitle }) => {
       await Promise.all([
         queryClient.cancelQueries({ queryKey: listKey, exact: true }),
+        queryClient.cancelQueries(pinnedFilter),
         queryClient.cancelQueries({
           queryKey: detailKey(conversationId),
           exact: true,
@@ -44,6 +50,9 @@ export const useUpdateConversation = () => {
       ]);
       const previousList =
         queryClient.getQueryData<InfiniteData<AppConversationPage>>(listKey);
+      const previousPinnedEntries = queryClient.getQueriesData<
+        AppConversation[] | undefined
+      >(pinnedFilter);
       const previousDetail = queryClient.getQueryData<AppConversation>(
         detailKey(conversationId),
       );
@@ -69,15 +78,22 @@ export const useUpdateConversation = () => {
               }
             : old,
       );
+      queryClient.setQueriesData<AppConversation[] | undefined>(
+        pinnedFilter,
+        (old) => (old ? old.map(rename) : old),
+      );
       queryClient.setQueryData<AppConversation>(
         detailKey(conversationId),
         (old) => (old ? rename(old) : old),
       );
-      return { previousList, previousDetail };
+      return { previousList, previousPinnedEntries, previousDetail };
     },
     onError: (_error, variables, context) => {
       if (context?.previousList)
         queryClient.setQueryData(listKey, context.previousList);
+      context?.previousPinnedEntries.forEach(([queryKey, data]) => {
+        queryClient.setQueryData(queryKey, data);
+      });
       if (context?.previousDetail)
         queryClient.setQueryData(
           detailKey(variables.conversationId),
@@ -86,6 +102,7 @@ export const useUpdateConversation = () => {
     },
     onSettled: (_data, _error, variables) => {
       void queryClient.invalidateQueries({ queryKey: listKey, exact: true });
+      void queryClient.invalidateQueries(pinnedFilter);
       void queryClient.invalidateQueries({
         queryKey: detailKey(variables.conversationId),
         exact: true,

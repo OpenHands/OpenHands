@@ -14,6 +14,7 @@ import { useAutomationPermissions } from "#/hooks/use-automation-permissions";
 import { useSharedConversationDiscovery } from "#/hooks/query/use-shared-conversation-discovery";
 import { useBackendScopedPath } from "#/hooks/use-backend-scoped-path";
 import { usePaginatedConversations } from "#/hooks/query/use-paginated-conversations";
+import { usePinnedConversations } from "#/hooks/query/use-pinned-conversations";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useResolvedWorkspaces } from "#/hooks/query/use-resolved-workspaces";
 import { useStartTasks } from "#/hooks/query/use-start-tasks";
@@ -373,6 +374,11 @@ export function ConversationPanel({
     isFetchingNextPage,
     fetchNextPage,
   } = usePaginatedConversations();
+  const firstPageNextPageId = data?.pages[0]?.next_page_id ?? null;
+  const { data: discoveredPinnedConversations = [] } = usePinnedConversations(
+    firstPageNextPageId,
+    !compact,
+  );
   const { workspaces: knownWorkspaces } = useResolvedWorkspaces();
 
   const pendingLaunches = useConversationLaunchStore((state) => state.launches);
@@ -401,6 +407,22 @@ export function ConversationPanel({
     // so the rendered count reflects real growth and React keys stay unique.
     return uniqueById(all);
   }, [data]);
+
+  // Loaded pages merged with pinned conversations discovered past page 1.
+  // Keeps `allLoadedConversations` first so paginated rows stay canonical.
+  const allKnownConversations = React.useMemo(() => {
+    if (!firstPageNextPageId || discoveredPinnedConversations.length === 0) {
+      return allLoadedConversations;
+    }
+    return uniqueById([
+      ...allLoadedConversations,
+      ...discoveredPinnedConversations,
+    ]);
+  }, [
+    allLoadedConversations,
+    discoveredPinnedConversations,
+    firstPageNextPageId,
+  ]);
 
   const listedConversationIds = React.useMemo(
     () => allLoadedConversations.map((conversation) => conversation.id),
@@ -506,12 +528,13 @@ export function ConversationPanel({
     });
   }, [conversations, currentConversationId]);
 
-  // Pin/archive ID sets derive from the tags on the loaded conversations
-  // (the unfiltered set, so archived-but-pinned rows still resolve and
-  // pruning is unnecessary — a deleted conversation takes its tags with it).
+  // Pin/archive ID sets derive from the tags across loaded pages plus
+  // later-page pinned rows (the unfiltered set, so missing-runtime and
+  // archived-but-pinned rows still resolve and pruning is unnecessary —
+  // a deleted conversation takes its tags with it).
   const pinnedIds = React.useMemo(
     () =>
-      allLoadedConversations
+      allKnownConversations
         .filter((conversation) =>
           hasConversationTagFlag(
             conversation.tags,
@@ -519,12 +542,12 @@ export function ConversationPanel({
           ),
         )
         .map((conversation) => conversation.id),
-    [allLoadedConversations],
+    [allKnownConversations],
   );
   const archivedIdSet = React.useMemo(
     () =>
       new Set(
-        allLoadedConversations
+        allKnownConversations
           .filter((conversation) =>
             hasConversationTagFlag(
               conversation.tags,
@@ -533,7 +556,7 @@ export function ConversationPanel({
           )
           .map((conversation) => conversation.id),
       ),
-    [allLoadedConversations],
+    [allKnownConversations],
   );
 
   // Facets derive from the unfiltered list so the automation-name rows in the
@@ -618,9 +641,21 @@ export function ConversationPanel({
     [automationFilteredConversations, selectedTagFacets, tagFacets],
   );
 
+  // Missing-runtime pinned rows (`sandbox_status === "MISSING"` without an
+  // explicit `archived` tag) remain accessible from the Pinned section even
+  // when "Show archived" is off, while explicitly archived rows stay hidden.
+  const pinnedEligibleConversations = React.useMemo(() => {
+    if (showArchivedConversations) {
+      return allKnownConversations;
+    }
+    return allKnownConversations.filter(
+      (conversation) => !archivedIdSet.has(conversation.id),
+    );
+  }, [allKnownConversations, archivedIdSet, showArchivedConversations]);
+
   const pinnedConversations = React.useMemo(
-    () => resolvePinnedConversations(pinnedIds, conversations),
-    [conversations, pinnedIds],
+    () => resolvePinnedConversations(pinnedIds, pinnedEligibleConversations),
+    [pinnedEligibleConversations, pinnedIds],
   );
 
   const attemptedLegacyMigrations = React.useRef(new Set<string>());
@@ -1142,12 +1177,12 @@ export function ConversationPanel({
 
   const turnIntoProjectCommand = useTurnIntoProjectCommands();
 
-  // Read through a ref so opening the editor snapshots the row's tags without
-  // re-creating every row's handler on each list update.
-  const allLoadedConversationsRef = React.useRef(allLoadedConversations);
+  // Read through a ref so opening the editor snapshots the row's tags (across
+  // loaded pages and later-page pinned rows) without re-creating handlers.
+  const allKnownConversationsRef = React.useRef(allKnownConversations);
   React.useLayoutEffect(() => {
-    allLoadedConversationsRef.current = allLoadedConversations;
-  }, [allLoadedConversations]);
+    allKnownConversationsRef.current = allKnownConversations;
+  }, [allKnownConversations]);
 
   // Tags are edited on both backends: the local agent-server stores them on
   // the conversation, Cloud in the app conversation's metadata.
@@ -1155,7 +1190,7 @@ export function ConversationPanel({
     (conversationId: string) => {
       setEditTagsTarget({
         conversationId,
-        tags: allLoadedConversationsRef.current.find(
+        tags: allKnownConversationsRef.current.find(
           (conversation) => conversation.id === conversationId,
         )?.tags,
         scope: { backend: activeBackend, orgId },
@@ -1187,7 +1222,7 @@ export function ConversationPanel({
   // again in one click, and nothing about the conversation itself changes.
   const handleUnarchiveProject = React.useCallback(
     (conversationId: string) => {
-      const conversation = allLoadedConversations.find(
+      const conversation = allKnownConversations.find(
         (candidate) => candidate.id === conversationId,
       );
       updateConversationTagFlags({
@@ -1201,7 +1236,7 @@ export function ConversationPanel({
     },
     [
       activeBackend.id,
-      allLoadedConversations,
+      allKnownConversations,
       removeArchivedConversation,
       updateConversationTagFlags,
     ],
@@ -1255,7 +1290,7 @@ export function ConversationPanel({
   const handleConfirmDelete = () => {
     if (selectedConversationId) {
       const conversationId = selectedConversationId;
-      const broken = allLoadedConversations.some(
+      const broken = allKnownConversations.some(
         (conversation) =>
           conversation.id === conversationId && conversation.broken_reason,
       );
@@ -1284,7 +1319,7 @@ export function ConversationPanel({
     if (!selectedConversationId) {
       return;
     }
-    const conversation = allLoadedConversations.find(
+    const conversation = allKnownConversations.find(
       (candidate) => candidate.id === selectedConversationId,
     );
     // Archiving also clears the pin: an archived row leaves the pinned
@@ -1996,8 +2031,8 @@ export function ConversationPanel({
       {editTagsTarget && (
         <EditConversationTagsModal
           // The complete map (including reserved/internal keys) read from the
-          // unfiltered loaded set when the editor opened, so archived rows
-          // resolve and the modal merges user edits without dropping them.
+          // unfiltered known set when the editor opened, so archived and
+          // later-page pinned rows resolve without dropping reserved keys.
           tags={editTagsTarget.tags}
           onConfirm={handleConfirmEditTags}
           onCancel={() => setEditTagsTarget(null)}
