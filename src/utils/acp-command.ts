@@ -8,6 +8,13 @@ import * as shellQuote from "shell-quote";
 
 const { quote } = shellQuote;
 
+// Unquoted ``\`` escapes these characters and leaves any other next
+// character (letters in ``C:\Users``, ``\`` in ``\\server\share``)
+// as a literal. The set is whitespace + quotes + the specials that
+// ``shell-quote.quote`` backslash-escapes, so ``formatCommand``
+// output still round-trips through ``parseCommand``.
+const UNQUOTED_BACKSLASH_ESCAPES = /[ \t\n\r"'#!$&()*,:;<=>?@[\]^`{|}~]/;
+
 /**
  * Parse a single-string command into argv tokens for ``acp_command``.
  *
@@ -50,8 +57,10 @@ const { quote } = shellQuote;
  *     matching POSIX shell)
  *   - double quotes: literal until the next ``"`` (with ``\\"`` and
  *     ``\\\\`` honored as escapes; no $-expansion)
- *   - backslash outside quotes: escapes the next character (whitespace,
- *     quote, or anything else — turns it into a literal)
+ *   - backslash outside quotes: escapes whitespace, quotes, and the
+ *     shell-specials ``formatCommand`` emits as ``\\X``. Before a
+ *     letter, digit, or another backslash the ``\`` stays literal,
+ *     so Windows paths like ``C:\Users\me\agent.exe`` stay intact.
  *   - explicit empty quoted segments (``""`` / ``''``) produce an
  *     empty-string token, matching the round-trip rule in
  *     ``formatCommand``
@@ -123,13 +132,17 @@ export function parseCommand(value: string): string[] {
     }
 
     if (ch === "\\" && i + 1 < value.length) {
-      // Unquoted backslash escapes the next character (whitespace,
-      // quote, glob char, anything). Useful for typing literal spaces
-      // in a path or escaping a literal quote.
-      inToken = true;
-      current += value[i + 1];
-      i += 2;
-      continue;
+      // Unquoted backslash escapes whitespace, quotes, and the
+      // shell-specials ``formatCommand`` emits as ``\\X``. Any other
+      // next character (``U`` in ``C:\Users``, ``\`` in ``\\server``)
+      // leaves the backslash in the token.
+      const next = value[i + 1];
+      if (UNQUOTED_BACKSLASH_ESCAPES.test(next)) {
+        inToken = true;
+        current += next;
+        i += 2;
+        continue;
+      }
     }
 
     // Every other character — including ``?``, ``*``, ``$``, ``|``,
