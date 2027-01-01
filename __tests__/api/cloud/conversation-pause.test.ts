@@ -4,6 +4,7 @@ import {
   setActiveSelection,
   setRegisteredBackends,
 } from "#/api/backend-registry/active-store";
+import { resumeCloudSandbox } from "#/api/cloud/conversation-service.api";
 import type { Backend } from "#/api/backend-registry/types";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import type { AppConversation } from "#/api/conversation-service/agent-server-conversation-service.types";
@@ -117,5 +118,73 @@ describe("interruptConversation cloud branch", () => {
     );
     expect(init).toMatchObject({ method: "POST" });
     expect(url).not.toContain("/sandboxes/");
+  });
+});
+
+describe("cloud sandbox resume", () => {
+  const pending = () =>
+    mockJsonResponse({ detail: { code: "workspace_copy_pending" } }, 409);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("waits for the workspace copy before waking the same sandbox", async () => {
+    fetchMock.mockResolvedValueOnce(pending()).mockResolvedValueOnce(pending());
+    const result = resumeCloudSandbox("sandbox-xyz");
+
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(4001);
+    await result;
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(getFetchCall(fetchMock, 2)).toEqual([
+      `${cloudBackend.host}/api/v1/sandboxes/sandbox-xyz/resume`,
+      expect.objectContaining({ method: "POST" }),
+    ]);
+  });
+
+  it("propagates other conflicts without retrying", async () => {
+    fetchMock.mockResolvedValueOnce(mockJsonResponse({ detail: "busy" }, 409));
+    await expect(resumeCloudSandbox("sandbox-xyz")).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the next attempt when the caller leaves", async () => {
+    fetchMock.mockResolvedValueOnce(pending());
+    const result = resumeCloudSandbox("sandbox-xyz", () => false).catch(
+      (error) => error,
+    );
+
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await result).toMatchObject({ status: 409 });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("stops waiting when the organization changes", async () => {
+    fetchMock.mockResolvedValueOnce(pending());
+    const result = resumeCloudSandbox("sandbox-xyz").catch((error) => error);
+    await vi.advanceTimersByTimeAsync(1);
+    setActiveSelection({ backendId: cloudBackend.id, orgId: "other" });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await result).toBeInstanceOf(Error);
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/resume")),
+    ).toHaveLength(1);
+  });
+
+  it("surfaces the conflict if the copy never completes", async () => {
+    fetchMock.mockImplementation(async () => pending());
+    const result = resumeCloudSandbox("sandbox-xyz").catch((error) => error);
+    await vi.advanceTimersByTimeAsync(135_000);
+    expect(await result).toMatchObject({ status: 409 });
+    expect(fetchMock).toHaveBeenCalledTimes(33);
   });
 });
