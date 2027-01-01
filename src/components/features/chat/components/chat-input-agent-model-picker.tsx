@@ -164,6 +164,7 @@ export function ChatInputAgentModelPicker({
   const hasAgentProfiles =
     agentProfilesAvailable && profileState.profiles.length > 0;
   const canSwitchAgentProfile = isPreStart && hasAgentProfiles && !isTaskRoute;
+  const showPerChatHint = profileState.isHome && profileState.isLocal;
 
   const hasLlmSurface =
     pickerKind === "model"
@@ -513,6 +514,14 @@ export function ChatInputAgentModelPicker({
   );
   const agentProfileList = (
     <>
+      {showPerChatHint && (
+        <div
+          data-testid="agent-profile-per-chat-hint"
+          className="px-2 pb-1 text-2xs leading-4 text-muted"
+        >
+          {t(I18nKey.CHAT$FOR_THIS_CHAT_ONLY)}
+        </div>
+      )}
       <ul
         className={cn(
           "custom-scrollbar-always flex flex-col gap-0.5 overflow-y-auto pr-0.5",
@@ -563,6 +572,15 @@ export function ChatInputAgentModelPicker({
               >
                 {profile.name}
               </span>
+              {!profileState.isInConversation &&
+                profile.id === profileState.defaultProfileId && (
+                  <span
+                    data-testid={`chat-input-agent-profile-default-${profile.name}`}
+                    className="shrink-0 rounded bg-surface px-1 font-mono text-3xs text-text-secondary"
+                  >
+                    {t(I18nKey.SETTINGS$PROFILE_DEFAULT)}
+                  </span>
+                )}
               {profile.agent_kind === "acp" && (
                 <span className="shrink-0 font-mono text-3xs text-muted">
                   {t(I18nKey.CONVERSATION$ACP_AGENT_GENERIC)}
@@ -675,33 +693,43 @@ export function ChatInputAgentModelPicker({
     </div>
   ) : null;
   const modelOptionList = (
-    <ul
-      className={cn(
-        "custom-scrollbar-always flex flex-col gap-0.5 overflow-y-auto pr-0.5",
-        isCompactLayout ? "min-h-0" : "max-h-60",
+    <>
+      {showPerChatHint && pickerKind === "model" && (
+        <div
+          data-testid="acp-model-per-chat-hint"
+          className="px-2 pb-1 text-2xs leading-4 text-muted"
+        >
+          {t(I18nKey.CHAT$FOR_THIS_CHAT_ONLY)}
+        </div>
       )}
-    >
-      {pickerKind === "model" ? (
-        <ChatInputModelMenuContent
-          model={modelState}
-          onClose={closePopover}
-          filterQuery={filterQuery}
-          hideSectionLabel
-          hideEffortSection
-          hideFooter
-          currentRowAccessory={effortBadge}
-        />
-      ) : (
-        <ChatInputLlmProfileMenuContent
-          onClose={closePopover}
-          onAddProfileToConversation={onAddProfileToConversation}
-          filterQuery={filterQuery}
-          hideSectionLabel
-          hideFooter
-          currentRowAccessory={effortBadge}
-        />
-      )}
-    </ul>
+      <ul
+        className={cn(
+          "custom-scrollbar-always flex flex-col gap-0.5 overflow-y-auto pr-0.5",
+          isCompactLayout ? "min-h-0" : "max-h-60",
+        )}
+      >
+        {pickerKind === "model" ? (
+          <ChatInputModelMenuContent
+            model={modelState}
+            onClose={closePopover}
+            filterQuery={filterQuery}
+            hideSectionLabel
+            hideEffortSection
+            hideFooter
+            currentRowAccessory={effortBadge}
+          />
+        ) : (
+          <ChatInputLlmProfileMenuContent
+            onClose={closePopover}
+            onAddProfileToConversation={onAddProfileToConversation}
+            filterQuery={filterQuery}
+            hideSectionLabel
+            hideFooter
+            currentRowAccessory={effortBadge}
+          />
+        )}
+      </ul>
+    </>
   );
   const modelColumnFooter = showModelColumnFooter ? (
     <div className="pt-0.5">

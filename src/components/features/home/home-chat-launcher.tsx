@@ -179,8 +179,9 @@ export function HomeChatLauncher() {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      useModelStore.getState().clearHomeLaunchSelections();
     };
-  }, []);
+  }, [backend.id, orgId]);
 
   // The launcher reports a failed create itself (see handleSubmit), so the
   // global mutation error toast is turned off to keep it to one toast.
@@ -204,6 +205,8 @@ export function HomeChatLauncher() {
   const { handleUpload } = useChatAttachmentUpload();
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
   const homeReasoningSelection = useModelStore((s) => s.homeReasoningSelection);
+  const homeAgentProfileId = useModelStore((s) => s.homeAgentProfileId);
+  const homeAcpSelection = useModelStore((s) => s.homeAcpSelection);
   const recentRepositories = useHomeStore((s) => s.recentRepositories);
   const addRecentRepository = useHomeStore((s) => s.addRecentRepository);
   const { data: llmProfiles } = useLlmProfiles();
@@ -448,6 +451,13 @@ export function HomeChatLauncher() {
       automationSetup: isAutomateMode,
       entryPoint: "home_chat_launcher",
       ...(suppressRouterAtStart ? { suppressRouterAtStart: true } : {}),
+      ...(homeAgentProfileId ? { agentProfileId: homeAgentProfileId } : {}),
+      ...(homeAcpSelection?.model !== undefined
+        ? { acpModel: homeAcpSelection.model }
+        : {}),
+      ...(homeAcpSelection?.effort !== undefined
+        ? { acpEffort: homeAcpSelection.effort }
+        : {}),
     };
     // An isolated backend owns its workspace, so a host selection left over
     // from a non-isolated session must not be forwarded: the server rejects it
@@ -550,7 +560,7 @@ export function HomeChatLauncher() {
         if (suppressRouterAtStart) {
           clearPendingHomeModelPick(backend.id, orgId);
         }
-        useModelStore.getState().setHomeReasoningSelection(null);
+        useModelStore.getState().clearHomeLaunchSelections();
         dismissCreatingToast();
         try {
           if (sessionStorage.getItem(HOME_PROMPT_DRAFT_KEY) === message)

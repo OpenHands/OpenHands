@@ -513,6 +513,8 @@ describe("HomeChatLauncher", () => {
     useModelStore.setState({
       homeLlmProfile: null,
       homeReasoningSelection: null,
+      homeAgentProfileId: null,
+      homeAcpSelection: null,
     });
     clearPendingHomeModelPick("local-id", null);
     clearPendingHomeModelPick("cloud-id", null);
@@ -1302,6 +1304,45 @@ describe("HomeChatLauncher", () => {
     await waitFor(() =>
       expect(useModelStore.getState().homeReasoningSelection).toBeNull(),
     );
+  });
+
+  it("forwards held home agent and ACP picks and clears them after launch", async () => {
+    useModelStore.setState({
+      homeAgentProfileId: "3f1c1b7e-0000-4000-8000-000000000002",
+      homeAcpSelection: { model: "gpt-5", effort: null },
+    });
+    const createSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockResolvedValue(makeConversationResponse());
+
+    renderLauncher();
+    await userEvent.click(screen.getByTestId("stub-chat-submit"));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(createSpy.mock.lastCall?.[0]).toEqual(
+      expect.objectContaining({
+        agentProfileId: "3f1c1b7e-0000-4000-8000-000000000002",
+        acpModel: "gpt-5",
+        acpEffort: null,
+      }),
+    );
+    await waitFor(() => {
+      expect(useModelStore.getState().homeAgentProfileId).toBeNull();
+      expect(useModelStore.getState().homeAcpSelection).toBeNull();
+    });
+  });
+
+  it("clears held home picks when leaving the launcher without sending", () => {
+    useModelStore.setState({
+      homeAgentProfileId: "3f1c1b7e-0000-4000-8000-000000000002",
+      homeAcpSelection: { model: "gpt-5" },
+    });
+
+    const view = renderLauncher();
+    view.unmount();
+
+    expect(useModelStore.getState().homeAgentProfileId).toBeNull();
+    expect(useModelStore.getState().homeAcpSelection).toBeNull();
   });
 
   it("does not pass query to createConversation when attachments are present", async () => {

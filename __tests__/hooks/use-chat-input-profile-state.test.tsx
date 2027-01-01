@@ -5,8 +5,15 @@ import { setStoredConversationMetadata } from "#/api/conversation-metadata-store
 
 const useAgentProfilesMock = vi.fn();
 const useActiveConversationMock = vi.fn();
+const useActiveBackendMock = vi.fn();
 const activateProfileMutate = vi.fn();
 const createConversationMutate = vi.fn();
+
+vi.mock("#/contexts/active-backend-context", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#/contexts/active-backend-context")>();
+  return { ...actual, useActiveBackend: () => useActiveBackendMock() };
+});
 
 const projects = vi.hoisted(() => ({ enabled: false }));
 vi.mock("#/hooks/query/use-experimental-features", async (importOriginal) => ({
@@ -40,6 +47,7 @@ vi.mock("#/hooks/mutation/use-activate-agent-profile", () => ({
 }));
 
 import { useChatInputProfileState } from "#/hooks/use-chat-input-profile-state";
+import { useModelStore } from "#/stores/model-store";
 
 const PROFILES = [
   { id: "id-default", name: "Default", agent_kind: "openhands" },
@@ -75,6 +83,12 @@ describe("useChatInputProfileState", () => {
     useActiveConversationMock.mockReset();
     activateProfileMutate.mockReset();
     createConversationMutate.mockReset();
+    useActiveBackendMock.mockReset();
+    useActiveBackendMock.mockReturnValue({
+      backend: { id: "local-1", kind: "local" },
+      orgId: null,
+    });
+    useModelStore.getState().clearHomeLaunchSelections();
     // selectProfile chains .then off mutateAsync — keep a resolved default.
     createConversationMutate.mockResolvedValue({ conversation_id: "conv-x" });
     localStorage.clear();
@@ -89,11 +103,13 @@ describe("useChatInputProfileState", () => {
     });
   });
 
-  it("activates the picked profile on the home page", () => {
+  it("holds the picked profile for the next launch on the home page without activating", () => {
     renderSwitcher();
     fireEvent.click(screen.getByRole("button", { name: "Codex" }));
 
-    expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
+    expect(activateProfileMutate).not.toHaveBeenCalled();
+    expect(useModelStore.getState().homeAgentProfileId).toBe("id-codex");
+    expect(screen.getByTestId("current-profile")).toHaveTextContent("Codex");
   });
 
   it("does not activate when the active profile is re-selected", () => {
@@ -101,6 +117,36 @@ describe("useChatInputProfileState", () => {
     fireEvent.click(screen.getByRole("button", { name: "Default" }));
 
     expect(activateProfileMutate).not.toHaveBeenCalled();
+  });
+
+  it("clears the held pick when the active profile is selected again", () => {
+    renderSwitcher();
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Default" }));
+
+    expect(useModelStore.getState().homeAgentProfileId).toBeNull();
+    expect(screen.getByTestId("current-profile")).toHaveTextContent("Default");
+    expect(activateProfileMutate).not.toHaveBeenCalled();
+  });
+
+  it("clears a held ACP model or effort pick when another profile is chosen", () => {
+    useModelStore.getState().setHomeAcpModel("opus");
+    renderSwitcher();
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
+
+    expect(useModelStore.getState().homeAcpSelection).toBeNull();
+  });
+
+  it("still activates the picked profile on the home page on cloud", () => {
+    useActiveBackendMock.mockReturnValue({
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: null,
+    });
+    renderSwitcher();
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
+
+    expect(activateProfileMutate).toHaveBeenCalledWith("id-codex");
+    expect(useModelStore.getState().homeAgentProfileId).toBeNull();
   });
 
   it("treats the launched profile as current inside a blank conversation", () => {

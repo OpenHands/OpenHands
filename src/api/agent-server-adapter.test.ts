@@ -701,6 +701,37 @@ describe("buildStartConversationRequest — agentProfileId path", () => {
       selected_llm_profile_ref: "fast",
     });
   });
+
+  it("carries per-launch ACP model and effort overrides only for ACP profiles", () => {
+    const start = (
+      options: Partial<Parameters<typeof buildStartConversationRequest>[0]>,
+    ) =>
+      buildStartConversationRequest({
+        settings: makeSettings({ agent_kind: "acp" }),
+        agentProfileId: "profile-acp",
+        agentProfileKind: "acp",
+        ...options,
+      });
+
+    expect(
+      start({ acpModel: "gpt-5", acpEffort: "high" }).agent_launch_additions,
+    ).toMatchObject({ acp_model: "gpt-5", acp_effort: "high" });
+    expect(
+      start({ acpModel: null, acpEffort: null }).agent_launch_additions,
+    ).toMatchObject({ acp_model: null, acp_effort: null });
+    const withoutOverrides = start({}).agent_launch_additions;
+    expect(withoutOverrides?.acp_model).toBeUndefined();
+    expect(withoutOverrides?.acp_effort).toBeUndefined();
+    expect(
+      buildStartConversationRequest({
+        settings: makeSettings({ agent_kind: "openhands" }),
+        agentProfileId: "profile-xyz",
+        agentProfileKind: "openhands",
+        acpModel: "gpt-5",
+        acpEffort: "high",
+      }).agent_launch_additions,
+    ).toBeUndefined();
+  });
   it("stamps the launched ACP profile's server as the ACP server tag", () => {
     const tagsFor = (
       agentProfileKind: "acp" | "openhands",

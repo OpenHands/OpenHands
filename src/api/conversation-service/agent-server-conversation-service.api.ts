@@ -747,6 +747,10 @@ export interface CreateConversationOptions {
   llmProfile?: string;
   /** Launch-only reasoning effort override for OpenHands agent profiles. */
   selectedReasoningEffort?: LlmReasoningEffort;
+  /** Local only: launch-only ACP model override for the resolved profile. */
+  acpModel?: string | null;
+  /** Local only: launch-only ACP effort override for the resolved profile. */
+  acpEffort?: string | null;
   /**
    * Cloud only: opt-in Enterprise GitLab relay. Omitted unless the user
    * opted in; a local launch with it is refused, never run direct.
@@ -834,6 +838,8 @@ class AgentServerConversationService {
       acpServer,
       llmProfile,
       selectedReasoningEffort,
+      acpModel,
+      acpEffort,
       gitlabBroker,
     } = options;
     const effectiveSelectedReasoningEffort =
@@ -991,6 +997,8 @@ class AgentServerConversationService {
       agentProfileKind,
       llmProfileOverride: agentLlmProfileOverride,
       selectedReasoningEffort: effectiveSelectedReasoningEffort,
+      ...(acpModel !== undefined ? { acpModel } : {}),
+      ...(acpEffort !== undefined ? { acpEffort } : {}),
       profileHasRouter,
       suppressRouterAtStart: options.suppressRouterAtStart,
       acpServer,

@@ -5,6 +5,15 @@ import { useSwitchAcpEffort } from "#/hooks/mutation/use-switch-acp-effort";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import AgentProfilesService from "#/api/agent-profiles-service/agent-profiles-service.api";
 import SettingsService from "#/api/settings-service/settings-service.api";
+import { useModelStore } from "#/stores/model-store";
+
+const useActiveBackendMock = vi.fn();
+
+vi.mock("#/contexts/active-backend-context", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("#/contexts/active-backend-context")>();
+  return { ...actual, useActiveBackend: () => useActiveBackendMock() };
+});
 
 vi.mock(
   "#/api/conversation-service/agent-server-conversation-service.api",
@@ -48,6 +57,11 @@ const ACTIVE_CLAUDE_PROFILE = {
 describe("useSwitchAcpEffort", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useActiveBackendMock.mockReturnValue({
+      backend: { id: "local-1", kind: "local" },
+      orgId: null,
+    });
+    useModelStore.getState().clearHomeLaunchSelections();
     vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
       profiles: [{ id: "id-claude", name: "claude", agent_kind: "acp" }],
       active_agent_profile_id: "id-claude",
@@ -74,8 +88,35 @@ describe("useSwitchAcpEffort", () => {
     ["low", "low"],
     [null, null],
   ])(
-    "saves effort %s on the active ACP profile from the home page",
+    "holds effort %s for the next launch on a local home page",
+    async (effort, held) => {
+      const result = renderSwitchHook();
+
+      result.current.mutate({ conversationId: null, effort });
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(useModelStore.getState().homeAcpSelection).toEqual({
+        effort: held,
+      });
+      expect(AgentProfilesService.saveProfile).not.toHaveBeenCalled();
+      expect(SettingsService.saveSettings).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["low", "low"],
+    [null, null],
+  ])(
+    "saves effort %s on the active ACP profile on a cloud home page",
     async (effort, saved) => {
+      useActiveBackendMock.mockReturnValue({
+        backend: { id: "cloud-1", kind: "cloud" },
+        orgId: "org-1",
+      });
+      vi.mocked(AgentProfilesService.saveProfile).mockResolvedValue({
+        name: "claude",
+        message: "saved",
+      } as never);
       const result = renderSwitchHook();
 
       result.current.mutate({ conversationId: null, effort });
@@ -91,7 +132,11 @@ describe("useSwitchAcpEffort", () => {
     },
   );
 
-  it("falls back to agent settings when no ACP profile is active", async () => {
+  it("falls back to agent settings on cloud when no ACP profile is active", async () => {
+    useActiveBackendMock.mockReturnValue({
+      backend: { id: "cloud-1", kind: "cloud" },
+      orgId: null,
+    });
     vi.mocked(AgentProfilesService.listProfiles).mockResolvedValue({
       profiles: [],
       active_agent_profile_id: null,

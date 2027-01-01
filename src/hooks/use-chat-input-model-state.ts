@@ -27,6 +27,7 @@ import {
 } from "#/constants/acp-providers";
 import { parseCommand } from "#/utils/acp-command";
 import { I18nKey } from "#/i18n/declaration";
+import { useModelStore } from "#/stores/model-store";
 
 export interface ChatInputModelState {
   isAcpContext: boolean;
@@ -56,6 +57,7 @@ export function useChatInputModelState(): ChatInputModelState {
   const { conversationId } = useOptionalConversationId();
   const { backend } = useActiveBackend();
   const canManageOrgProfiles = useCanManageOrgProfiles();
+  const homeAcpSelection = useModelStore((s) => s.homeAcpSelection);
   // The active ACP AgentProfile's own fields are the conversation launch
   // source (activation never writes agent_settings, so the global settings
   // may describe a different provider). Null in a conversation, while
@@ -119,11 +121,14 @@ export function useChatInputModelState(): ChatInputModelState {
     typeof settings?.agent_settings?.acp_model === "string"
       ? settings.agent_settings.acp_model
       : null;
+  const hasHomeAcpModelPick =
+    isHomeAcp && homeAcpSelection?.model !== undefined;
   // Home: read the model from the same source as the server key — mixing the
   // profile's provider with a stale settings model could pair e.g. a codex
   // provider with a claude model.
-  const acpConfiguredModel =
-    isHomeAcp && activeAcpProfile
+  const acpConfiguredModel = hasHomeAcpModelPick
+    ? (homeAcpSelection?.model ?? null)
+    : isHomeAcp && activeAcpProfile
       ? activeAcpProfile.acp_model
       : settingsAcpModel;
 
@@ -135,12 +140,14 @@ export function useChatInputModelState(): ChatInputModelState {
       conversation?.llm_model ?? getAcpPreferredDefaultModel(acpServerKey);
     selectedModelId = currentModelId;
   } else if (isHomeAcp) {
-    selectedModelId = resolveEffectiveAcpModel({
-      configured: acpConfiguredModel,
-      // Preferred default (Vertex-safe for Gemini) — must match what the
-      // start request would substitute for an unconfigured model.
-      providerDefault: getAcpPreferredDefaultModel(acpServerKey),
-    });
+    selectedModelId = hasHomeAcpModelPick
+      ? acpConfiguredModel
+      : resolveEffectiveAcpModel({
+          configured: acpConfiguredModel,
+          // Preferred default (Vertex-safe for Gemini) — must match what the
+          // start request would substitute for an unconfigured model.
+          providerDefault: getAcpPreferredDefaultModel(acpServerKey),
+        });
     currentModelId = selectedModelId ?? discovered.defaultModelId;
   } else {
     currentModelId = conversation?.llm_model ?? settings?.llm_model ?? null;
@@ -154,9 +161,10 @@ export function useChatInputModelState(): ChatInputModelState {
     selectedEffort = sessionEffort.currentEffort;
   } else if (isHomeAcp) {
     effortChoices = discovered.effortsFor(selectedModelId);
-    const configuredEffort = acpEffortOf(
-      activeAcpProfile ?? settings?.agent_settings ?? null,
-    );
+    const hasHomeAcpEffortPick = homeAcpSelection?.effort !== undefined;
+    const configuredEffort = hasHomeAcpEffortPick
+      ? (homeAcpSelection?.effort ?? null)
+      : acpEffortOf(activeAcpProfile ?? settings?.agent_settings ?? null);
     selectedEffort = effortChoices.some(
       ({ value }) => value === configuredEffort,
     )

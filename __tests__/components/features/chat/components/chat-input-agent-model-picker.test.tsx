@@ -196,11 +196,18 @@ describe("ChatInputAgentModelPicker", () => {
         screen.getByTestId("chat-input-llm-profile-option-sonnet-5"),
       ).getByTestId("chat-input-effort-badge"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("chat-input-agent-profile-default-default"),
+    ).toHaveTextContent("SETTINGS$PROFILE_DEFAULT");
+    expect(screen.getByTestId("agent-profile-per-chat-hint")).toHaveTextContent(
+      "CHAT$FOR_THIS_CHAT_ONLY",
+    );
 
     fireEvent.click(
       screen.getByTestId("chat-input-agent-profile-option-PR Reviewer"),
     );
-    expect(activateProfileMutate).toHaveBeenCalledWith("id-pr");
+    expect(activateProfileMutate).not.toHaveBeenCalled();
+    expect(useModelStore.getState().homeAgentProfileId).toBe("id-pr");
 
     fireEvent.click(
       screen.getByTestId("chat-input-llm-profile-option-opus-4.7"),

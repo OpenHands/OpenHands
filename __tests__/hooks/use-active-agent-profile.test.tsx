@@ -6,6 +6,7 @@ import { useActiveAgentProfile } from "#/hooks/use-active-agent-profile";
 import { useAcpModelContext } from "#/hooks/use-acp-model-context";
 import { resolveConversationLaunch } from "#/hooks/mutation/resolve-conversation-launch";
 import { AGENT_PROFILES_QUERY_KEYS } from "#/hooks/query/query-keys";
+import { useModelStore } from "#/stores/model-store";
 
 const { listProfilesMock, settingsKind, backendKind } = vi.hoisted(() => ({
   listProfilesMock: vi.fn(),
@@ -90,6 +91,7 @@ describe("active agent profile after a failed refetch", () => {
     listProfilesMock.mockReset();
     settingsKind.value = "openhands";
     backendKind.value = "local";
+    useModelStore.getState().clearHomeLaunchSelections();
   });
 
   it("keeps cached data across a failed refetch, and the launch agrees", async () => {
@@ -172,5 +174,22 @@ describe("active agent profile after a failed refetch", () => {
     await expect(launch(queryClient)).resolves.not.toHaveProperty(
       "agentProfileId",
     );
+  });
+
+  it("reflects a held home profile pick on local without changing the active default", async () => {
+    const queryClient = new QueryClient();
+    listProfilesMock.mockResolvedValue(listWithActive("oh-1"));
+    useModelStore.setState({ homeAgentProfileId: "acp-1" });
+    const { result } = renderActiveAgent(queryClient);
+
+    await waitFor(() =>
+      expect(result.current.active.activeProfile?.id).toBe("acp-1"),
+    );
+    expect(result.current.active.agentKind).toBe("acp");
+    expect(result.current.acp.isHomeAcp).toBe(true);
+    await expect(launch(queryClient)).resolves.toMatchObject({
+      agentProfileId: "oh-1",
+      agentProfileKind: "openhands",
+    });
   });
 });

@@ -3,6 +3,8 @@ import type { AgentProfileSummary } from "#/api/agent-profiles-service/agent-pro
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useOptionalConversationId } from "#/hooks/use-conversation-id";
+import { useModelStore } from "#/stores/model-store";
 
 /**
  * The agent profile the user has activated — the authoritative "current agent"
@@ -26,7 +28,17 @@ export function useActiveAgentProfile(): {
   const { data, isLoading, isError: queryError } = useAgentProfiles();
   const { data: settings } = useSettings();
   const { backend } = useActiveBackend();
-  const activeId = data?.active_agent_profile_id ?? null;
+  const { conversationId } = useOptionalConversationId();
+  const homeAgentProfileId = useModelStore((s) => s.homeAgentProfileId);
+  const storedActiveId = data?.active_agent_profile_id ?? null;
+  const heldHomeProfileId =
+    !conversationId &&
+    backend.kind === "local" &&
+    homeAgentProfileId &&
+    data?.profiles?.some((p) => p.id === homeAgentProfileId)
+      ? homeAgentProfileId
+      : null;
+  const activeId = heldHomeProfileId ?? storedActiveId;
   const activeProfile =
     data?.profiles?.find((p) => p.id != null && p.id === activeId) ?? null;
   const isError = queryError && !data;

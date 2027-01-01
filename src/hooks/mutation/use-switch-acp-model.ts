@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
+import { useModelStore } from "#/stores/model-store";
 import {
   persistHomeAcpSelection,
   refreshAfterAcpSelection,
@@ -44,12 +45,20 @@ export const useSwitchAcpModel = () => {
         return;
       }
 
+      if (backend.kind === "local") {
+        useModelStore.getState().setHomeAcpModel(model);
+        return;
+      }
+
       await persistHomeAcpSelection(queryClient, backend.id, orgId, {
         acp_model: model,
       });
     },
-    onSuccess: (_data, { conversationId }) =>
-      refreshAfterAcpSelection(queryClient, conversationId),
+    onSuccess: (_data, { conversationId }) => {
+      if (conversationId || backend.kind !== "local") {
+        refreshAfterAcpSelection(queryClient, conversationId);
+      }
+    },
     // No meta.disableToast: unlike useSwitchLlmProfile (which tailors a
     // "Switched to {name} failed" message via its own onError), there's no
     // per-action message worth tailoring here, so the global mutation error

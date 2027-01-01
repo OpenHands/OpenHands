@@ -56,6 +56,11 @@ interface ModelState {
     profileName: string;
     effort: LlmReasoningEffort;
   } | null;
+  homeAgentProfileId: string | null;
+  homeAcpSelection: {
+    model?: string | null;
+    effort?: string | null;
+  } | null;
 }
 
 interface ModelActions {
@@ -89,6 +94,11 @@ interface ModelActions {
   setHomeReasoningSelection: (
     selection: { profileName: string; effort: LlmReasoningEffort } | null,
   ) => void;
+  setHomeAgentProfileId: (profileId: string | null) => void;
+  setHomeAcpModel: (model: string | null) => void;
+  setHomeAcpEffort: (effort: string | null) => void;
+  clearHomeAcpSelection: () => void;
+  clearHomeLaunchSelections: () => void;
   clear: (conversationId: string) => void;
   clearAll: () => void;
 }
@@ -116,6 +126,8 @@ export const useModelStore = create<ModelStore>()(
       activeProfileByConversation: {},
       homeLlmProfile: null,
       homeReasoningSelection: null,
+      homeAgentProfileId: null,
+      homeAcpSelection: null,
       show: (conversationId, anchorEventId, profiles) =>
         set((s) =>
           appendEntry(s, conversationId, {
@@ -190,6 +202,23 @@ export const useModelStore = create<ModelStore>()(
       setHomeLlmProfile: (profileName) => set({ homeLlmProfile: profileName }),
       setHomeReasoningSelection: (selection) =>
         set({ homeReasoningSelection: selection }),
+      setHomeAgentProfileId: (profileId) =>
+        set({ homeAgentProfileId: profileId }),
+      setHomeAcpModel: (model) =>
+        set((s) => ({
+          homeAcpSelection: { ...(s.homeAcpSelection ?? {}), model },
+        })),
+      setHomeAcpEffort: (effort) =>
+        set((s) => ({
+          homeAcpSelection: { ...(s.homeAcpSelection ?? {}), effort },
+        })),
+      clearHomeAcpSelection: () => set({ homeAcpSelection: null }),
+      clearHomeLaunchSelections: () =>
+        set({
+          homeAgentProfileId: null,
+          homeAcpSelection: null,
+          homeReasoningSelection: null,
+        }),
       clear: (conversationId) =>
         set((s) => {
           const entriesByConversation = { ...s.entriesByConversation };
@@ -206,6 +235,8 @@ export const useModelStore = create<ModelStore>()(
           activeProfileByConversation: {},
           homeLlmProfile: null,
           homeReasoningSelection: null,
+          homeAgentProfileId: null,
+          homeAcpSelection: null,
         }),
     }),
     { name: "ModelStore" },
