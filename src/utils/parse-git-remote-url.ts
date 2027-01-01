@@ -31,6 +31,7 @@ const KNOWN_HOSTS: Record<string, Provider> = {
 // `vs-ssh.visualstudio.com` for legacy organizations) in its SSH clone URLs,
 // neither of which resolves a browsable page.
 const SSH_WEB_HOSTS: Record<string, string> = {
+  "ssh.github.com": "github.com",
   "ssh.dev.azure.com": "dev.azure.com",
   "vs-ssh.visualstudio.com": "dev.azure.com",
 };
