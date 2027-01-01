@@ -2,16 +2,18 @@ import { CornerDownRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { ConversationMention } from "#/components/features/markdown/conversation-mention";
+import { useUserConversation } from "#/hooks/query/use-user-conversation";
 import type {
   ProjectHeaderKind,
   ProjectMessageHeader,
 } from "#/utils/project-message-header";
 
 const LABELS: Record<ProjectHeaderKind, I18nKey> = {
-  sent_by: I18nKey.PROJECTS$HEADER_SENT_BY,
-  update_from: I18nKey.PROJECTS$HEADER_UPDATE_FROM,
-  reply_in: I18nKey.PROJECTS$HEADER_REPLY_IN,
-  user_in: I18nKey.PROJECTS$HEADER_USER_IN,
+  agent_message: I18nKey.PROJECTS$HEADER_SENT_BY,
+  update: I18nKey.PROJECTS$HEADER_UPDATE_FROM,
+  reply_to_user: I18nKey.PROJECTS$HEADER_REPLY_IN,
+  user_message: I18nKey.PROJECTS$HEADER_USER_IN,
+  user_reaction: I18nKey.PROJECTS$HEADER_USER_REACTION,
   paused: I18nKey.PROJECTS$HEADER_PAUSED,
 };
 
@@ -22,7 +24,8 @@ export function ProjectMessageHeaderLine({
   header: ProjectMessageHeader;
 }) {
   const { t } = useTranslation("openhands");
-  const title = header.title || header.conversationId?.slice(0, 8) || "";
+  const { data: conversation } = useUserConversation(header.conversationId);
+  const title = conversation?.title || header.conversationId.slice(0, 8);
   return (
     <div
       data-testid="project-message-header"
@@ -31,13 +34,9 @@ export function ProjectMessageHeaderLine({
     >
       <CornerDownRight size={12} aria-hidden="true" />
       <span>{t(LABELS[header.kind])}</span>
-      {header.conversationId ? (
-        <ConversationMention id={header.conversationId}>
-          {title}
-        </ConversationMention>
-      ) : (
-        <span>{title}</span>
-      )}
+      <ConversationMention id={header.conversationId}>
+        {title}
+      </ConversationMention>
     </div>
   );
 }
