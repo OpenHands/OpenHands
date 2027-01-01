@@ -147,6 +147,13 @@ export type Settings = {
    */
   run_router_at_conversation_start: boolean;
   user_consents_to_analytics: boolean | null;
+  /**
+   * True when the backend could not be reached and these are the defaults
+   * `SettingsService.getSettings()` falls back to. Every field then describes
+   * the defaults, not what the server stores: a null
+   * `user_consents_to_analytics` here does not mean the user never answered.
+   */
+  settings_unavailable?: boolean;
   search_api_key?: string;
   is_new_user?: boolean;
   mcp_config?: MCPConfig;

@@ -421,6 +421,33 @@ describe("SettingsService", () => {
     ]);
   });
 
+  it("marks defaults served while the settings API fails as unavailable", async () => {
+    // Arrange
+    server.use(
+      http.get("*/api/settings", () =>
+        HttpResponse.json({ detail: "Bad Gateway" }, { status: 502 }),
+      ),
+    );
+    SettingsService.invalidateCache();
+
+    // Act
+    const settings = await SettingsService.getSettings();
+
+    // Assert — the null consent is the default's, not the server's answer.
+    expect({
+      unavailable: settings.settings_unavailable,
+      consent: settings.user_consents_to_analytics,
+    }).toEqual({ unavailable: true, consent: null });
+  });
+
+  it("does not mark settings the server answered as unavailable", async () => {
+    // Act
+    const settings = await SettingsService.getSettings();
+
+    // Assert
+    expect(settings.settings_unavailable).toBeUndefined();
+  });
+
   it("treats omitted app-preferences analytics consent as unset", async () => {
     server.use(
       http.get("*/api/settings", () =>
@@ -1248,8 +1275,7 @@ describe("SettingsService", () => {
         const body = (await request.json()) as Record<string, unknown>;
         patchBodies.push(body);
         const agentDiff = body.agent_settings_diff as
-          | { mcp_config?: unknown }
-          | undefined;
+          { mcp_config?: unknown } | undefined;
         const mcp = agentDiff?.mcp_config;
         if (
           mcp &&
