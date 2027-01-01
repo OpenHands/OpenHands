@@ -19,12 +19,12 @@ import type {
   AgentProfile,
   AgentProfileSummary,
   AgentProfileSaveInput,
-  AgentProfileListResponse,
   AgentProfileDetailResponse,
   AgentProfileMutationResponse,
   ActivateAgentProfileResponse,
   ExposeSecretsMode,
 } from "@openhands/typescript-client";
+import type { AgentProfileListResponse } from "./agent-profile-scope";
 import { getAgentServerClientOptions } from "../agent-server-client-options";
 import { getActiveBackend } from "../backend-registry/active-store";
 import {
@@ -47,7 +47,7 @@ function isCloud(): boolean {
  */
 export const WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME = "default";
 
-// Re-export SDK types for consumers.
+// Re-export the wire types for consumers.
 export type {
   AgentProfile,
   AgentProfileSummary,

@@ -584,4 +584,37 @@ describe("ChatInputAgentModelPicker", () => {
       screen.getByTestId("agent-model-popover-models-column"),
     ).toBeInTheDocument();
   });
+
+  it("marks and activates an organization profile that shares a personal one's name", () => {
+    useAgentProfilesMock.mockReturnValue({
+      data: {
+        profiles: PROFILES,
+        launchable_profiles: [
+          ...PROFILES,
+          {
+            id: "id-org",
+            name: "PR Reviewer",
+            agent_kind: "openhands",
+            scope: "org",
+          },
+        ],
+        active_agent_profile_id: "id-default",
+      },
+      isLoading: false,
+    });
+
+    renderWithProviders(<ChatInputAgentModelPicker />, {
+      navigation: { conversationId: null },
+    });
+    fireEvent.click(screen.getByTestId("chat-input-agent-model-picker"));
+
+    const [personal, org] = screen.getAllByTestId(
+      "chat-input-agent-profile-option-PR Reviewer",
+    );
+    expect(personal).not.toHaveTextContent("CHAT$AGENT_PROFILE_ORGANIZATION");
+    expect(org).toHaveTextContent("CHAT$AGENT_PROFILE_ORGANIZATION");
+
+    fireEvent.click(org);
+    expect(activateProfileMutate).toHaveBeenCalledWith("id-org");
+  });
 });

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME } from "#/api/agent-profiles-service/agent-profiles-service.api";
+import {
+  isOrgAgentProfile,
+  launchableAgentProfiles,
+} from "#/api/agent-profiles-service/agent-profile-scope";
 import { mergeStoredConversationMetadata } from "#/api/conversation-metadata-store";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 import {
@@ -296,7 +300,7 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
     conversation?.launched_agent_profile?.agent_profile_id;
   const launchedAgentProfile =
     backend.kind === "cloud" && launchedAgentProfileId
-      ? agentProfiles?.profiles?.find(
+      ? launchableAgentProfiles(agentProfiles).find(
           (profile) => profile.id === launchedAgentProfileId,
         )
       : undefined;
@@ -317,10 +321,10 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
   // An instance with Agent Profiles off launches without the activated
   // profile, so that profile neither names nor takes the home pick.
   const activeAgentProfile = agentProfilesAvailable
-    ? agentProfiles?.profiles?.find(
+    ? launchableAgentProfiles(agentProfiles).find(
         (profile) =>
           profile.id != null &&
-          profile.id === agentProfiles.active_agent_profile_id,
+          profile.id === agentProfiles?.active_agent_profile_id,
       )
     : undefined;
   const profiles = useMemo(() => {
@@ -503,10 +507,12 @@ export function useChatInputLlmProfileState(): ChatInputLlmProfileState {
       ? activeAgentProfile.llm_profile_ref
       : null;
   // A local `default` runs the active LLM profile, so a home pick activates
-  // it; any other profile keeps the pick as its own LLM.
+  // it; any other personal profile keeps the pick as its own LLM. An org
+  // profile is shared, so its pick is held for the next launch.
   const ownsHomeLlm =
     !conversationId &&
     agentLlmProfile !== null &&
+    !isOrgAgentProfile(activeAgentProfile) &&
     !(
       backend.kind === "local" &&
       activeAgentProfile?.name === WELL_KNOWN_DEFAULT_AGENT_PROFILE_NAME

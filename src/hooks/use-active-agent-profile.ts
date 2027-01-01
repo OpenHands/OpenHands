@@ -1,6 +1,10 @@
 import type { AgentKind } from "@openhands/typescript-client";
-import type { AgentProfileSummary } from "#/api/agent-profiles-service/agent-profiles-service.api";
+import {
+  launchableAgentProfiles,
+  type ScopedAgentProfileSummary,
+} from "#/api/agent-profiles-service/agent-profile-scope";
 import { useAgentProfiles } from "#/hooks/query/use-agent-profiles";
+import { useAgentProfileAvailability } from "#/hooks/use-agent-profile-availability";
 import { useSettings } from "#/hooks/query/use-settings";
 import { useActiveBackend } from "#/contexts/active-backend-context";
 
@@ -16,9 +20,12 @@ import { useActiveBackend } from "#/contexts/active-backend-context";
  * `undefined`. Without an active profile `agentKind` comes from the global
  * agent settings only while the list loads, and on Cloud, which can launch
  * without one. A local server always keeps a profile active.
+ *
+ * On Cloud the active profile may be the organization's. With Agent Profiles
+ * off, launches ignore it, so it is not resolved.
  */
 export function useActiveAgentProfile(): {
-  activeProfile: AgentProfileSummary | null;
+  activeProfile: ScopedAgentProfileSummary | null;
   agentKind: AgentKind | undefined;
   isLoading: boolean;
   isError: boolean;
@@ -26,9 +33,13 @@ export function useActiveAgentProfile(): {
   const { data, isLoading, isError: queryError } = useAgentProfiles();
   const { data: settings } = useSettings();
   const { backend } = useActiveBackend();
+  const agentProfilesAvailable = useAgentProfileAvailability();
   const activeId = data?.active_agent_profile_id ?? null;
+  const candidates: ScopedAgentProfileSummary[] = agentProfilesAvailable
+    ? launchableAgentProfiles(data)
+    : (data?.profiles ?? []);
   const activeProfile =
-    data?.profiles?.find((p) => p.id != null && p.id === activeId) ?? null;
+    candidates.find((p) => p.id != null && p.id === activeId) ?? null;
   const isError = queryError && !data;
   const settingsKind = settings?.agent_settings?.agent_kind;
   let agentKind: AgentKind | undefined;

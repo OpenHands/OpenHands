@@ -27,6 +27,7 @@ import { useModelCatalogWarning } from "#/hooks/use-model-catalog-warning";
 import { useClickOutsideElement } from "#/hooks/use-click-outside-element";
 import { useCloseOnEscape } from "#/hooks/use-close-on-escape";
 import { getLockedCloudHost } from "#/api/agent-server-config";
+import { isOrgAgentProfile } from "#/api/agent-profiles-service/agent-profile-scope";
 import { I18nKey } from "#/i18n/declaration";
 import { cn } from "#/utils/utils";
 import {
@@ -563,6 +564,11 @@ export function ChatInputAgentModelPicker({
               >
                 {profile.name}
               </span>
+              {isOrgAgentProfile(profile) && (
+                <span className="shrink-0 text-3xs text-muted">
+                  {t(I18nKey.CHAT$AGENT_PROFILE_ORGANIZATION)}
+                </span>
+              )}
               {profile.agent_kind === "acp" && (
                 <span className="shrink-0 font-mono text-3xs text-muted">
                   {t(I18nKey.CONVERSATION$ACP_AGENT_GENERIC)}

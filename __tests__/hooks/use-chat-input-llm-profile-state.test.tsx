@@ -307,6 +307,36 @@ describe("useChatInputLlmProfileState", () => {
     expect(updateAgentProfileMock.mock.calls[0][1]).toBe("default");
   });
 
+  it("runs an active organization profile's LLM and holds an owner's pick instead of editing a profile", async () => {
+    backendKind.kind = "cloud";
+    useOptionalConversationIdMock.mockReturnValue({ conversationId: null });
+    // A personal profile of the same name must not take the pick either.
+    const personal = {
+      id: "id-mine",
+      name: "reviewer",
+      agent_kind: "openhands",
+      llm_profile_ref: "Fast",
+    };
+    useAgentProfilesMock.mockReturnValue({
+      data: {
+        profiles: [personal],
+        launchable_profiles: [
+          personal,
+          { ...personal, id: "id-org", llm_profile_ref: "Smart", scope: "org" },
+        ],
+        active_agent_profile_id: "id-org",
+      },
+    });
+
+    const { result } = renderState();
+    expect(result.current.currentProfileName).toBe("Smart");
+    result.current.selectProfile("Fast");
+
+    expect(setHomeLlmProfile).toHaveBeenCalledWith("Fast");
+    expect(updateAgentProfileMock).not.toHaveBeenCalled();
+    expect(switchAndLog).not.toHaveBeenCalled();
+  });
+
   describe("on a self-hosted instance with Agent Profiles turned off", () => {
     beforeEach(() => {
       backendKind.kind = "cloud";

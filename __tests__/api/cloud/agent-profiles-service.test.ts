@@ -31,11 +31,11 @@ describe("cloud agent profiles service", () => {
     vi.clearAllMocks();
   });
 
-  it("keeps the active organization profile ID while listing only personal profiles", async () => {
+  it("keeps organization profiles launchable while listing only personal ones to edit", async () => {
     mocks.callCloudProxy.mockResolvedValue({
       profiles: [
-        { id: "personal-1", name: "Mine", scope: "personal" },
         { id: "org-1", name: "Team", scope: "org" },
+        { id: "personal-1", name: "Mine", scope: "personal" },
       ],
       active_agent_profile_id: "org-1",
       org_default_agent_profile_id: "org-1",
@@ -50,6 +50,10 @@ describe("cloud agent profiles service", () => {
     });
     expect(result.profiles).toEqual([
       { id: "personal-1", name: "Mine", scope: "personal" },
+    ]);
+    expect(result.launchable_profiles).toEqual([
+      { id: "personal-1", name: "Mine", scope: "personal" },
+      { id: "org-1", name: "Team", scope: "org" },
     ]);
     expect(result.active_agent_profile_id).toBe("org-1");
   });
