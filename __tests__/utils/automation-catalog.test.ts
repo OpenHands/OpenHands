@@ -5,6 +5,8 @@ import type { RecommendedAutomation } from "@openhands/extensions/automations";
 import {
   getAutomationIcon,
   getAutomationLaunchPrompt,
+  getIntegrationIds,
+  getRequiredIntegrationIds,
   getAutomationAvailability,
   getTemplateLogoIds,
   rankByAvailability,
@@ -544,5 +546,31 @@ describe("rankByAvailability", () => {
 
     // Assert
     expect(ranked.map(({ id }) => id)).toEqual(["b", "d", "a", "c"]);
+  });
+});
+
+describe("integration id readers tolerate malformed entries", () => {
+  // A catalog entry that violates the type by omitting `requires` (e.g. an
+  // older/mismatched @openhands/extensions build) must not crash the Automate
+  // tab; it should simply contribute no integrations.
+  const withoutRequires = {
+    id: "broken-entry",
+    name: "Broken entry",
+  } as unknown as RecommendedAutomation;
+
+  const withoutIntegrations = {
+    id: "empty-requires",
+    name: "Empty requires",
+    requires: {},
+  } as unknown as RecommendedAutomation;
+
+  it("getIntegrationIds returns [] when requires/integrations are missing", () => {
+    expect(getIntegrationIds(withoutRequires)).toEqual([]);
+    expect(getIntegrationIds(withoutIntegrations)).toEqual([]);
+  });
+
+  it("getRequiredIntegrationIds returns [] when requires/integrations are missing", () => {
+    expect(getRequiredIntegrationIds(withoutRequires)).toEqual([]);
+    expect(getRequiredIntegrationIds(withoutIntegrations)).toEqual([]);
   });
 });
