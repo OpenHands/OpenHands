@@ -2,12 +2,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import AgentServerConversationService from "#/api/conversation-service/agent-server-conversation-service.api";
 import { useActiveBackend } from "#/contexts/active-backend-context";
-import { useIsExperimentalFeatureEnabled } from "#/hooks/query/use-experimental-features";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
-import {
-  CONVERSATION_MENTIONS_FEATURE_KEY,
-  conversationMention,
-} from "#/components/features/markdown/conversation-mention";
+import { conversationMention } from "#/components/features/markdown/conversation-mention";
 
 export interface ConversationMentionItem {
   id: string;
@@ -35,24 +31,21 @@ const sameId = (a: string, b: string) =>
 /**
  * The `#` picker of the chat input: typing `#` and part of a title lists the
  * user's conversations, and choosing one inserts its mention,
- * `[Title](conversation:<id>)`. Only while the `conversation_mentions`
- * experimental feature is on; otherwise it never opens.
+ * `[Title](conversation:<id>)`.
  */
 export const useConversationMentionPicker = (
   chatInputRef: React.RefObject<HTMLDivElement | null>,
 ) => {
-  const enabled = useIsExperimentalFeatureEnabled(
-    CONVERSATION_MENTIONS_FEATURE_KEY,
-  );
-  const { backend } = useActiveBackend();
+  const { backend, orgId } = useActiveBackend();
   const { conversationId } = useOptionalConversationId();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  // Fetched only once the user types `#` with the feature on.
+  // Fetched only once the user types `#`.
   const { data } = useQuery({
-    queryKey: ["conversation-mention-picker", backend.id],
+    // Cloud search is scoped to the organization, so each one gets its own list.
+    queryKey: ["conversation-mention-picker", backend.id, orgId],
     queryFn: () =>
       AgentServerConversationService.searchConversations(SEARCH_LIMIT),
-    enabled: enabled && isMenuOpen,
+    enabled: isMenuOpen,
     staleTime: 15_000,
   });
   const [filterText, setFilterText] = useState("");
@@ -92,7 +85,7 @@ export const useConversationMentionPicker = (
   /** Open the menu on a `#word` that ends at the cursor. */
   const updateMentionMenu = useCallback(() => {
     const element = chatInputRef.current;
-    if (!enabled || !element) {
+    if (!element) {
       closeMenu();
       return;
     }
@@ -113,7 +106,7 @@ export const useConversationMentionPicker = (
     setFilterText(match[2]);
     setSelectedIndex(0);
     setIsMenuOpen(true);
-  }, [chatInputRef, enabled, closeMenu]);
+  }, [chatInputRef, closeMenu]);
 
   /** Replace the `#word` with the conversation's mention. */
   const selectItem = useCallback(

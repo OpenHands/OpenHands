@@ -6,15 +6,9 @@ import { useConversationMentionPicker } from "#/hooks/chat/use-conversation-ment
 import { conversationMention } from "#/components/features/markdown/conversation-mention";
 
 const state = vi.hoisted(() => ({
-  enabled: true,
   conversationId: null as string | null,
   searches: 0,
   conversations: [] as Array<{ id: string; title: string | null }>,
-}));
-
-vi.mock("#/hooks/query/use-experimental-features", () => ({
-  useIsExperimentalFeatureEnabled: (key: string) =>
-    key === "conversation_mentions" && state.enabled,
 }));
 
 vi.mock(
@@ -77,7 +71,6 @@ function open(ref: { current: HTMLDivElement }) {
 }
 
 afterEach(() => {
-  state.enabled = true;
   state.conversationId = null;
   state.searches = 0;
   state.conversations = [];
@@ -130,19 +123,6 @@ describe("useConversationMentionPicker", () => {
     expect(result.current.isMenuOpen).toBe(false);
     expect(state.searches).toBe(0);
     expect(result.current.handleMentionKeyDown(key("Enter"))).toBe(false);
-  });
-
-  it("never opens or fetches while the feature is off", async () => {
-    state.enabled = false;
-    state.conversations = [EXPORT];
-    const ref = input("#expo");
-    const result = open(ref);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
-
-    expect(result.current.isMenuOpen).toBe(false);
-    expect(state.searches).toBe(0);
   });
 });
 
