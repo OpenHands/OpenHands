@@ -17,7 +17,10 @@ import {
 import type { Backend } from "#/api/backend-registry/types";
 import { MOCK_DEFAULT_USER_SETTINGS } from "#/mocks/handlers";
 import { ActiveBackendProvider } from "#/contexts/active-backend-context";
-import { SETUP_REGISTRY } from "#/manifests/manifest-sources";
+import {
+  LEGACY_CUSTOM_AUTOMATION_ID,
+  SETUP_REGISTRY,
+} from "#/manifests/manifest-sources";
 import type { MarketplaceCatalogEntry } from "@openhands/typescript-client";
 import type {
   CombinedMarketplaceCatalog,
@@ -418,6 +421,34 @@ describe("MarketplaceScreen: one card, one panel, one install", () => {
       ]);
     },
   );
+
+  // The native editor replaces it, so the Templates page no longer lists it
+  // and its Set up would land on an empty search.
+  it("does not offer the retired Custom automation template", async () => {
+    withEntries(
+      catalogEntry({
+        kind: "automation",
+        name: LEGACY_CUSTOM_AUTOMATION_ID,
+        title: "Custom automation",
+        marketplace: DEFAULT,
+        runs_code: true,
+      }),
+    );
+    renderScreen();
+
+    expect(
+      await screen.findByTestId(`catalog-entry-automation-${withSetup.id}`),
+    ).toBeVisible();
+    expect(
+      screen.queryByTestId(
+        `catalog-entry-automation-${LEGACY_CUSTOM_AUTOMATION_ID}`,
+      ),
+    ).not.toBeInTheDocument();
+    // The tab counts only the templates that can be set up.
+    expect(screen.getByTestId("marketplace-tab-automation")).toHaveTextContent(
+      "(3)",
+    );
+  });
 
   const mcpOption = {
     provider: "mcp",

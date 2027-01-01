@@ -29,7 +29,11 @@ import type {
 } from "#/types/marketplaces";
 import { AddMarketplaceModal } from "./add-marketplace-modal";
 import { CatalogErrors, LoadError } from "./catalog-errors";
-import { catalogActionLabelKey, catalogEntryPath } from "./catalog-kinds";
+import {
+  catalogActionLabelKey,
+  catalogEntryPath,
+  isOfferedCatalogEntry,
+} from "./catalog-kinds";
 import {
   MarketplaceCatalogView,
   MarketplaceHeader,
@@ -39,13 +43,17 @@ import {
   MarketplacePickerBar,
 } from "./marketplace-picker-bar";
 
-/** The MCP servers the MCP page offers, as it filters the integrations. */
+/**
+ * The entries every Marketplace offers, with the MCP servers the MCP page
+ * offers, as it filters the integrations.
+ */
 function installableEntries(entries: CatalogEntry[]): CatalogEntry[] {
   return entries.filter(
     (entry) =>
-      entry.kind !== "mcp" ||
-      (isIntegrationCatalogEntry(entry.manifest) &&
-        getMcpMarketplaceCatalog([entry.manifest]).length > 0),
+      isOfferedCatalogEntry(entry) &&
+      (entry.kind !== "mcp" ||
+        (isIntegrationCatalogEntry(entry.manifest) &&
+          getMcpMarketplaceCatalog([entry.manifest]).length > 0)),
   );
 }
 
