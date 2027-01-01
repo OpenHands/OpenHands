@@ -293,6 +293,7 @@ describe("recommended automations", () => {
       "research-brief-writer",
       "bitbucket-data-center-pr-reviewer",
       "jira-issue-to-bitbucket-pr",
+      "bitbucket-data-center-review-relay",
       "github-delivery-watchdog",
       "github-issue-triage",
       "upstream-fork-sync",
@@ -327,7 +328,7 @@ describe("recommended automations", () => {
     expect(moreHeading).toHaveTextContent(
       I18nKey.RECOMMENDED_AUTOMATIONS$MORE_TITLE,
     );
-    expect(within(moreHeading).getByText("22")).toBeInTheDocument();
+    expect(within(moreHeading).getByText("23")).toBeInTheDocument();
 
     const moreSection = screen.getByTestId(
       "recommended-automations-beta-section",

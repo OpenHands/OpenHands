@@ -186,7 +186,8 @@ describe("InstallServerModal", () => {
     await screen.findByTestId("mcp-install-modal");
     await waitFor(() => expect(getSpy).toHaveBeenCalled());
 
-    // Act
+    // Act: Linear defaults to OAuth; choose its API-key option.
+    fireEvent.click(screen.getByTestId("mcp-install-option-api-key"));
     fireEvent.change(screen.getByTestId("mcp-install-field-api_key"), {
       target: { value: "lin_api_secret" },
     });
@@ -917,7 +918,8 @@ describe("InstallServerModal", () => {
     // Wait for useSettings() so the add-mcp-server mutation doesn't bail.
     await waitFor(() => expect(getSpy).toHaveBeenCalled());
 
-    // Act: provide the optional Linear API key and install.
+    // Act: choose the API-key option (OAuth is the default) and install.
+    fireEvent.click(screen.getByTestId("mcp-install-option-api-key"));
     fireEvent.change(screen.getByTestId("mcp-install-field-api_key"), {
       target: { value: "lin_api_secret" },
     });
