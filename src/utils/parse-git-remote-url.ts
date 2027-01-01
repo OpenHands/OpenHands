@@ -113,8 +113,9 @@ function buildParsedGitRemoteUrl(
 }
 
 /**
- * Parse a git remote URL (HTTPS, SSH, or `git@host:path` shorthand) into its
- * host, repository (`owner/repo`), and best-effort provider.
+ * Parse a git remote URL (HTTPS, SSH, or `[user@]host:path` scp-like
+ * shorthand) into its host, repository (`owner/repo`), and best-effort
+ * provider.
  *
  * Returns `null` if the URL is empty or unparseable. Unknown hosts still
  * resolve `host` and `repository`; only `provider` is left `null`.
@@ -130,8 +131,9 @@ export function parseGitRemoteUrl(
   // port in `ssh://git@host:2222/owner/repo` as the first path segment.
   try {
     const parsed = new URL(url);
-    // A bare Windows path (`C:/src/repo`) parses as a `c:` scheme with an
-    // empty host, so it is left to the shorthand match below.
+    // A bare Windows path (`C:/src/repo`) or a user-less scp remote
+    // (`github.com:owner/repo.git`) parses as a scheme with an empty host,
+    // so it is left to the shorthand match below.
     if (parsed.hostname) {
       return buildParsedGitRemoteUrl(url, parsed.hostname, parsed.pathname);
     }
@@ -144,6 +146,20 @@ export function parseGitRemoteUrl(
   if (scpMatch) {
     const host = scpMatch[1];
     return buildParsedGitRemoteUrl(url, host, scpMatch[2]);
+  }
+
+  // host:owner/repo(.git) — user-less scp-like form (e.g. SSH config aliases
+  // that configure `User git`). Require a 2+ character host without slashes
+  // before the colon so Windows drive paths (`C:/src/repo`, `C:\src\repo`) and
+  // local paths containing a colon (`./local:dir/repo`, `/abs/path:foo`) are
+  // rejected, and reject `://` so schemed URLs with no host (e.g. `file:///`)
+  // do not match as a host.
+  const userlessScpMatch = url.match(
+    /^([A-Za-z0-9_][A-Za-z0-9._-]+):(?!\/\/)(.+)$/,
+  );
+  if (userlessScpMatch) {
+    const host = userlessScpMatch[1];
+    return buildParsedGitRemoteUrl(url, host, userlessScpMatch[2]);
   }
 
   return null;
