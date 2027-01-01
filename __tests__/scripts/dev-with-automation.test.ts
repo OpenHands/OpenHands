@@ -136,10 +136,17 @@ describe("buildAutomationCommand", () => {
       { OH_AUTOMATION_GIT_REF: "main" },
     ];
     for (const env of variants) {
-      const { command, args } = buildAutomationCommand(env);
+      const { command, args } = buildAutomationCommand(env, "", () => null);
       expect(command).toBe("uvx");
       expect(args.slice(0, 2)).toEqual(["--python", ">=3.12,<3.15"]);
     }
+  });
+
+  it("avoids a free-threaded Python like the agent-server does", () => {
+    const { args } = buildAutomationCommand({}, "", (request: string) => ({
+      freeThreaded: !request.endsWith("+gil"),
+    }));
+    expect(args.slice(0, 2)).toEqual(["--python", ">=3.12,<3.15+gil"]);
   });
 
   it("leaves the interpreter choice to uv when UV_PYTHON is set", () => {
