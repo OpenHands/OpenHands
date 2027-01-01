@@ -368,6 +368,7 @@ export function ConversationPanel({
     data,
     isLoading,
     isFetched,
+    isSuccess,
     hasNextPage,
     isFetching,
     isFetchingNextPage,
@@ -675,7 +676,15 @@ export function ConversationPanel({
           // Keep legacy entries intact when persistence fails.
         });
     }
-    if (legacyPinnedIds.length > 0) {
+    // Drop legacy pins the backend no longer has. While another page is
+    // still unloaded, a pin can simply live past the loaded window (a pin is
+    // not a conversation the list keeps fetching for), so pruning waits until
+    // pagination is exhausted; otherwise the next reload would silently
+    // forget it before its migration ran. A failed list request also settles
+    // `isFetched` with no pages and `hasNextPage === false`, which looks like
+    // an exhausted empty list, so an error must not prune either: wait for a
+    // successful response, then prune against whatever it returned.
+    if (legacyPinnedIds.length > 0 && isSuccess && !hasNextPage) {
       pruneMissingPinnedConversations(
         backendId,
         allLoadedConversations.map((conversation) => conversation.id),
@@ -684,7 +693,9 @@ export function ConversationPanel({
   }, [
     activeBackend.id,
     allLoadedConversations,
+    hasNextPage,
     isFetched,
+    isSuccess,
     legacyArchivedIds,
     legacyPinnedIds,
     migrateConversationTagFlags,

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Legacy pin prune vs. pagination — #18137</title>
+    <style>
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        max-width: 880px;
+        margin: 2.5rem auto;
+        padding: 0 1.5rem;
+        color: #1f2328;
+        line-height: 1.55;
+      }
+      h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
+      h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid #d0d7de; padding-bottom: 0.3rem; }
+      code { background: #f6f8fa; padding: 0.1rem 0.3rem; border-radius: 4px; font-size: 0.9em; }
+      pre { background: #f6f8fa; padding: 0.9rem 1rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; }
+      table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 0.92rem; }
+      th, td { border: 1px solid #d0d7de; padding: 0.45rem 0.65rem; text-align: left; vertical-align: top; }
+      th { background: #f6f8fa; }
+      .bad { color: #b42318; font-weight: 600; }
+      .good { color: #116329; font-weight: 600; }
+      .note { color: #59636e; font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Legacy pin prune vs. pagination</h1>
+    <p class="note">
+      Issue #18137 — <em>Pinned conversations from later pages are removed after reload</em>.
+      This note explains why the one-line guard is enough; it is not a product change.
+    </p>
+
+    <h2>Before</h2>
+    <pre>
+loaded page 1 (20 rows)            localStorage legacy pins
+┌──────────────────────────┐       ┌───────────────────────────────────────┐
+│ conv-01 … conv-20        │       │ backend (default-local):              │
+│ (next_page_id = "p2")    │       │   ["page-two-conversation"]   ← user  │
+└──────────────────────────┘       └───────────────────────────────────────┘
+            │                                      │
+            └─────────────► migrate effect ◄───────┘
+                    pruneMissingPinnedConversations(
+                      backend, ids(loaded page 1))
+                    "page-two-conversation" is not
+                    in page 1  →  <span class="bad">deleted from storage</span>
+                    (and never migrated to a server tag)
+    </pre>
+
+    <h2>After</h2>
+    <pre>
+the prune now runs only when hasNextPage === false — i.e. when "not loaded" really
+means "does not exist"; page 2 keeps the pin, the next page load finds the
+conversation and migrates it into the `pinned` server tag exactly once.
+    </pre>
+
+    <h2>Evidence</h2>
+    <table>
+      <tr><th>Check</th><th>Result</th></tr>
+      <tr>
+        <td>New regression case, branch with fix</td>
+        <td class="good">passes</td>
+      </tr>
+      <tr>
+        <td>New regression case, fix reverted (negative control)</td>
+        <td><span class="bad">fails</span> — <code>expected [] to deeply equal [ 'page-two-conversation' ]</code></td>
+      </tr>
+      <tr>
+        <td><code>npx vitest run __tests__/components/features/conversation-panel/conversation-panel-actions.test.tsx</code></td>
+        <td class="good">39/39 passed</td>
+      </tr>
+      <tr>
+        <td><code>npm run lint</code></td>
+        <td class="good">0 errors (134 pre-existing warnings), Prettier clean</td>
+      </tr>
+    </table>
+
+    <h2>Test (the shortened form)</h2>
+    <pre>
+usePinnedConversationsStore.getState().pinConversation("default-local", "page-two-conversation");
+search.mockResolvedValue({ items: mockConversations, next_page_id: "p2" });
+
+const { unmount } = renderConversationPanel();
+await waitFor(() => expect(cards).toHaveLength(3));
+expect(pins["default-local"]).toEqual(["page-two-conversation"]);   // ← survives page 1
+
+unmount(); renderConversationPanel();                              // a reload
+expect(pins["default-local"]).toEqual(["page-two-conversation"]);   // ← still there
+    </pre>
+
+    <h2>Scope</h2>
+    <ul>
+      <li>Only the legacy-pin prune condition changes (one condition plus one dependency).</li>
+      <li>
+        The pin/archive migration itself, the tag-based pinned set that the UI reads today,
+        ordering, previews, and the archive drain are untouched.
+      </li>
+      <li>
+        Pins for conversations that really were deleted are still pruned, as soon as the
+        list has loaded every page.
+      </li>
+      <li>No translation strings, no API changes.</li>
+    </ul>
+  </body>
+</html>
