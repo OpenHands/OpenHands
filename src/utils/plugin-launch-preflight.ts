@@ -84,11 +84,12 @@ export function configSchemaToFormFields(
 
 /**
  * Apply a schema to URL-pre-encoded parameters: fields the schema declares but
- * the URL omitted get their schema default pre-filled (so the form shows the
- * full expected shape). Fields with no default are left undefined — the backend
- * applies its own defaults, and the create request omits them, so a required
- * field that the user never touched surfaces as a 422 rather than silently
- * installing a broken automation with an empty-string value.
+ * the URL omitted get their schema default pre-filled, so the form shows the
+ * full expected shape. Fields with no default get the key with an undefined
+ * value: the form renders an empty input for them, and the create request
+ * omits them while the user leaves them empty, so the backend applies its own
+ * defaults and an untouched required field surfaces as a 422 rather than an
+ * automation installed with an empty-string value.
  */
 export function applySchemaDefaults(
   parameters: Record<string, unknown>,
@@ -97,11 +98,9 @@ export function applySchemaDefaults(
   const merged: Record<string, unknown> = { ...parameters };
   for (const field of fields) {
     if (merged[field.key] !== undefined) continue;
-    if (field.defaultValue !== undefined) {
-      merged[field.key] = field.defaultValue;
-    }
-    // No default: leave undefined. The field renders empty, the create
-    // request omits it, and a required field surfaces as a 422.
+    // The key is always set so the field renders; with no default it stays
+    // undefined, and stripEmptyConfigValues drops it if the user leaves it.
+    merged[field.key] = field.defaultValue;
   }
   return merged;
 }

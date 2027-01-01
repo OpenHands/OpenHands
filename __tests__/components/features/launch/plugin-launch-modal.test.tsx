@@ -775,6 +775,73 @@ describe("automation mode preflight", () => {
   });
 });
 
+describe("automation mode schema fields without a default", () => {
+  const greeting: SchemaFormField = {
+    key: "greeting",
+    type: "string",
+    label: "greeting",
+    required: false,
+    defaultValue: "pong",
+  };
+  const count: SchemaFormField = {
+    key: "count",
+    type: "integer",
+    label: "count",
+    required: false,
+  };
+
+  function renderWithFields(fields: SchemaFormField[]) {
+    renderModal([{ source: "/plugins/qaf19" }], {
+      mode: "automation",
+      preflight: { fields, suggestedTrigger: null },
+    });
+  }
+
+  async function install(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByTestId("trust-checkbox"));
+    await user.click(screen.getByTestId("start-conversation-button"));
+    return (mockOnInstallAutomation.mock.calls[0][0] as PluginSpec[])[0]
+      .parameters;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("renders an empty typed input and sends the typed value", async () => {
+    const user = userEvent.setup();
+    renderWithFields([greeting, count]);
+
+    const countInput = await screen.findByTestId("plugin-0-param-count");
+    expect(countInput).toHaveAttribute("type", "number");
+    expect(countInput).toHaveValue(null);
+    expect(screen.getByTestId("plugin-0-param-greeting")).toHaveValue("pong");
+
+    await user.type(countInput, "3");
+    expect(await install(user)).toStrictEqual({ greeting: "pong", count: 3 });
+  });
+
+  it("omits an untouched optional field without a default", async () => {
+    const user = userEvent.setup();
+    renderWithFields([greeting, count]);
+
+    await screen.findByTestId("plugin-0-param-count");
+    expect(await install(user)).toStrictEqual({ greeting: "pong" });
+  });
+
+  it("shows the parameter section with a required marker when no field has a default", async () => {
+    const user = userEvent.setup();
+    renderWithFields([{ ...count, required: true }]);
+
+    const countInput = await screen.findByTestId("plugin-0-param-count");
+    expect(screen.getByTestId("plugin-section-0")).toBeInTheDocument();
+    expect(screen.getByText("count *")).toBeInTheDocument();
+
+    await user.type(countInput, "3");
+    expect(await install(user)).toStrictEqual({ count: 3 });
+  });
+});
+
 describe("plugin-launch-plugin-section", () => {
   function renderSection(plugin: PluginSpec) {
     return render(
