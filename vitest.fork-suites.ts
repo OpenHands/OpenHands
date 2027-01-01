@@ -1,5 +1,6 @@
 // Native loader hooks and cross-realm identity assertions require ordinary forks.
 export const FORK_TEST_SUITES = [
+  "__tests__/components/features/setup-guide/super-admin-setup-guide.test.tsx",
   "src/extensions/canvas-extension-app-view.test.ts",
 
   "__tests__/components/features/chat/components/chat-input-field.test.tsx",

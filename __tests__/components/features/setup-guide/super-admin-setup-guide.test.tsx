@@ -1,3 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
+import { parse } from "postcss";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -197,23 +201,57 @@ describe("SuperAdminSetupGuide", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("shows the first Super Admin the progress the server reports", async () => {
-    activateBackend(cloudBackend);
-    serveSetupGuide({
-      setupState: () => HttpResponse.json(guideState({ org_llm: true })),
-    });
+  it.each<[Partial<CloudSetupGuideSteps>, string, number]>([
+    [{}, "0/5", 0],
+    [{ org_llm: true }, "1/5", 20],
+    [
+      { org_llm: true, git_provider: true, automation: true, mcp_server: true },
+      "4/5",
+      80,
+    ],
+  ])(
+    "renders server progress %j through the fill's CSS width",
+    async (steps, count, percentage) => {
+      // Arrange: use the real API-backed guide and native Tailwind compiler.
+      activateBackend(cloudBackend);
+      serveSetupGuide({
+        setupState: () => HttpResponse.json(guideState(steps)),
+      });
+      const compiler = await compile(
+        await readFile(resolve("src/tailwind.css"), "utf8"),
+        { base: resolve("src"), onDependency: () => {} },
+      );
 
-    renderGuide();
+      // Act
+      renderGuide();
+      const progress = await screen.findByRole("progressbar");
+      const fill = progress.firstElementChild as HTMLElement;
+      const selectors = new Set(
+        [...fill.classList].map(
+          (candidate) => `.${candidate.replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`,
+        ),
+      );
+      const properties: Record<string, string> = {};
+      parse(compiler.build([...fill.classList])).walkRules((rule) => {
+        if (selectors.has(rule.selector)) {
+          rule.walkDecls((declaration) => {
+            properties[declaration.prop] = declaration.value;
+          });
+        }
+      });
 
-    expect(
-      await screen.findByTestId("super-admin-setup-guide-panel"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("1/5")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).toHaveAttribute(
-      "aria-valuenow",
-      "20",
-    );
-  });
+      // Assert: the generated width consumes the live percentage on this fill.
+      expect(screen.getByText(count)).toBeInTheDocument();
+      expect(progress).toHaveAttribute("aria-valuemin", "0");
+      expect(progress).toHaveAttribute("aria-valuemax", "100");
+      expect(progress).toHaveAttribute("aria-valuenow", String(percentage));
+      expect(properties.width).toBe("var(--setup-guide-progress-width)");
+      expect(fill.style.getPropertyValue("--setup-guide-progress-width")).toBe(
+        `${percentage}%`,
+      );
+      expect(fill.style.width).toBe("");
+    },
+  );
 
   it("links each step to the page where it is done", async () => {
     activateBackend(cloudBackend);
