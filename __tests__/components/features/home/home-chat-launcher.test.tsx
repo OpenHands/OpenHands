@@ -1,5 +1,5 @@
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
@@ -1302,6 +1302,37 @@ describe("HomeChatLauncher", () => {
     await waitFor(() =>
       expect(useModelStore.getState().homeReasoningSelection).toBeNull(),
     );
+  });
+
+  it("preserves a reasoning choice made while a conversation is starting", async () => {
+    type StartResponse = Awaited<
+      ReturnType<typeof AgentServerConversationService.createConversation>
+    >;
+    let complete!: (response: StartResponse) => void;
+    const pending = new Promise<StartResponse>((resolve) => {
+      complete = resolve;
+    });
+    const createSpy = vi
+      .spyOn(AgentServerConversationService, "createConversation")
+      .mockReturnValue(pending);
+
+    renderLauncher();
+    await userEvent.click(screen.getByTestId("stub-chat-submit"));
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(
+      createSpy.mock.lastCall?.[0]?.selectedReasoningEffort,
+    ).toBeUndefined();
+
+    const nextChoice = {
+      profileName: "default-llm",
+      effort: "medium",
+    } as const;
+    act(() => useModelStore.getState().setHomeReasoningSelection(nextChoice));
+    await act(async () => complete(makeConversationResponse()));
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith("/conversations/conv-abc"),
+    );
+    expect(useModelStore.getState().homeReasoningSelection).toEqual(nextChoice);
   });
 
   it("does not pass query to createConversation when attachments are present", async () => {

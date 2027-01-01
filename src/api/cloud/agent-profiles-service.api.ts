@@ -1,4 +1,5 @@
 import type {
+  AgentProfile,
   AgentProfileSaveInput,
   AgentProfileListResponse,
   AgentProfileDetailResponse,
@@ -48,12 +49,43 @@ export interface LaunchSecretOption extends LaunchOptionBase {
   description?: string | null;
 }
 
+export interface LaunchSkillOption {
+  id: string;
+  name: string;
+  description?: string | null;
+  source: string;
+  scope: "instance" | "org" | "personal";
+}
+
+// Cloud App-API extension to the pinned SDK's native profile shape.
+export interface CloudProfileSkillFields {
+  /** Omitted/null inherits Cloud defaults; an array is the exact allowlist. */
+  skill_refs?: string[] | null;
+}
+
+export type CloudAgentProfileDetailResponse = Omit<
+  AgentProfileDetailResponse,
+  "profile"
+> & {
+  profile:
+    | (Extract<AgentProfile, { agent_kind: "openhands" }> &
+        CloudProfileSkillFields)
+    | Extract<AgentProfile, { agent_kind: "acp" }>;
+};
+
+export type CloudAgentProfileSaveInput =
+  | (Extract<AgentProfileSaveInput, { agent_kind: "openhands" }> &
+      CloudProfileSkillFields)
+  | Extract<AgentProfileSaveInput, { agent_kind: "acp" }>;
+
 export interface AgentProfileLaunchOptionsResponse {
   llm_profiles: LaunchLlmProfileOption[];
   mcp_servers: LaunchMcpServerOption[];
   secrets: LaunchSecretOption[];
+  skills?: LaunchSkillOption[];
   capabilities: {
     agent_profile_scope: "personal";
+    can_select_skills?: boolean;
     can_reference_org_llm_profiles: boolean;
     can_reference_org_mcp_servers: boolean;
     can_reference_org_secrets: boolean;
@@ -86,8 +118,8 @@ export async function listCloudAgentProfiles(): Promise<AgentProfileListResponse
 
 export async function getCloudAgentProfile(
   name: string,
-): Promise<AgentProfileDetailResponse> {
-  return callCloudProxy<AgentProfileDetailResponse>({
+): Promise<CloudAgentProfileDetailResponse> {
+  return callCloudProxy<CloudAgentProfileDetailResponse>({
     backend: activeCloudBackend(),
     method: "GET",
     path: `${BASE}/${encodeURIComponent(name)}?${PERSONAL_SCOPE}`,
@@ -96,7 +128,7 @@ export async function getCloudAgentProfile(
 
 export async function saveCloudAgentProfile(
   name: string,
-  profile: AgentProfileSaveInput,
+  profile: CloudAgentProfileSaveInput,
 ): Promise<AgentProfileMutationResponse> {
   return callCloudProxy<AgentProfileMutationResponse>({
     backend: activeCloudBackend(),

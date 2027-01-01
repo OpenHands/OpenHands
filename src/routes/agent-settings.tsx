@@ -30,6 +30,11 @@ import {
   type ProfileScopeItem,
 } from "#/components/features/settings/agent-profiles/profile-scope-list";
 import { AgentMcpSetup } from "#/components/features/settings/agent-profiles/agent-mcp-setup";
+import {
+  CloudSkillAllowlist,
+  type CloudSkillCatalog,
+} from "#/components/features/settings/agent-profiles/cloud-skill-allowlist";
+import type { CloudProfileSkillFields } from "#/api/cloud/agent-profiles-service.api";
 import { AgentFormSection } from "#/components/features/settings/agent-profiles/agent-form-section";
 import { MetaLlmSettingsView } from "#/components/features/settings/meta-llm-profiles/meta-llm-settings-view";
 import { ROUTER_FIRST_KEY } from "#/components/features/settings/meta-llm-profiles/router-profiles";
@@ -196,6 +201,7 @@ export type AgentProfileFieldsDraft =
       secret_refs?: string[] | null;
       public_skills?: string[];
       disabled_skills?: string[];
+      skill_refs?: CloudProfileSkillFields["skill_refs"];
       tools?: ProfileToolSpec[] | null;
       enable_classify_and_switch_llm_tool?: boolean;
       meta_profile_ref?: string | null;
@@ -403,6 +409,9 @@ interface AgentSettingsScreenProps {
   /** Launch-visible MCP servers supplied by Cloud, including inherited org listings. */
   availableMcpServers?: ProfileScopeItem[];
   cloudSecretOptions?: ProfileScopeItem[];
+  cloudSkillCatalog?: CloudSkillCatalog;
+  initialCloudSkillRefs?: CloudProfileSkillFields["skill_refs"];
+  isProfileSaving?: boolean;
   onCloudSecretAdded?: () => void;
   onSaveControlChange: (control: AgentSettingsSaveControl) => void;
   /** `default` shares its MCP servers and skills with the global pages and keeps every secret. */
@@ -420,6 +429,9 @@ export function AgentSettingsScreen({
   agentSettingsOverride = null,
   availableMcpServers,
   cloudSecretOptions,
+  cloudSkillCatalog,
+  initialCloudSkillRefs = null,
+  isProfileSaving = false,
   onCloudSecretAdded,
   onSaveControlChange,
   isDefaultProfile = false,
@@ -571,6 +583,20 @@ export function AgentSettingsScreen({
   );
   // --- Skills (OpenHands; the selection a profile launch loads) ---
   const skillsSupported = agentProfileSupportsSkills();
+  const [cloudSkillsExact, setCloudSkillsExact] = useState(
+    initialCloudSkillRefs !== null,
+  );
+  const [selectedCloudSkills, setSelectedCloudSkills] = useState(
+    initialCloudSkillRefs ?? [],
+  );
+  const cloudSkillRefs = cloudSkillsExact ? selectedCloudSkills : null;
+  const cloudSkillRefsDirty =
+    cloudSkillCatalog !== undefined &&
+    (cloudSkillRefs === null || initialCloudSkillRefs === null
+      ? cloudSkillRefs !== initialCloudSkillRefs
+      : cloudSkillRefs !== initialCloudSkillRefs &&
+        (cloudSkillRefs.length !== initialCloudSkillRefs.length ||
+          initialCloudSkillRefs.some((id) => !cloudSkillRefs.includes(id))));
   const {
     data: skillCatalog,
     isError: skillCatalogFailed,
@@ -1056,7 +1082,7 @@ export function AgentSettingsScreen({
   const isAnyDirty =
     settingsDirty ||
     credentialsDirty ||
-    (agentType === "openhands" && skillsDirty);
+    (agentType === "openhands" && (skillsDirty || cloudSkillRefsDirty));
   const customToolsUninitialized =
     toolCatalogLoaded &&
     agentType === "openhands" &&
@@ -1219,8 +1245,8 @@ export function AgentSettingsScreen({
   // The mapping itself lives in the pure `buildAgentProfileFields` (unit-
   // tested); this closure just snapshots the current state. Throws only when
   // called (at save time), never during render.
-  buildFieldsRef.current = (): AgentProfileFieldsDraft =>
-    buildAgentProfileFields({
+  buildFieldsRef.current = (): AgentProfileFieldsDraft => {
+    const draft = buildAgentProfileFields({
       isAcp,
       selectedPreset,
       isDefaultProviderCommand,
@@ -1247,6 +1273,11 @@ export function AgentSettingsScreen({
       condenser: behaviorToSave("condenser"),
       verification: behaviorToSave("verification"),
     });
+    if (draft.agent_kind === "openhands" && cloudSkillRefsDirty) {
+      draft.skill_refs = cloudSkillRefs;
+    }
+    return draft;
+  };
 
   const isSaving = acpCredentialForm.isSaving;
 
@@ -1815,6 +1846,24 @@ export function AgentSettingsScreen({
           />
         </div>
       </AgentFormSection>
+
+      {!isAcp &&
+      cloudSkillCatalog &&
+      (cloudSkillCatalog.canSelect || initialCloudSkillRefs !== null) ? (
+        <CloudSkillAllowlist
+          catalog={cloudSkillCatalog}
+          selected={cloudSkillRefs}
+          isSaving={isProfileSaving}
+          onModeChange={setCloudSkillsExact}
+          onToggle={(id, checked) =>
+            setSelectedCloudSkills((previous) =>
+              checked
+                ? [...previous, id]
+                : previous.filter((entry) => entry !== id),
+            )
+          }
+        />
+      ) : null}
 
       {agentType === "openhands" && skillsSupported ? (
         <AgentFormSection
