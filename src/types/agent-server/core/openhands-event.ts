@@ -22,6 +22,8 @@ import {
   PauseEvent,
   ServerErrorEvent,
   StreamingDeltaEvent,
+  SubAgentConfirmationRequestEvent,
+  SubAgentConfirmationResolvedEvent,
 } from "./events/index";
 
 /**
@@ -52,4 +54,6 @@ export type OpenHandsEvent =
   // Control events
   | PauseEvent
   | ServerErrorEvent
-  | StreamingDeltaEvent;
+  | StreamingDeltaEvent
+  | SubAgentConfirmationRequestEvent
+  | SubAgentConfirmationResolvedEvent;

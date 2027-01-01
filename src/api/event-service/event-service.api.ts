@@ -1,4 +1,7 @@
-import { ConversationClient } from "@openhands/typescript-client/clients";
+import {
+  AgentServerClient,
+  ConversationClient,
+} from "@openhands/typescript-client/clients";
 import { RemoteEventsList } from "@openhands/typescript-client/events/remote-events-list";
 import { OpenHandsEvent } from "#/types/agent-server/core";
 import { getActiveBackend } from "../backend-registry/active-store";
@@ -12,6 +15,7 @@ import type {
   ConfirmationResponseResponse,
   EventSearchOptions,
   EventSearchPage,
+  SubAgentConfirmationResponseRequest,
 } from "./event-service.types";
 
 /**
@@ -52,6 +56,23 @@ class EventService {
       conversationId,
       request,
     );
+  }
+
+  static async respondToSubAgentConfirmation(
+    conversationId: string,
+    subConversationId: string,
+    request: SubAgentConfirmationResponseRequest,
+    conversationUrl?: string | null,
+    sessionApiKey?: string | null,
+  ): Promise<ConfirmationResponseResponse> {
+    const client = new AgentServerClient(
+      getAgentServerClientOptions({ conversationUrl, sessionApiKey }),
+    );
+    return client.request<ConfirmationResponseResponse>({
+      method: "POST",
+      path: `/api/conversations/${encodeURIComponent(conversationId)}/subagent_confirmations/${encodeURIComponent(subConversationId)}`,
+      body: request,
+    });
   }
 
   static async getEventCount(

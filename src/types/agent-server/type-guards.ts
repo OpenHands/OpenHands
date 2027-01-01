@@ -351,3 +351,25 @@ export const isCondensationEvent = (
 export function isAgentServerEvent(event: unknown): event is OpenHandsEvent {
   return isBaseEvent(event);
 }
+
+export const isSubAgentConfirmationRequestEvent = (
+  event: OpenHandsEvent,
+): event is import("./core/events/subagent-confirmation-event").SubAgentConfirmationRequestEvent => {
+  const candidate = event as unknown as Record<string, unknown>;
+  return (
+    typeof candidate.sub_conversation_id === "string" &&
+    Array.isArray(candidate.actions) &&
+    !("outcome" in candidate)
+  );
+};
+
+export const isSubAgentConfirmationResolvedEvent = (
+  event: OpenHandsEvent,
+): event is import("./core/events/subagent-confirmation-event").SubAgentConfirmationResolvedEvent => {
+  const candidate = event as unknown as Record<string, unknown>;
+  return (
+    typeof candidate.sub_conversation_id === "string" &&
+    typeof candidate.outcome === "string" &&
+    Array.isArray(candidate.action_ids)
+  );
+};

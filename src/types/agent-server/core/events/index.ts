@@ -8,4 +8,5 @@ export * from "./message-event";
 export * from "./observation-event";
 export * from "./pause-event";
 export * from "./streaming-delta-event";
+export * from "./subagent-confirmation-event";
 export * from "./system-event";

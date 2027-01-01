@@ -7,6 +7,12 @@ export interface ConfirmationResponseResponse {
   success: boolean;
 }
 
+export interface SubAgentConfirmationResponseRequest {
+  action_ids: string[];
+  accept: boolean;
+  reason?: string;
+}
+
 export type EventSortOrder = "TIMESTAMP" | "TIMESTAMP_DESC";
 
 export interface EventSearchOptions {

@@ -61,6 +61,10 @@ import {
   SecretRequestCard,
   usePendingSecretRequests,
 } from "#/components/features/conversation/secret-request-card";
+import {
+  SubAgentConfirmationCard,
+  usePendingSubAgentConfirmations,
+} from "#/components/features/conversation/subagent-confirmation-card";
 
 interface MessagesProps {
   messages: OpenHandsEvent[]; // UI events (actions replaced by observations)
@@ -281,6 +285,8 @@ export const Messages: React.FC<MessagesProps> = React.memo(
     // the agent writes next lands below them. A call that is not loaded falls
     // back to the end of the chat.
     const pendingSecretRequests = usePendingSecretRequests();
+    const pendingSubAgentConfirmations =
+      usePendingSubAgentConfirmations(allEvents);
     const secretRequests = React.useMemo(() => {
       const unanchored = new Map(
         pendingSecretRequests.map((request) => [request.toolCallId, request]),
@@ -1178,6 +1184,13 @@ export const Messages: React.FC<MessagesProps> = React.memo(
           : secretRequests.unanchored
         ).map((request) => (
           <SecretRequestCard key={request.toolCallId} request={request} />
+        ))}
+        {pendingSubAgentConfirmations.map((request) => (
+          <SubAgentConfirmationCard
+            key={request.id ?? request.sub_conversation_id}
+            request={request}
+            readOnly={readOnly}
+          />
         ))}
         <ConversationConfirmationButtons />
       </>
