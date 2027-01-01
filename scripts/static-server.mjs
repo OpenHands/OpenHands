@@ -29,6 +29,7 @@
 
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import { isIPv6 } from "node:net";
 import { extname, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -805,10 +806,12 @@ export function startStaticServer(config) {
 
   return new Promise((resolveListen) => {
     server.listen(config.port, host, () => {
+      const displayHost = isIPv6(host) ? `[${host}]` : host;
+      const { port } = server.address();
       const displayPath = basePath === "/" ? "/" : `${basePath}/`;
       console.log("");
       console.log(
-        `Static-server + proxy listening on http://${host}:${config.port}${displayPath}`,
+        `Static-server + proxy listening on http://${displayHost}:${port}${displayPath}`,
       );
       console.log(`  Static dir: ${dirAbs}`);
       console.log(`  Base path: ${basePath}`);

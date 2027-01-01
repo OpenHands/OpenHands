@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -132,6 +132,44 @@ describe("static-server.mjs", () => {
       req.end();
     });
   }
+
+  it.for(["127.0.0.1", "::1"])(
+    "advertises the reachable mounted URL when %s is assigned a port",
+    async (host, { skip }) => {
+      if (
+        host === "::1" &&
+        !Object.values(networkInterfaces())
+          .flat()
+          .some((entry) => entry?.address === host)
+      ) {
+        skip();
+      }
+      const dir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
+      tempDirs.push(dir);
+      writeFileSync(
+        path.join(dir, "index.html"),
+        "<html><head></head><body>Canvas</body></html>",
+      );
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      try {
+        const origin = await startServer(dir, { host, basePath: "/canvas" });
+        const url = log.mock.calls
+          .flat()
+          .join("\n")
+          .match(/http:\/\/\S+/)?.[0];
+        if (!url) throw new Error("Missing static server URL");
+        const advertised = new URL(url);
+        expect(advertised.hostname).toBe(host === "::1" ? "[::1]" : host);
+        expect(advertised.port).toBe(new URL(origin).port);
+        expect(advertised.pathname).toBe("/canvas/");
+        const { status, body } = await getText(url);
+        expect(status).toBe(200);
+        expect(body).toContain("Canvas");
+      } finally {
+        log.mockRestore();
+      }
+    },
+  );
 
   describe("parseArgs", () => {
     it("defaults host to IPv4 loopback", () => {
