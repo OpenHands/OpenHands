@@ -384,6 +384,7 @@ function CommandMenuDialog() {
                               href={buildAgentCanvasPath(to)}
                               role="option"
                               aria-selected={isActive}
+                              aria-keyshortcuts={item.ariaKeyshortcuts}
                               onMouseEnter={() => setActiveIndex(itemIndex)}
                               onClick={(event) => {
                                 if (
@@ -412,6 +413,7 @@ function CommandMenuDialog() {
                             type="button"
                             role="option"
                             aria-selected={isActive}
+                            aria-keyshortcuts={item.ariaKeyshortcuts}
                             onMouseEnter={() => setActiveIndex(itemIndex)}
                             onClick={() => runItem(item)}
                             className={optionClassName}
