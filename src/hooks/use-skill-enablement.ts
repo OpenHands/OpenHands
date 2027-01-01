@@ -203,7 +203,7 @@ export function useSkillEnablement(): SkillEnablementController {
 
   const [enablement, setEnablement] = React.useState<SkillEnablement>({});
   const savedRef = React.useRef<string | null>(null);
-  // While writes to `default` are queued, its refetched lists lag the page.
+  // Both profile and settings refetches can lag the latest toggle during a write.
   const pendingWrites = React.useRef(0);
   const [writesSettled, setWritesSettled] = React.useState(0);
 
@@ -236,14 +236,15 @@ export function useSkillEnablement(): SkillEnablementController {
       displayErrorToast(
         retrieveAxiosErrorMessage(error) || i18n.t(I18nKey.ERROR$GENERIC),
       );
+    pendingWrites.current += 1;
+    const finishWrite = () => {
+      pendingWrites.current -= 1;
+      if (pendingWrites.current === 0) setWritesSettled((n) => n + 1);
+    };
     if (ownedByDefaultRef.current) {
-      pendingWrites.current += 1;
       updateDefaultAgentProfile(queryClient, withSkillSelection(enablement), {
         onError: reportFailure,
-      }).finally(() => {
-        pendingWrites.current -= 1;
-        if (pendingWrites.current === 0) setWritesSettled((n) => n + 1);
-      });
+      }).finally(finishWrite);
       return;
     }
     const disabledSkills = enablement.disabledSkills ?? [];
@@ -254,7 +255,9 @@ export function useSkillEnablement(): SkillEnablementController {
             disabled_skills: disabledSkills,
           }
         : { disabled_skills: disabledSkills },
-    ).catch(reportFailure);
+    )
+      .catch(reportFailure)
+      .finally(finishWrite);
   }, [enablement, usesCatalogAllowList, saveSettings, queryClient]);
 
   const isEnabled = React.useMemo(() => {
