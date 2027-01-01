@@ -584,4 +584,94 @@ describe("ChatInputAgentModelPicker", () => {
       screen.getByTestId("agent-model-popover-models-column"),
     ).toBeInTheDocument();
   });
+
+  it("shows the active profile's provider source on the trigger pill", () => {
+    useChatInputLlmProfileStateMock.mockReturnValue({
+      profiles: [
+        { name: "sonnet-5", model: "claude-sonnet-5" },
+        { name: "opus-4.7", model: "claude-opus-4.7" },
+      ],
+      currentProfileName: "sonnet-5",
+      currentProfileModel: "claude-sonnet-5",
+      isLoading: false,
+      isSwitching: false,
+      canSwitchProfile: true,
+      selectProfile: selectLlmProfile,
+      profileSources: {
+        "sonnet-5": {
+          profileName: "sonnet-5",
+          model: "claude-sonnet-5",
+          kind: "hosted",
+          provider: "anthropic",
+          providerLabel: "Anthropic",
+          connectionId: null,
+          connectionName: null,
+          connectionBroken: false,
+          apiKeyMissing: false,
+          showConnectionName: false,
+          missing: false,
+        },
+      },
+    });
+
+    renderWithProviders(<ChatInputAgentModelPicker />, {
+      navigation: { conversationId: null },
+    });
+
+    const trigger = screen.getByTestId("chat-input-agent-model-picker");
+    expect(trigger).toHaveTextContent("sonnet-5");
+    expect(
+      screen.getByTestId("chat-input-llm-profile-source"),
+    ).toHaveTextContent("Anthropic");
+    expect(trigger).toHaveAttribute(
+      "title",
+      expect.stringContaining("Anthropic"),
+    );
+  });
+
+  it("flags a missing active profile instead of hiding the LLM surface", () => {
+    useChatInputLlmProfileStateMock.mockReturnValue({
+      profiles: [],
+      currentProfileName: "Deleted",
+      currentProfileModel: "anthropic/claude-opus",
+      isLoading: false,
+      isSwitching: false,
+      canSwitchProfile: true,
+      selectProfile: selectLlmProfile,
+      profileSources: {
+        Deleted: {
+          profileName: "Deleted",
+          model: "anthropic/claude-opus",
+          kind: "unknown",
+          provider: null,
+          providerLabel: null,
+          connectionId: null,
+          connectionName: null,
+          connectionBroken: false,
+          apiKeyMissing: false,
+          showConnectionName: false,
+          missing: true,
+        },
+      },
+    });
+
+    renderWithProviders(<ChatInputAgentModelPicker />, {
+      navigation: { conversationId: null },
+    });
+
+    const trigger = screen.getByTestId("chat-input-agent-model-picker");
+    expect(trigger).toHaveTextContent("Deleted");
+    expect(
+      screen.getByTestId("chat-input-llm-profile-missing-source"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    expect(
+      screen.getByTestId("chat-input-llm-profile-missing-current"),
+    ).toHaveTextContent("Deleted");
+    expect(
+      screen.queryByTestId("chat-input-llm-profile-option-Deleted"),
+    ).not.toBeInTheDocument();
+  });
 });

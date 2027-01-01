@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProfileActionsMenu } from "./profile-actions-menu";
+import { BrokenConnectionBadge } from "./broken-connection-badge";
 import { ProfileInfo } from "#/api/profiles-service/profiles-service.api";
 import { I18nKey } from "#/i18n/declaration";
 import { EllipsisButton } from "#/components/features/conversation-panel/ellipsis-button";
@@ -78,16 +78,7 @@ export function ProfileRow({
             {t(I18nKey.SETTINGS$PROFILE_DEFAULT)}
           </BrandBadge>
         )}
-        {profile.provider_connection_broken && (
-          <span
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-warning px-2 py-0.5 text-xs font-medium text-on-warning dark:text-black"
-            title={t(I18nKey.SETTINGS$PROFILE_BROKEN_CONNECTION_TOOLTIP)}
-            data-testid="profile-broken-connection-badge"
-          >
-            <AlertTriangle className="h-3 w-3" aria-hidden />
-            {t(I18nKey.SETTINGS$PROFILE_BROKEN_CONNECTION)}
-          </span>
-        )}
+        {profile.provider_connection_broken && <BrokenConnectionBadge />}
         {isModelUnlisted && <ModelCatalogWarning />}
       </div>
       {canManage && (
