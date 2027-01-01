@@ -14,13 +14,20 @@ export const OPENHANDS_CLOUD_INTEGRATIONS_URL = `${PRODUCT_URL.PRODUCTION}/setti
  * default), so multi-tool digests (e.g. slack + linear + notion) are not
  * treated as Slack responders. An integration the automation can start without
  * does not decide where it runs, so only the required ones are classified.
+ *
+ * A worker that reads its GitHub token from a saved secret already has a
+ * local deployment: setup collects the secret name on its form, so where the
+ * responder runs is not a choice the user is making (#20201).
  */
 export function isResponderAutomation(
   automation: RecommendedAutomation,
 ): boolean {
   const responderIds = getResponderIntegrationIds();
   const ids = getRequiredIntegrationIds(automation);
-  return ids.length > 0 && ids.every((id) => responderIds.includes(id));
+  if (ids.length === 0 || !ids.every((id) => responderIds.includes(id))) {
+    return false;
+  }
+  return !automation.setup?.form.args.githubTokenSecret;
 }
 
 /**

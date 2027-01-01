@@ -31,11 +31,23 @@ describe("isResponderAutomation", () => {
     ).toBe(false);
   });
 
+  it("skips the deployment choice for workers that read a saved GitHub token", () => {
+    // Setup collects the token secret's name on the form, so the worker is
+    // already local: the choice only stood between the user and setup
+    // (#20201). A worker that uses a connected GitHub account still asks.
+    expect(isResponderAutomation(automationById("github-issue-to-pr"))).toBe(
+      false,
+    );
+    expect(isResponderAutomation(automationById("github-repo-monitor"))).toBe(
+      true,
+    );
+  });
+
   it("ignores an integration the automation can start without", () => {
     // Arrange — a GitHub responder that also publishes to Notion, but is
     // willing to run before Notion is connected.
     const automation = {
-      ...automationById("github-pr-reviewer"),
+      ...automationById("github-repo-monitor"),
       requires: {
         integrations: {
           github: { message: "Reads pull requests." },
