@@ -1071,6 +1071,26 @@ describe("static-server.mjs", () => {
       );
     });
 
+    it("preserves percent-encoded UTF-8 paths, %23/%3F, and multi-? query strings on mounted redirects", async () => {
+      // Arrange
+      const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
+      tempDirs.push(buildDir);
+      writeFileSync(path.join(buildDir, "index.html"), "<main>app</main>");
+      const origin = await startServer(buildDir, { basePath: "/canvas" });
+
+      // Act
+      const utf8Res = await fetch(
+        `${origin}/conversations/%E2%9C%93/foo%23bar%3Fbaz?next=/a?b=1`,
+        { redirect: "manual" },
+      );
+
+      // Assert
+      expect(utf8Res.status).toBe(308);
+      expect(utf8Res.headers.get("location")).toBe(
+        "/canvas/conversations/%E2%9C%93/foo%23bar%3Fbaz?next=/a?b=1",
+      );
+    });
+
     it("does not redirect asset-like requests outside the configured mount", async () => {
       const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
       tempDirs.push(buildDir);
