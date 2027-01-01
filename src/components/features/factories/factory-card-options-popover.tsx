@@ -9,6 +9,7 @@ import {
 } from "#/components/features/factories/factory-card-options";
 import {
   CARD_TITLE_MAX_LENGTH,
+  type ConversationsFactoryCard,
   type MetricFactoryCard,
   type PlacedCard,
   type TableFactoryCard,
@@ -69,7 +70,7 @@ const FIELD_CLASS =
 
 /**
  * The card's view options while the layout is edited. Only choices the card's
- * key allows are offered; a Table card has its title only.
+ * key allows are offered; Table and Conversations cards have their title only.
  */
 export function FactoryCardOptionsPopover({
   card,
@@ -78,7 +79,7 @@ export function FactoryCardOptionsPopover({
   layout,
   controlClassName,
 }: {
-  card: MetricFactoryCard | TableFactoryCard;
+  card: MetricFactoryCard | TableFactoryCard | ConversationsFactoryCard;
   placed: PlacedCard;
   name: string;
   layout: FactoryLayout;
@@ -95,7 +96,7 @@ export function FactoryCardOptionsPopover({
   );
   useCloseOnEscape(isOpen, () => setIsOpen(false), triggerRef);
 
-  // A Table card has no view choices: its only option is the title.
+  // Table and Conversations cards have no metric view choices: their only option is the title.
   const metricView =
     card.kind === "metric"
       ? resolveCardView(card, placed.size, placed.view)

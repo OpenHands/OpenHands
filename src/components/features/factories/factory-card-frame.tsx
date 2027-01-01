@@ -142,7 +142,9 @@ export function FactoryCardFrame({
             </button>
           ))}
           <div className="flex items-center">
-            {card.kind === "metric" || card.kind === "table" ? (
+            {card.kind === "metric" ||
+            card.kind === "table" ||
+            card.kind === "conversations" ? (
               <FactoryCardOptionsPopover
                 card={card}
                 placed={placed}

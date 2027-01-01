@@ -21,7 +21,7 @@ import {
   hoverRevealReserveClassName,
   hoverRevealYieldClassName,
 } from "#/utils/hover-reveal-classes";
-import { ConversationCardHeader } from "./conversation-card-header";
+import { ConversationRowBody } from "./conversation-row-body";
 import { ConversationCardActions } from "./conversation-card-actions";
 import { ConversationCardFooter } from "./conversation-card-footer";
 import { ConversationStatusBadges } from "./conversation-status-badges";
@@ -335,52 +335,43 @@ export function ConversationCard({
         (isActive || contextMenuOpen) && "bg-surface",
       )}
     >
-      <div className="flex items-center w-full min-w-0">
-        <div className="flex items-center gap-2 flex-1 min-w-0 overflow-hidden">
-          <ConversationCardHeader
-            title={title}
-            titlePending={titlePending}
-            titleMode={titleMode}
-            onTitleSave={onTitleSave}
-            executionStatus={executionStatus}
-            isStarting={isStarting}
-            sandboxStatus={sandboxStatus}
-            isArchived={effectiveArchived}
-          />
-          {sandboxStatus === "ERROR" && !effectiveArchived && (
+      <ConversationRowBody
+        title={title}
+        titlePending={titlePending}
+        titleMode={titleMode}
+        onTitleSave={onTitleSave}
+        executionStatus={executionStatus}
+        isStarting={isStarting}
+        sandboxStatus={sandboxStatus}
+        isArchived={effectiveArchived}
+        lastUpdatedAt={lastUpdatedAt}
+        createdAt={createdAt}
+        timestampLabel={timestampLabel}
+        showTimestamp={!showPersistentPinIcon}
+        headerTrailing={
+          sandboxStatus === "ERROR" && !effectiveArchived ? (
             <ConversationStatusBadges />
-          )}
-        </div>
-
-        <div
-          data-testid="conversation-card-trailing-slot"
-          className={cn(
-            "relative ml-auto pl-2 flex items-center justify-end shrink-0",
-            // The hover action overlay (pin + ellipsis) is absolutely
-            // positioned, so reserve its width so the flex-1 title truncates
-            // instead of colliding with the buttons. Pinned cards keep the pin
-            // visible at rest, so reserve the width always for those. Touch /
-            // coarse-pointer devices also keep the reserve so the ellipsis stays
-            // clickable without a hover pass.
-            showPersistentPinIcon
-              ? "min-w-15"
-              : hasHoverActions && hoverRevealReserveClassName(contextMenuOpen),
-          )}
-        >
-          {!showPersistentPinIcon && (createdAt ?? lastUpdatedAt) && (
-            <p
-              className={cn(
-                "text-xs text-muted text-right whitespace-nowrap transition-opacity -translate-x-1.5",
-                hasHoverActions && hoverRevealYieldClassName(contextMenuOpen),
-              )}
-            >
-              <time>
-                {timestampLabel ?? formatTimeDelta(lastUpdatedAt ?? createdAt)}
-              </time>
-            </p>
-          )}
-
-          {hasHoverActions ? (
+          ) : null
+        }
+        trailingSlotClassName={
+          // The hover action overlay (pin + ellipsis) is absolutely
+          // positioned, so reserve its width so the flex-1 title truncates
+          // instead of colliding with the buttons. Pinned cards keep the pin
+          // visible at rest, so reserve the width always for those. Touch /
+          // coarse-pointer devices also keep the reserve so the ellipsis stays
+          // clickable without a hover pass.
+          showPersistentPinIcon
+            ? "min-w-15"
+            : hasHoverActions
+              ? hoverRevealReserveClassName(contextMenuOpen)
+              : undefined
+        }
+        timestampClassName={cn(
+          "-translate-x-1.5",
+          hasHoverActions && hoverRevealYieldClassName(contextMenuOpen),
+        )}
+        trailingActions={
+          hasHoverActions ? (
             <div
               data-testid="conversation-card-hover-actions"
               className={cn(
@@ -463,9 +454,9 @@ export function ConversationCard({
                 />
               ) : null}
             </div>
-          ) : null}
-        </div>
-      </div>
+          ) : null
+        }
+      />
 
       {createdBy && (
         <p

@@ -261,6 +261,12 @@ export const RUNNING_VERSIONS_QUERY_KEYS = {
 
 export const DEFAULT_CONVERSATION_PAGE_SIZE = 20;
 
+export interface FactoryConversationsFilter {
+  automationId?: string;
+  tags?: Record<string, string>;
+  state?: string;
+}
+
 export const CONVERSATION_QUERY_KEYS = {
   detail: (id: string | null, backendId: string, orgId: string | null) => [
     "user",
@@ -271,6 +277,21 @@ export const CONVERSATION_QUERY_KEYS = {
   ],
   paginated: (limit: number, backendId: string, orgId: string | null) =>
     ["user", "conversations", "paginated", limit, backendId, orgId] as const,
+  factory: (
+    factoryId: string,
+    filter: FactoryConversationsFilter | null | undefined,
+    backendId: string,
+    orgId: string | null,
+  ) =>
+    [
+      "user",
+      "conversations",
+      "factory",
+      factoryId,
+      filter ?? null,
+      backendId,
+      orgId,
+    ] as const,
   shared: (backendId: string, orgId: string | null) =>
     ["user", "conversations", "shared", backendId, orgId] as const,
   startTask: (id: string | null) => ["start-task", id] as const,

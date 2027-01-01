@@ -65,8 +65,16 @@ export interface RunsPerDayFactoryCard extends CardBase {
   kind: "runs-per-day";
 }
 
+/** Conversations belonging to the factory, rendered with sidebar-style rows. */
+export interface ConversationsFactoryCard extends CardBase {
+  kind: "conversations";
+}
+
 export type FactoryCard =
-  MetricFactoryCard | TableFactoryCard | RunsPerDayFactoryCard;
+  | MetricFactoryCard
+  | TableFactoryCard
+  | RunsPerDayFactoryCard
+  | ConversationsFactoryCard;
 
 export interface PlacedCard {
   /** The card this places. */
@@ -135,7 +143,19 @@ export const BUILTIN_CARDS: FactoryCard[] = [
     title: { key: I18nKey.FACTORIES$OVERVIEW_RUNS_PER_DAY },
     sizes: ["full", "large", "tall", "small"],
   },
+  {
+    id: "platform:conversations",
+    source: "builtin",
+    kind: "conversations",
+    title: { key: I18nKey.SIDEBAR$CONVERSATIONS },
+    sizes: ["large", "tall", "full", "small"],
+  },
 ];
+
+/** Built-in cards placed on a factory page that has neither installed cards nor a saved layout. */
+const DEFAULT_BUILTIN_CARDS: FactoryCard[] = BUILTIN_CARDS.filter(
+  (card) => card.kind !== "conversations",
+);
 
 /** Preview only: installed declarations now come from Automation, but samples preserve the parent Overview demo catalog. */
 const SAMPLE_AUTOMATION_CARDS: FactoryCard[] = [
@@ -426,7 +446,7 @@ export function defaultLayoutFor(cards: readonly FactoryCard[]): PlacedCard[] {
   const installedCards = cards.filter(
     (card) => card.source === "automation" && !isSampleCardId(card.id),
   );
-  return (installedCards.length ? installedCards : BUILTIN_CARDS).map(
+  return (installedCards.length ? installedCards : DEFAULT_BUILTIN_CARDS).map(
     (card) => ({
       id: card.id,
       placementId: card.id,
