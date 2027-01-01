@@ -81,4 +81,37 @@ describe("ConversationGitActionsToggle", () => {
       "new branch",
     );
   });
+
+  it("keeps a typed draft when a git action queues its prompt (#20814)", async () => {
+    const user = userEvent.setup();
+    useConversationStore.setState({
+      messageToSend: null,
+      composerDraftText: "Draft: refactor the date parser.",
+    });
+
+    render(<ConversationGitActionsToggle />);
+
+    await user.click(screen.getByTestId("conversation-git-actions-toggle"));
+    await user.click(await screen.findByTestId("conversation-git-actions-pull"));
+
+    const text = useConversationStore.getState().messageToSend?.text ?? "";
+    expect(text).toContain("pull");
+    expect(text).toContain("Draft: refactor the date parser.");
+  });
+
+  it("fills the preset prompt as before when the composer is empty (#20814)", async () => {
+    const user = userEvent.setup();
+    useConversationStore.setState({
+      messageToSend: null,
+      composerDraftText: "",
+    });
+
+    render(<ConversationGitActionsToggle />);
+
+    await user.click(screen.getByTestId("conversation-git-actions-toggle"));
+    await user.click(await screen.findByTestId("conversation-git-actions-pull"));
+
+    const text = useConversationStore.getState().messageToSend?.text ?? "";
+    expect(text).toContain("pull");
+  });
 });

@@ -20,21 +20,30 @@ interface MacrosSubmenuProps {
 export function MacrosSubmenu({ onClose }: MacrosSubmenuProps) {
   const { t } = useTranslation("openhands");
   const { setMessageToSend } = useConversationStore();
+  const composerDraftText = useConversationStore(
+    (state) => state.composerDraftText,
+  );
+  // A macro must not throw away what the user had already typed (#20814): the
+  // prompt goes first and the draft follows it, so both are visible and editable.
+  const queuePrompt = (prompt: string) => {
+    const draft = composerDraftText.trim();
+    setMessageToSend(draft ? `${prompt}\n\n${draft}` : prompt);
+  };
 
   const onIncreaseTestCoverage = () => {
-    setMessageToSend(REPO_SUGGESTIONS.INCREASE_TEST_COVERAGE);
+    queuePrompt(REPO_SUGGESTIONS.INCREASE_TEST_COVERAGE);
     onClose();
   };
   const onFixReadme = () => {
-    setMessageToSend(REPO_SUGGESTIONS.FIX_README);
+    queuePrompt(REPO_SUGGESTIONS.FIX_README);
     onClose();
   };
   const onAutoMergePRs = () => {
-    setMessageToSend(REPO_SUGGESTIONS.AUTO_MERGE_PRS);
+    queuePrompt(REPO_SUGGESTIONS.AUTO_MERGE_PRS);
     onClose();
   };
   const onCleanDependencies = () => {
-    setMessageToSend(REPO_SUGGESTIONS.CLEAN_DEPENDENCIES);
+    queuePrompt(REPO_SUGGESTIONS.CLEAN_DEPENDENCIES);
     onClose();
   };
 
