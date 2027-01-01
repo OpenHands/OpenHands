@@ -372,6 +372,9 @@ describe("OnboardingModal", () => {
     );
 
     // Progress bar reflects step 1 of 4.
+    expect(
+      screen.getByTestId("onboarding-progress-bar"),
+    ).toHaveAccessibleName();
     expect(screen.getByTestId("onboarding-progress-step-0")).toHaveAttribute(
       "data-state",
       "current",
