@@ -13,6 +13,7 @@ import {
   Gauge,
   Globe,
   ListTodo,
+  Sheet,
   SquareChevronRight,
 } from "lucide-react";
 import { LuFileDiff } from "react-icons/lu";
@@ -28,6 +29,7 @@ import { DrawerVSCodeLink } from "./drawer-vscode-link";
 import { ChatActionTooltip } from "../../chat/chat-action-tooltip";
 import { I18nKey } from "#/i18n/declaration";
 import { useConversationStore } from "#/stores/conversation-store";
+import { activeFlavorHasPanel } from "#/flavors/registry";
 import { ConversationTabsContextMenu } from "./conversation-tabs-context-menu";
 import { useConversationId } from "#/hooks/use-conversation-id";
 import { useSelectConversationTab } from "#/hooks/use-select-conversation-tab";
@@ -159,6 +161,19 @@ export function ConversationTabs({
       label: t(CONVERSATION_TAB_LABEL_KEYS.usage),
     },
   ];
+
+  if (activeFlavorHasPanel("spreadsheet")) {
+    // The flavor's own panel comes before the general tabs.
+    tabs.unshift({
+      tabValue: "spreadsheet",
+      isActive: isTabActive("spreadsheet"),
+      icon: Sheet,
+      onClick: () => selectTab("spreadsheet"),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.spreadsheet),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.spreadsheet),
+      label: t(CONVERSATION_TAB_LABEL_KEYS.spreadsheet),
+    });
+  }
 
   if (projectId) {
     // In a project conversation the project leads: it is what the user

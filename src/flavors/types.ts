@@ -1,6 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import type { I18nKey } from "#/i18n/declaration";
 
+/** A tab a flavor adds to a conversation's right panel. */
+export type FlavorPanel = "spreadsheet";
+
 /**
  * A domain flavor of OpenHands: the same app at its own path, with its own
  * customizations. This is the presentation half of a flavor; the server holds
@@ -32,4 +35,11 @@ export interface FlavorDefinition {
     lockedKey?: I18nKey;
     lockedHintKey?: I18nKey;
   };
+  /** Tabs this flavor adds to a conversation's right panel, first in the strip. */
+  panels?: readonly FlavorPanel[];
+  /**
+   * The largest spreadsheet (.xlsx, .csv) that can be attached here. Absent
+   * keeps the general attachment limit for spreadsheets too.
+   */
+  spreadsheetUploadBytes?: number;
 }

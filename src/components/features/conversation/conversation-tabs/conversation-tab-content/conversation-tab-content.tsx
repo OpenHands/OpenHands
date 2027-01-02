@@ -5,6 +5,7 @@ import { TabContainer } from "./tab-container";
 import { TabContentArea } from "./tab-content-area";
 import { ConversationTabContentCrossfade } from "./conversation-tab-content-crossfade";
 import { useConversationStore } from "#/stores/conversation-store";
+import { activeFlavorHasPanel } from "#/flavors/registry";
 import { useConversationId } from "#/hooks/use-conversation-id";
 import { useConversationProjectId } from "#/hooks/query/use-conversation-project";
 import { useCanvasExtensionsRuntime } from "#/components/features/canvas-extensions/canvas-extensions-runtime";
@@ -24,6 +25,7 @@ const PlannerTab = lazy(() => import("#/routes/planner-tab"));
 const TaskListTab = lazy(() => import("#/routes/task-list-tab"));
 const UsageTab = lazy(() => import("#/routes/usage-tab"));
 const ProjectTab = lazy(() => import("#/routes/project-tab"));
+const SpreadsheetTab = lazy(() => import("#/routes/spreadsheet-tab"));
 const Terminal = lazy(() => import("#/components/features/terminal/terminal"));
 
 const TAB_CONFIG = {
@@ -35,6 +37,7 @@ const TAB_CONFIG = {
   planner: { component: PlannerTab },
   usage: { component: UsageTab },
   project: { component: ProjectTab },
+  spreadsheet: { component: SpreadsheetTab },
 };
 
 export function ConversationTabContent() {
@@ -45,8 +48,12 @@ export function ConversationTabContent() {
   const { conversationPanels } = useCanvasExtensionsRuntime();
   // The Project tab exists only while the conversation is in a project.
   const projectId = useConversationProjectId();
+  // Likewise the Spreadsheet tab exists only in a flavor that has it.
   const selectedTab =
-    storedTab === "project" && !projectId ? "files" : storedTab;
+    (storedTab === "project" && !projectId) ||
+    (storedTab === "spreadsheet" && !activeFlavorHasPanel("spreadsheet"))
+      ? "files"
+      : storedTab;
 
   const activeTab = useMemo(
     () =>

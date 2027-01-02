@@ -17,6 +17,7 @@ import {
   Gauge,
   Globe,
   ListTodo,
+  Sheet,
   SquareChevronRight,
 } from "lucide-react";
 import { LuFileDiff } from "react-icons/lu";
@@ -27,6 +28,7 @@ import DoubleCheckIcon from "#/icons/double-check.svg?react";
 import { useTaskList } from "#/hooks/use-task-list";
 import { useConversationProjectId } from "#/hooks/query/use-conversation-project";
 import { useSelectConversationTab } from "#/hooks/use-select-conversation-tab";
+import { activeFlavorHasPanel } from "#/flavors/registry";
 import { useIsArchivedConversation } from "#/hooks/use-is-archived-conversation";
 import { ArchivedDisabledTooltip } from "../../context-menu/archived-disabled-tooltip";
 import { cn } from "#/utils/utils";
@@ -141,6 +143,14 @@ export function ConversationTabsContextMenu({
     { tab: "browser", icon: Globe, i18nKey: I18nKey.COMMON$BROWSER },
     { tab: "usage", icon: Gauge, i18nKey: I18nKey.COMMON$USAGE },
   ];
+
+  if (activeFlavorHasPanel("spreadsheet")) {
+    tabConfig.unshift({
+      tab: "spreadsheet",
+      icon: Sheet,
+      i18nKey: I18nKey.SPREADSHEET$TAB,
+    });
+  }
 
   const projectId = useConversationProjectId();
   if (projectId) {

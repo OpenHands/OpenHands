@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { ConversationTabs } from "#/components/features/conversation/conversation-tabs/conversation-tabs";
@@ -247,6 +247,41 @@ describe("ConversationTabs localStorage behavior", () => {
 
       await user.click(screen.getByTestId("conversation-tab-project"));
       expect(useConversationStore.getState().selectedTab).toBe("project");
+      expect(useConversationStore.getState().isRightPanelShown).toBe(true);
+    });
+  });
+
+  describe("Spreadsheet tab", () => {
+    const globals = window as unknown as Record<string, unknown>;
+
+    afterEach(() => {
+      delete globals.__AGENT_CANVAS_MOUNT__;
+    });
+
+    it("is absent outside Finance", () => {
+      mockConversationId = REAL_CONVERSATION_ID;
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+      expect(screen.queryByTestId("conversation-tab-spreadsheet")).toBeNull();
+    });
+
+    it("leads the strip under Finance and opens the panel on it", async () => {
+      globals.__AGENT_CANVAS_MOUNT__ = "/finance";
+      mockConversationId = REAL_CONVERSATION_ID;
+      const user = userEvent.setup();
+      render(<ConversationTabs />, {
+        wrapper: createWrapper(REAL_CONVERSATION_ID),
+      });
+
+      const tabs = screen
+        .getAllByRole("tab")
+        .map((tab) => tab.getAttribute("data-testid"));
+      expect(tabs[0]).toBe("conversation-tab-spreadsheet");
+      expect(tabs[1]).toBe("conversation-tab-files");
+
+      await user.click(screen.getByTestId("conversation-tab-spreadsheet"));
+      expect(useConversationStore.getState().selectedTab).toBe("spreadsheet");
       expect(useConversationStore.getState().isRightPanelShown).toBe(true);
     });
   });

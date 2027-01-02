@@ -13,7 +13,8 @@ export type BuiltInConversationTab =
   | "planner"
   | "tasklist"
   | "usage"
-  | "project";
+  | "project"
+  | "spreadsheet";
 
 /** A panel an App registered beside the chat: `app:<app name>:<panel id>`. */
 export type AppConversationTab = `app:${string}:${string}`;
