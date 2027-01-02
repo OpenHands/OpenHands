@@ -70,7 +70,9 @@ function FlavorSwitcherMenu({ current }: { current: FlavorDefinition }) {
   return (
     <div
       ref={containerRef}
-      className="relative min-w-0"
+      // The logo is drawn wider than its layout slot, so without this margin
+      // the button's hover background would touch it.
+      className="relative ml-2 min-w-0"
       onKeyDown={handleKeyDown}
     >
       <button
