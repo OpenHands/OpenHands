@@ -55,6 +55,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
 import { isExternalBrowsableUrl, isLoopbackAppUrl } from "./lib/window-url-policy.mjs";
+import { waitForAgentServer, waitForUrl } from "./lib/readiness-poll.mjs";
 import { resolveBundledRuntimeDir } from "./lib/bundled-runtime-dir.mjs";
 import { formatStartupFailureSummary } from "./lib/startup-failure-summary.mjs";
 
@@ -256,60 +257,6 @@ function injectBundledNode() {
 
 // ── Readiness polling ─────────────────────────────────────────────────────────
 
-/**
- * Wait until `url` responds at all (status < 500). Used to confirm the
- * ingress proxy is bound — not a guarantee that the agent-server behind it
- * is ready. Use {@link waitForAgentServer} for that.
- */
-async function waitForUrl(url, timeoutMs = 120_000, intervalMs = 600) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
-      if (res.status < 500) return;
-    } catch {}
-    await new Promise((r) => setTimeout(r, intervalMs));
-  }
-  throw new Error(
-    `Timed out waiting for ${url} to become ready (${timeoutMs / 1000}s).`,
-  );
-}
-
-/**
- * Wait until `url` returns HTTP 200 — meaning the agent-server itself is
- * serving requests, not just that the ingress proxy is up.
- *
- * On first launch, `uvx` has to download a Python toolchain and install
- * `openhands-agent-server` and its workspace deps from PyPI, which can
- * easily take a few minutes on a slow network. We poll the route end-to-end
- * (through ingress on port 8000, so a missing or restarted ingress is also
- * caught) instead of just probing the static-server fallback that
- * `waitForUrl` would accept.
- */
-async function waitForAgentServer(
-  url = "http://localhost:8000/server_info",
-  timeoutMs = 10 * 60_000,
-  intervalMs = 1_000,
-) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
-      // Only 200 is success here. 502 from ingress means the upstream agent
-      // server isn't bound yet; 401 means auth is required and the bundled
-      // key didn't reach us — we still treat that as "the agent server is
-      // up", because the proxy got a real HTTP response from it.
-      if (res.status === 200 || res.status === 401) return;
-    } catch {
-      // Transient network / DNS / timeout — keep polling until the deadline.
-    }
-    await new Promise((r) => setTimeout(r, intervalMs));
-  }
-  throw new Error(
-    `Agent server at ${url} never came up (${Math.round(timeoutMs / 1000)}s). ` +
-      "Check the terminal log for errors from uvx / the agent-server process.",
-  );
-}
 
 // ── Windows ───────────────────────────────────────────────────────────────────
 

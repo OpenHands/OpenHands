@@ -83,6 +83,7 @@ async function waitForServer(url, timeoutMs = DEFAULT_WAIT_TIMEOUT_MS) {
   while (Date.now() - startedAt < timeoutMs) {
     try {
       const response = await fetch(url);
+      await response.arrayBuffer().catch(() => {});
       if (response.ok) {
         return;
       }

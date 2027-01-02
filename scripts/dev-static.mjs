@@ -292,6 +292,7 @@ async function waitForService(name, url, timeoutMs = 30000) {
   while (Date.now() - start < timeoutMs) {
     try {
       const res = await fetch(url);
+      await res.arrayBuffer().catch(() => {});
       if (res.ok) {
         logService(name, `Ready at ${url}`, c.green);
         return true;

@@ -813,6 +813,7 @@ async function waitForService(name, url, timeoutMs = 30000, proc = null) {
     if (proc && !isProcessRunning(proc)) return false;
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      await res.arrayBuffer().catch(() => {});
       if (res.ok) {
         logService(name, `Ready at ${url}`, c.green);
         return true;
