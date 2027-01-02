@@ -360,6 +360,42 @@ describe("ChatInputActions", () => {
     expect(screen.getByTestId("change-agent-button-stub")).toBeInTheDocument();
   });
 
+  it("hides the Change Agent button in a flavor's conversation", () => {
+    const globals = window as unknown as Record<string, unknown>;
+    globals.__AGENT_CANVAS_MOUNT__ = "/finance";
+    setRegisteredBackends([cloudBackend]);
+    setActiveSelection({ backendId: cloudBackend.id });
+    try {
+      renderWithProviders(
+        <ActiveBackendProvider>
+          <ChatInputActions disabled={false} />
+        </ActiveBackendProvider>,
+      );
+
+      expect(
+        screen.queryByTestId("change-agent-button-stub"),
+      ).not.toBeInTheDocument();
+    } finally {
+      delete globals.__AGENT_CANVAS_MOUNT__;
+    }
+  });
+
+  it("shows only the given controls and Send when a caller supplies its own", () => {
+    renderWithProviders(
+      <ActiveBackendProvider>
+        <ChatInputActions
+          disabled={false}
+          actions={<button type="button">Add a spreadsheet</button>}
+        />
+      </ActiveBackendProvider>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Add a spreadsheet" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-plus-button")).not.toBeInTheDocument();
+  });
+
   it("hides the Change Agent button on the home page on a cloud backend", () => {
     setRegisteredBackends([cloudBackend]);
     setActiveSelection({ backendId: cloudBackend.id });

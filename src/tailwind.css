@@ -980,6 +980,10 @@ code .token {
   padding-top: max(4rem, 28vh);
 }
 
+@utility flavor-home-top-space {
+  padding-top: calc(2rem + 8vh);
+}
+
 /* Fixed SVG illustration coordinates stay in pixels in embedded roots. */
 @utility file-drop-image {
   top: -40px;

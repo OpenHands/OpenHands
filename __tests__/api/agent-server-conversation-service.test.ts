@@ -2359,6 +2359,39 @@ describe("AgentServerConversationService", () => {
       expect(requests[1].body).not.toHaveProperty("agent_launch_additions");
     });
 
+    it("names the Cyber domain or finding only when a Cyber screen supplies one", async () => {
+      const requests = captureRequests(["post"], {
+        id: "task-1",
+        status: "WORKING",
+        app_conversation_id: null,
+        agent_server_url: null,
+        request: {},
+        created_at: "2024-01-01",
+        updated_at: "2024-01-01",
+      });
+
+      await AgentServerConversationService.createConversation({
+        initialUserMsg: "Run a full read-only check on app.example.com",
+        metadata: null,
+        cyberDomainId: "domain-1",
+      });
+      await AgentServerConversationService.createConversation({
+        metadata: null,
+        cyberFixFindingId: "finding-1",
+      });
+      await AgentServerConversationService.createConversation({
+        initialUserMsg: "hi",
+        metadata: null,
+      });
+
+      expect(requests[0].body).toMatchObject({ cyber_domain_id: "domain-1" });
+      expect(requests[1].body).toMatchObject({
+        cyber_fix_finding_id: "finding-1",
+      });
+      expect(requests[2].body).not.toHaveProperty("cyber_domain_id");
+      expect(requests[2].body).not.toHaveProperty("cyber_fix_finding_id");
+    });
+
     describe("GitLab relay opt-in", () => {
       const gitlabMetadata = {
         selected_repository: "group/private",

@@ -14,6 +14,7 @@ import { cn } from "#/utils/utils";
 import { useMessageQueueAvailable } from "#/hooks/use-message-queue-available";
 import { submitQueued } from "#/stores/message-delivery-store";
 import type { ChatPlusMenuAction } from "./chat-add-file-button";
+import { getActiveFlavor } from "#/flavors/registry";
 
 export interface CustomChatInputProps {
   inputRef?: React.RefObject<HTMLDivElement | null>;
@@ -40,6 +41,8 @@ export interface CustomChatInputProps {
   buttonClassName?: React.HTMLAttributes<HTMLButtonElement>["className"];
   /** Extra actions for the composer's + menu. */
   plusMenuActions?: ChatPlusMenuAction[];
+  /** Replaces the controls under the text with these; Send stays. */
+  actions?: React.ReactNode;
 }
 
 export function CustomChatInput({
@@ -58,6 +61,7 @@ export function CustomChatInput({
   className = "",
   buttonClassName = "",
   plusMenuActions,
+  actions,
 }: CustomChatInputProps) {
   const [canSubmit, setCanSubmit] = React.useState(false);
   const queueAvailable = useMessageQueueAvailable();
@@ -227,7 +231,9 @@ export function CustomChatInput({
           hasStartedConversation={hasStartedConversation}
           isNewConversationPending={isNewConversationPending}
           showButton={showButton}
-          showModelSelector={showModelSelector}
+          showModelSelector={
+            showModelSelector && !getActiveFlavor()?.serverSetsModel
+          }
           buttonClassName={buttonClassName}
           chatInputRef={chatInputRef}
           placeholder={placeholder}
@@ -278,6 +284,7 @@ export function CustomChatInput({
           mentionSelectedIndex={mentionSelectedIndex}
           onMentionSelect={selectMentionItem}
           plusMenuActions={plusMenuActions}
+          actions={actions}
         />
       </div>
     </div>

@@ -174,4 +174,37 @@ describe("provider connections command visibility", () => {
     ).toBe(false);
     expect(items.some((item) => item.id === "agent-settings")).toBe(true);
   });
+
+  it("lists a switch to each flavor it is given, and none otherwise", () => {
+    const perform = vi.fn();
+
+    const without = createLocalCommandMenuItems();
+    const withFinance = createCommandMenuItems({
+      toggleSidebar: vi.fn(),
+      backendKind: "cloud",
+      includeDesktopSidebarToggle: true,
+      agentProfilesAvailable: true,
+      flavorSwitches: [
+        {
+          id: "finance",
+          title: "Switch to Finance",
+          description: "Work with spreadsheets",
+          icon: <span />,
+          perform,
+        },
+      ],
+    });
+
+    const entry = withFinance.find(
+      (item) => item.id === "switch-flavor-finance",
+    );
+    expect(entry).toMatchObject({
+      group: "navigation",
+      title: "Switch to Finance",
+      perform,
+    });
+    expect(without.some((item) => item.id.startsWith("switch-flavor-"))).toBe(
+      false,
+    );
+  });
 });

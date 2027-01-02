@@ -11,7 +11,7 @@ import {
   VALID_CONVERSATION_OVERVIEW_SECTIONS,
 } from "#/components/features/conversation/conversation-overview-sections";
 import { isAppConversationTab } from "#/components/features/conversation/conversation-tabs/conversation-tab-ids";
-import { activeFlavorHasPanel } from "#/flavors/registry";
+import { getDefaultConversationTab } from "#/flavors/registry";
 
 export const LOCAL_STORAGE_KEYS = {
   CONVERSATION_STATE: "conversation-state",
@@ -104,9 +104,9 @@ export interface ConversationState {
 }
 
 const DEFAULT_CONVERSATION_STATE: ConversationState = {
-  // A flavor whose panel is a spreadsheet opens on it. The page keeps the
-  // flavor it was loaded as, so this is settled once.
-  selectedTab: activeFlavorHasPanel("spreadsheet") ? "spreadsheet" : "files",
+  // A flavor with a panel of its own opens on it. The page keeps the flavor
+  // it was loaded as, so this is settled once.
+  selectedTab: getDefaultConversationTab(),
   unpinnedTabs: [],
   unpinnedOverviewSections: [...DEFAULT_UNPINNED_OVERVIEW_SECTIONS],
   unpinnedOverviewGitParts: [...DEFAULT_UNPINNED_OVERVIEW_GIT_PARTS],
@@ -132,6 +132,7 @@ const VALID_CONVERSATION_TABS: ReadonlySet<ConversationTab> = new Set([
   "usage",
   "project",
   "spreadsheet",
+  "findings",
 ]);
 
 // Tab keys that *used to* exist and were removed during the Files tab

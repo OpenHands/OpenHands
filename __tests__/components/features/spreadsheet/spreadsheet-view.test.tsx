@@ -151,6 +151,53 @@ describe("SpreadsheetView", () => {
     ).not.toHaveAttribute("data-changed");
   });
 
+  it("steps through the cells the agent changed, sheet by sheet", async () => {
+    renderView({ changed: { Expenses: ["2:4", "1:4"], Revenue: ["0:0"] } });
+
+    await userEvent.click(screen.getByTestId("spreadsheet-next-change"));
+    const first = screen.getByTestId("spreadsheet-cell-bar").textContent;
+    await userEvent.click(screen.getByTestId("spreadsheet-next-change"));
+    const second = screen.getByTestId("spreadsheet-cell-bar").textContent;
+    await userEvent.click(screen.getByTestId("spreadsheet-next-change"));
+
+    expect(first).toContain("E2");
+    expect(second).toContain("E3");
+    expect(screen.getByRole("grid", { name: "Revenue" })).toBeInTheDocument();
+    expect(screen.getByTestId("spreadsheet-cell-bar")).toHaveTextContent("A1");
+  });
+
+  it("stops marking the changed cells on request, until the file changes again", async () => {
+    const changed = { Expenses: ["2:4"] };
+    const { rerender } = render(
+      <SpreadsheetView
+        path="reports/Q4-budget.xlsx"
+        paths={["reports/Q4-budget.xlsx"]}
+        onSelectPath={vi.fn()}
+        workbook={WORKBOOK}
+        changed={changed}
+        onDownload={vi.fn()}
+        isDownloading={false}
+      />,
+    );
+
+    await userEvent.click(screen.getByTestId("spreadsheet-clear-changes"));
+    const afterClearing = screen.queryByTestId("spreadsheet-changed-count");
+    rerender(
+      <SpreadsheetView
+        path="reports/Q4-budget.xlsx"
+        paths={["reports/Q4-budget.xlsx"]}
+        onSelectPath={vi.fn()}
+        workbook={WORKBOOK}
+        changed={{ Expenses: ["1:4"] }}
+        onDownload={vi.fn()}
+        isDownloading={false}
+      />,
+    );
+
+    expect(afterClearing).not.toBeInTheDocument();
+    expect(screen.getByTestId("spreadsheet-changed-count")).toBeInTheDocument();
+  });
+
   it("shows no change count when nothing changed", () => {
     renderView();
 

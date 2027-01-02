@@ -9,6 +9,8 @@ import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { BrandButton } from "#/components/features/settings/brand-button";
 import { useSettings } from "#/hooks/query/use-settings";
+import { FlavorRecommendedConnectors } from "#/components/features/flavors/flavor-recommended-connectors";
+import { getActiveConversationFlavor } from "#/flavors/registry";
 import { useUpdateMcpServer } from "#/hooks/mutation/use-update-mcp-server";
 import { useCloudMcpSettingsUrl } from "#/hooks/use-cloud-mcp-settings-url";
 import { getSettingsMcpConfig } from "#/utils/mcp-config";
@@ -46,6 +48,9 @@ import {
 export function MCPPage() {
   const { t } = useTranslation("openhands");
   const { data: settings, isLoading } = useSettings();
+  // A flavor's connectors page is this page without the general app's other
+  // sections, and with the flavor's recommendations first.
+  const inFlavor = getActiveConversationFlavor() !== null;
   const { mutate: updateMcpServer } = useUpdateMcpServer();
   // On an OpenHands Enterprise instance with organization MCP servers, they
   // are managed on its Settings > MCP page instead (OHE-3869).
@@ -106,7 +111,7 @@ export function MCPPage() {
         data-testid="mcp-page"
         className="flex h-full gap-4 lg:gap-10 lg:pl-10"
       >
-        <ExtensionsNavigation />
+        {inFlavor ? null : <ExtensionsNavigation />}
         <div className="flex h-full flex-1 items-center justify-center px-4 lg:px-0">
           <div className="h-8 w-8 rounded-full border-2 border-transparent border-t-contrast animate-spin" />
         </div>
@@ -120,10 +125,10 @@ export function MCPPage() {
         data-testid="mcp-page"
         className="flex h-full gap-4 lg:gap-10 lg:pl-10"
       >
-        <ExtensionsNavigation />
+        {inFlavor ? null : <ExtensionsNavigation />}
         <main className={settingsLikeMainScrollClassName}>
           <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
-            <ExtensionsCompactNavigation />
+            {inFlavor ? null : <ExtensionsCompactNavigation />}
             <McpManagedInSettings settingsUrl={cloudMcpSettingsUrl} />
           </div>
         </main>
@@ -136,10 +141,10 @@ export function MCPPage() {
       data-testid="mcp-page"
       className="flex h-full gap-4 lg:gap-10 lg:pl-10"
     >
-      <ExtensionsNavigation />
+      {inFlavor ? null : <ExtensionsNavigation />}
       <main className={settingsLikeMainScrollClassName}>
         <div className="mx-auto flex w-full min-w-0 max-w-200 flex-col gap-6">
-          <ExtensionsCompactNavigation />
+          {inFlavor ? null : <ExtensionsCompactNavigation />}
           <div className="min-w-0">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1 basis-64 space-y-1">
@@ -161,6 +166,8 @@ export function MCPPage() {
               </BrandButton>
             </div>
           </div>
+
+          <FlavorRecommendedConnectors />
 
           <McpToolbar
             search={searchQuery}
@@ -217,7 +224,9 @@ export function MCPPage() {
 
 export default function MCPRoute() {
   const unifiedAgentProfilesAvailable = useUnifiedAgentProfilesAvailability();
-  return unifiedAgentProfilesAvailable ? (
+  // The Agents page belongs to the general app; a flavor keeps this page.
+  return unifiedAgentProfilesAvailable &&
+    getActiveConversationFlavor() === null ? (
     <Navigate to="/agents" replace />
   ) : (
     <MCPPage />

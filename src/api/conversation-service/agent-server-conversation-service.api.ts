@@ -752,6 +752,10 @@ export interface CreateConversationOptions {
    * opted in; a local launch with it is refused, never run direct.
    */
   gitlabBroker?: GitLabBrokerSelection;
+  /** Cloud, Cyber only: the verified domain this security test is for. */
+  cyberDomainId?: string;
+  /** Cloud, Cyber only: the finding this conversation's agent is to fix. */
+  cyberFixFindingId?: string;
 }
 
 class AgentServerConversationService {
@@ -835,6 +839,8 @@ class AgentServerConversationService {
       llmProfile,
       selectedReasoningEffort,
       gitlabBroker,
+      cyberDomainId,
+      cyberFixFindingId,
     } = options;
     const effectiveSelectedReasoningEffort =
       agentProfileKind === "acp" ? undefined : selectedReasoningEffort;
@@ -900,6 +906,10 @@ class AgentServerConversationService {
         agent_profile_id: agentProfileId ?? null,
         ...(gitlabBroker
           ? buildGitLabBrokerStartFields(gitlabBroker, metadata)
+          : {}),
+        ...(cyberDomainId ? { cyber_domain_id: cyberDomainId } : {}),
+        ...(cyberFixFindingId
+          ? { cyber_fix_finding_id: cyberFixFindingId }
           : {}),
         ...(llmProfile ? { llm_profile: llmProfile } : {}),
         ...(Object.keys(agentLaunchAdditions).length > 0

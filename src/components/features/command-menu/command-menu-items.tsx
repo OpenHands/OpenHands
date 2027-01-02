@@ -67,7 +67,17 @@ export type CommandMenuItemId =
   | "app-settings"
   | "experimental-settings"
   | "toggle-sidebar"
-  | "turn-into-project";
+  | "turn-into-project"
+  | `switch-flavor-${string}`;
+
+/** "Switch to Finance": opens another flavor, as the flavor switcher does. */
+export interface FlavorSwitchCommand {
+  id: string;
+  title: string;
+  description: string;
+  icon: React.ReactElement;
+  perform: () => void;
+}
 
 export interface CommandMenuItemDefinition {
   id: CommandMenuItemId;
@@ -127,6 +137,7 @@ export const createCommandMenuItems = ({
   turnIntoProject,
   agentProfilesAvailable,
   providerConnectionsAvailable = true,
+  flavorSwitches = [],
 }: {
   toggleSidebar: () => void;
   backendKind: BackendKind;
@@ -135,6 +146,8 @@ export const createCommandMenuItems = ({
   providerConnectionsAvailable?: boolean;
   /** The open conversation's Turn into project command, while Projects is on. */
   turnIntoProject?: TurnIntoProjectCommand;
+  /** Inside a flavor: the other flavors the user may switch to. */
+  flavorSwitches?: FlavorSwitchCommand[];
 }): CommandMenuItemDefinition[] => {
   const desktopSidebarToggleItem: CommandMenuItemDefinition = {
     id: "toggle-sidebar",
@@ -300,6 +313,18 @@ export const createCommandMenuItems = ({
         ]
       : []),
   ];
+
+  for (const flavor of flavorSwitches) {
+    items.push({
+      id: `switch-flavor-${flavor.id}`,
+      group: "navigation",
+      title: flavor.title,
+      description: flavor.description,
+      keywords: flavor.title,
+      icon: flavor.icon,
+      perform: flavor.perform,
+    });
+  }
 
   // Locked-to-Cloud (SaaS / self-hosted OHE) lists only the Application page;
   // the OHE settings shell owns the rest (OHE-3168).

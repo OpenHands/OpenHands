@@ -4,7 +4,8 @@ import { MAX_SPREADSHEET_BYTES } from "./types";
 
 /** The file is bigger than the panel opens. */
 export class SpreadsheetTooLargeError extends Error {
-  constructor() {
+  /** The file's size, to tell the user how large it is. */
+  constructor(readonly bytes: number) {
     super("Spreadsheet is larger than the panel can open.");
     this.name = "SpreadsheetTooLargeError";
   }
@@ -42,7 +43,8 @@ export async function loadSpreadsheet(
     sessionApiKey: source.sessionApiKey,
     path: absoluteWorkspacePath(source.root, source.path),
   });
-  if (file.size > MAX_SPREADSHEET_BYTES) throw new SpreadsheetTooLargeError();
+  if (file.size > MAX_SPREADSHEET_BYTES)
+    throw new SpreadsheetTooLargeError(file.size);
 
   const parsed = await parseInWorker(
     `${source.conversationId}:${source.path}`,

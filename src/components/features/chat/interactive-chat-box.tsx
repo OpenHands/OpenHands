@@ -7,6 +7,7 @@ import { usePlanModeInterceptor } from "#/hooks/chat/use-plan-mode-interceptor";
 import { useChatAttachmentUpload } from "#/hooks/chat/use-chat-attachment-upload";
 import { AgentState } from "#/types/agent-state";
 import { useActiveConversation } from "#/hooks/query/use-active-conversation";
+import { showsRepositoryControls } from "#/flavors/registry";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { GitControlBar } from "./git-control-bar";
 import { useConversationStore } from "#/stores/conversation-store";
@@ -111,7 +112,8 @@ export function InteractiveChatBox({
         onSubmit={handleSubmit}
         onFilesPaste={handleUpload}
       />
-      {showGitControlBar ? (
+      {showGitControlBar &&
+      showsRepositoryControls(conversation?.selected_repository) ? (
         <div className="mt-2 pb-2" data-testid="chat-git-control-bar">
           <GitControlBar />
         </div>

@@ -43,6 +43,7 @@ interface ChatInputContainerProps {
   mentionSelectedIndex?: number;
   onMentionSelect?: (item: ConversationMentionItem) => void;
   plusMenuActions?: ChatPlusMenuAction[];
+  actions?: React.ReactNode;
 }
 
 export function ChatInputContainer({
@@ -76,6 +77,7 @@ export function ChatInputContainer({
   mentionSelectedIndex = 0,
   onMentionSelect,
   plusMenuActions,
+  actions,
 }: ChatInputContainerProps) {
   const conversationMode = useConversationStore(
     (state) => state.conversationMode,
@@ -141,6 +143,7 @@ export function ChatInputContainer({
         }
         isDictationDisabled={isNewConversationPending}
         plusMenuActions={plusMenuActions}
+        actions={actions}
       />
     </div>
   );

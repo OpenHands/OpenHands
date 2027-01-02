@@ -42,6 +42,8 @@ import { useModelStore } from "#/stores/model-store";
 import { ModelMessages } from "#/components/features/chat/model-messages";
 import { useOptionalConversationId } from "#/hooks/use-conversation-id";
 import { ConversationConfirmationButtons } from "#/components/shared/buttons/conversation-confirmation-buttons";
+import { CyberRunNotices } from "#/components/features/cyber/cyber-run-notices";
+import { getActiveConversationFlavor } from "#/flavors/registry";
 import {
   EventExpansionContext,
   RowExpansionContext,
@@ -1180,6 +1182,7 @@ export const Messages: React.FC<MessagesProps> = React.memo(
           <SecretRequestCard key={request.toolCallId} request={request} />
         ))}
         <ConversationConfirmationButtons />
+        {getActiveConversationFlavor() === "cyber" ? <CyberRunNotices /> : null}
       </>
     );
 

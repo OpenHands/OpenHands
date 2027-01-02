@@ -6,6 +6,7 @@ import type { PendingTaskAttachments } from "./pending-task-attachments-store";
 import { create } from "zustand";
 import type { AutomationSetupDraft } from "#/api/automation-setup-types";
 import type { GitLabRelayLaunchIntent } from "./gitlab-relay-handoff-store";
+import type { CyberRunRefusal } from "#/utils/cyber-run-refusal";
 import { randomUUID } from "#/utils/random-uuid";
 
 export const CONVERSATION_LAUNCH_PREFIX = "launch-";
@@ -25,6 +26,8 @@ export interface ConversationLaunch {
   conversationId?: string;
   listed?: boolean;
   error?: string;
+  /** Set when the server refused to start a security test (Cyber). */
+  cyberRefusal?: CyberRunRefusal;
 }
 
 interface LaunchState {
@@ -35,7 +38,12 @@ interface LaunchState {
     update: Partial<
       Pick<
         ConversationLaunch,
-        "targetId" | "error" | "conversationId" | "listed" | "gitlabRelay"
+        | "targetId"
+        | "error"
+        | "conversationId"
+        | "listed"
+        | "gitlabRelay"
+        | "cyberRefusal"
       >
     >,
   ) => void;

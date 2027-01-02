@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { lazy, Suspense, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { I18nKey } from "#/i18n/declaration";
 import { AgentState } from "#/types/agent-state";
@@ -12,6 +12,12 @@ import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { useAgentState } from "#/hooks/use-agent-state";
 import { useRespondToConfirmation } from "#/hooks/mutation/use-respond-to-confirmation";
 import { SecurityRisk } from "#/types/agent-server/core/base/common";
+import { getActiveConversationFlavor } from "#/flavors/registry";
+
+// Loaded only where a flavor asks before a connector write.
+const ConnectorWriteConfirmation = lazy(
+  () => import("#/components/features/flavors/connector-write-confirmation"),
+);
 
 export function ConversationConfirmationButtons() {
   const submittedEventIds = useEventMessageStore(
@@ -115,6 +121,26 @@ export function ConversationConfirmationButtons() {
     : SecurityRisk.UNKNOWN;
 
   const isHighRisk = risk === SecurityRisk.HIGH;
+
+  // In a flavor, a connector's tool that is rated high risk is a write to a
+  // connected system: say what would be sent, and where.
+  if (
+    isHighRisk &&
+    getActiveConversationFlavor() !== null &&
+    isActionEvent(awaitingAction) &&
+    awaitingAction.action?.kind === "MCPToolAction"
+  ) {
+    return (
+      <Suspense fallback={null}>
+        <ConnectorWriteConfirmation
+          toolName={awaitingAction.tool_name}
+          data={awaitingAction.action.data}
+          onAllow={() => handleConfirmation(true)}
+          onDeny={() => handleConfirmation(false)}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2 pt-4">

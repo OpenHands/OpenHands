@@ -9,6 +9,7 @@ import { SpreadsheetHeader } from "./spreadsheet-header";
 import { SpreadsheetSheetTabs } from "./spreadsheet-sheet-tabs";
 
 const FIRST_CELL: CellPosition = { row: 0, column: 0 };
+const NO_CHANGES: ChangedCells = {};
 
 interface SpreadsheetViewProps {
   path: string;
@@ -46,14 +47,45 @@ export function SpreadsheetView({
   );
   const sheet = workbook.sheets[sheetIndex];
 
+  // "Clear highlights" holds until the file changes again, which arrives as
+  // a new set of changed cells.
+  const [cleared, setCleared] = useState<ChangedCells | null>(null);
+  const marked = cleared === changed ? NO_CHANGES : changed;
+
   const changedInSheet = useMemo(
-    () => new Set(sheet ? changed[sheet.name] : []),
-    [changed, sheet],
+    () => new Set(sheet ? marked[sheet.name] : []),
+    [marked, sheet],
   );
-  const changedCount = Object.values(changed).reduce(
+  const changedCount = Object.values(marked).reduce(
     (total, cells) => total + cells.length,
     0,
   );
+
+  // Every changed cell in reading order: sheet by sheet, row by row.
+  const changes = useMemo(
+    () =>
+      workbook.sheets.flatMap((candidate) =>
+        (marked[candidate.name] ?? [])
+          .map((key) => {
+            const [row, column] = key.split(":").map(Number);
+            return { sheet: candidate.name, row, column };
+          })
+          .sort((a, b) => a.row - b.row || a.column - b.column),
+      ),
+    [marked, workbook.sheets],
+  );
+  const showNextChange = () => {
+    if (changes.length === 0) return;
+    const current = changes.findIndex(
+      (change) =>
+        change.sheet === sheet?.name &&
+        change.row === selected.row &&
+        change.column === selected.column,
+    );
+    const next = changes[(current + 1) % changes.length];
+    setSheetName(next.sheet);
+    setSelected({ row: next.row, column: next.column });
+  };
 
   return (
     <div
@@ -67,6 +99,8 @@ export function SpreadsheetView({
         changedCount={changedCount}
         onDownload={onDownload}
         isDownloading={isDownloading}
+        onNextChange={showNextChange}
+        onClearChanges={() => setCleared(changed)}
       />
       {sheet ? (
         <>

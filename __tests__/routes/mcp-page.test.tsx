@@ -59,6 +59,43 @@ describe("MCPPage", () => {
     });
   });
 
+  describe("under a flavor's mount", () => {
+    const setMount = (mount?: string) => {
+      const globals = window as unknown as Record<string, unknown>;
+      if (mount) globals.__AGENT_CANVAS_MOUNT__ = mount;
+      else delete globals.__AGENT_CANVAS_MOUNT__;
+    };
+
+    afterEach(() => setMount());
+
+    it("lists the flavor's recommended connectors first, without the general app's other sections", async () => {
+      // Arrange
+      setMount("/finance");
+      vi.spyOn(SettingsService, "getSettings").mockResolvedValue(
+        buildSettings(),
+      );
+
+      // Act
+      renderPage();
+
+      // Assert
+      const recommended = await screen.findByTestId(
+        "flavor-recommended-connectors",
+      );
+      expect(
+        within(recommended).getByTestId("flavor-connector-quickbooks"),
+      ).toBeInTheDocument();
+      expect(
+        recommended.compareDocumentPosition(
+          screen.getByTestId("mcp-marketplace-section"),
+        ),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(
+        screen.queryByTestId("extensions-navbar-desktop"),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it("renders the empty installed state and the marketplace", async () => {
     vi.spyOn(SettingsService, "getSettings").mockResolvedValue(buildSettings());
 

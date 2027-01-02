@@ -372,4 +372,60 @@ describe("conversation confirmation controls", () => {
       expect(reject.getByText(cancelHint)).toBeInTheDocument();
     },
   );
+
+  describe("before a connector write in a flavor", () => {
+    const setMount = (mount?: string) => {
+      const globals = window as unknown as Record<string, unknown>;
+      if (mount) globals.__AGENT_CANVAS_MOUNT__ = mount;
+      else delete globals.__AGENT_CANVAS_MOUNT__;
+    };
+
+    afterEach(() => setMount());
+
+    it("says what would be sent and passes on the user's answer", async () => {
+      // Arrange
+      setupState();
+      setMount("/finance");
+      eventState.events = [
+        {
+          ...actionEvent("write-1", SecurityRisk.HIGH),
+          tool_name: "quickbooks-online_create_invoice",
+          action: {
+            kind: "MCPToolAction",
+            data: { customer: "Northwind Traders", amount: "4,200.00" },
+          },
+        },
+      ];
+      render(<ConversationConfirmationButtons />);
+      const card = await screen.findByTestId("connector-write-confirmation");
+
+      // Act
+      fireEvent.click(within(card).getByTestId("connector-write-deny"));
+
+      // Assert
+      expect(card).toHaveTextContent("FLAVOR$CONNECTOR_WRITE_TITLE");
+      expect(card).toHaveTextContent("Create invoice");
+      expect(card).toHaveTextContent("Northwind Traders");
+      expect(screen.queryByTestId("risk-alert")).not.toBeInTheDocument();
+      expect(respondToConfirmationMock).toHaveBeenCalledWith(
+        expect.objectContaining({ accept: false }),
+      );
+    });
+
+    it("keeps the general question for the agent's own tools", () => {
+      // Arrange
+      setupState();
+      setMount("/finance");
+      eventState.events = [actionEvent("risky-action", SecurityRisk.HIGH)];
+
+      // Act
+      render(<ConversationConfirmationButtons />);
+
+      // Assert
+      expect(screen.getByTestId("action-confirm-button")).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("connector-write-confirmation"),
+      ).not.toBeInTheDocument();
+    });
+  });
 });

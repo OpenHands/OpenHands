@@ -34,4 +34,5 @@ export const CONVERSATION_TAB_LABEL_KEYS: Record<
   usage: I18nKey.COMMON$USAGE,
   project: I18nKey.PROJECTS$PROJECT_TAB,
   spreadsheet: I18nKey.SPREADSHEET$TAB,
+  findings: I18nKey.FLAVOR$CYBER_FINDINGS,
 };

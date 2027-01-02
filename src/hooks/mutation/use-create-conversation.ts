@@ -72,6 +72,10 @@ export interface CreateConversationVariables {
   // Opt-in Enterprise GitLab relay (cloud only). Omitted unless the user
   // explicitly opted in from the home launcher.
   gitlabBroker?: GitLabBrokerSelection;
+  // Cyber only: the verified domain a security test is for, or the finding
+  // an agent is to fix.
+  cyberDomainId?: string;
+  cyberFixFindingId?: string;
   entryPoint?: string; // analytics only; not forwarded to the service
 }
 
@@ -135,6 +139,8 @@ export const useCreateConversation = ({
         agentType,
         agentProfileId,
         gitlabBroker,
+        cyberDomainId,
+        cyberFixFindingId,
         llmProfile,
         selectedReasoningEffort,
         sandboxId,
@@ -205,6 +211,8 @@ export const useCreateConversation = ({
           ...(suppressRouterAtStart ? { suppressRouterAtStart } : {}),
           // Opt-in GitLab relay (cloud only); absent unless the user chose it.
           ...(gitlabBroker ? { gitlabBroker } : {}),
+          ...(cyberDomainId ? { cyberDomainId } : {}),
+          ...(cyberFixFindingId ? { cyberFixFindingId } : {}),
         },
       );
 

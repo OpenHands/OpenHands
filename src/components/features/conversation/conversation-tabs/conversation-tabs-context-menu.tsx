@@ -16,6 +16,7 @@ import {
   FolderKanban,
   Gauge,
   Globe,
+  List,
   ListTodo,
   Sheet,
   SquareChevronRight,
@@ -149,6 +150,13 @@ export function ConversationTabsContextMenu({
       tab: "spreadsheet",
       icon: Sheet,
       i18nKey: I18nKey.SPREADSHEET$TAB,
+    });
+  }
+  if (activeFlavorHasPanel("findings")) {
+    tabConfig.unshift({
+      tab: "findings",
+      icon: List,
+      i18nKey: I18nKey.FLAVOR$CYBER_FINDINGS,
     });
   }
 

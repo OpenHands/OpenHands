@@ -17,6 +17,9 @@ import { useTurnIntoProjectCommand } from "#/hooks/mutation/use-turn-into-projec
 import { useUnifiedAgentProfilesAvailability } from "#/hooks/use-agent-profile-availability";
 import { useCanManageOrgProfiles } from "#/hooks/use-can-manage-org-profiles";
 import { useSidebarStore } from "#/stores/sidebar-store";
+import { getFlavorEntryPath } from "#/flavors/last-location";
+import { FLAVORS, getActiveFlavor } from "#/flavors/registry";
+import { useEnabledFlavors } from "#/hooks/query/use-enabled-flavors";
 import { cn } from "#/utils/utils";
 import { buildAgentCanvasPath } from "#/utils/base-path";
 import {
@@ -129,6 +132,28 @@ function CommandMenuDialog() {
     canManageOrgProfiles &&
     (backend.kind === "local" || (backend.kind === "cloud" && !!orgId));
 
+  // Inside a flavor the menu can switch to the others, like the switcher
+  // beside the logo. Code and the build's own path have neither.
+  const activeFlavor = getActiveFlavor();
+  const enabledFlavors = useEnabledFlavors().data;
+  const flavorSwitches = React.useMemo(
+    () =>
+      activeFlavor?.conversationFlavor
+        ? FLAVORS.filter(
+            (flavor) =>
+              flavor.id !== activeFlavor.id &&
+              enabledFlavors?.includes(flavor.id),
+          ).map((flavor) => ({
+            id: flavor.id,
+            title: `${t(I18nKey.FLAVOR$SWITCH_TO)} ${t(flavor.nameKey)}`,
+            description: t(flavor.descriptionKey),
+            icon: <flavor.icon size={18} />,
+            perform: () => window.location.assign(getFlavorEntryPath(flavor)),
+          }))
+        : [],
+    [activeFlavor, enabledFlavors, t],
+  );
+
   const items = React.useMemo(
     () =>
       createCommandMenuItems({
@@ -138,8 +163,10 @@ function CommandMenuDialog() {
         turnIntoProject,
         agentProfilesAvailable,
         providerConnectionsAvailable,
+        flavorSwitches,
       }),
     [
+      flavorSwitches,
       agentProfilesAvailable,
       backend.kind,
       isSidebarRailHidden,

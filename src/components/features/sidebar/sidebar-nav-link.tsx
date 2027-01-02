@@ -63,6 +63,8 @@ interface SidebarNavLinkProps {
   pinAction?: SidebarNavLinkPinAction;
   /** Always-visible "+" action; rendered only when the sidebar is expanded. */
   addAction?: SidebarNavLinkAddAction;
+  /** A count at the end of the row; rendered only when the sidebar is expanded. */
+  badge?: { count: number; label: string };
 }
 
 export function SidebarNavLink({
@@ -79,6 +81,7 @@ export function SidebarNavLink({
   forceInactive = false,
   pinAction,
   addAction,
+  badge,
 }: SidebarNavLinkProps) {
   const { currentPath } = useNavigation();
   const active =
@@ -129,6 +132,15 @@ export function SidebarNavLink({
         )
       ) : null}
       <span className={sidebarNavLabelClassName(collapsed)}>{label}</span>
+      {badge && !collapsed ? (
+        <span
+          data-testid={testId ? `${testId}-badge` : undefined}
+          aria-label={badge.label}
+          className="ml-auto shrink-0 rounded-full bg-tertiary px-1.5 text-xs text-muted"
+        >
+          {badge.count}
+        </span>
+      ) : null}
     </NavigationLink>
   );
 

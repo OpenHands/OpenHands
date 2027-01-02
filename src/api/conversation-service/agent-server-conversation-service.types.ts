@@ -137,6 +137,10 @@ export interface AppConversationStartRequest {
   // older servers receive the unchanged payload. The connection rides
   // the existing `git_provider_id` field above.
   gitlab_broker?: GitLabBrokerRequest | null;
+  // Cyber only, and only from its own screens: the verified domain a security
+  // test is for, or the finding an agent is to fix. The server checks both.
+  cyber_domain_id?: string;
+  cyber_fix_finding_id?: string;
 }
 
 /** Access level requested for a GitLab relay (broker) launch. */

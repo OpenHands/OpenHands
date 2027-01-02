@@ -57,6 +57,9 @@ export default [
       "routes/shared-conversation.tsx",
     ),
     // Unknown URLs (including /settings/<x>) render inside the app shell.
+    // Pages of the Cyber flavor; they answer "not found" at any other mount.
+    route("domains", "routes/cyber-domains.tsx"),
+    route("findings", "routes/cyber-findings.tsx"),
     route("*", "routes/not-found.tsx"),
   ]),
 ] satisfies RouteConfig;
