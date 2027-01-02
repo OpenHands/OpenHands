@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   INVALID_SHARED_DEFAULTS_CODE,
@@ -35,5 +37,66 @@ describe("formatStartupFailureSummary", () => {
     expect(formatStartupFailureSummary(genericErr)).toBe(
       genericErr.message + STARTUP_PORTS_HINT,
     );
+  });
+
+  describe("when a write fails because the disk is full", () => {
+    const stateDir = join(tmpdir(), "missing-openhands-home", "agent-canvas");
+    const diskFullError = Object.assign(
+      new Error(`ENOSPC: no space left on device, mkdir '${stateDir}'`),
+      { code: "ENOSPC", syscall: "mkdir", path: stateDir },
+    );
+    const portsAdvice = STARTUP_PORTS_HINT.trim();
+
+    it("reports free space with no free inodes on the disk of the nearest existing directory", () => {
+      const measured = [];
+      const readDisk = (dir) => {
+        measured.push(dir);
+        return { bsize: 4096, bavail: 131072, files: 65536, ffree: 0 };
+      };
+
+      const summary = formatStartupFailureSummary(diskFullError, readDisk);
+
+      expect(measured).toEqual([tmpdir()]);
+      expect(summary.startsWith(diskFullError.message)).toBe(true);
+      expect(summary).toContain(`${tmpdir()} has 512 MB free`);
+      expect(summary).toMatch(/no free inodes/);
+      expect(summary).not.toContain(portsAdvice);
+    });
+
+    it("says less than 1 MB when only a few blocks are free", () => {
+      const readDisk = () => ({
+        bsize: 4096,
+        bavail: 1,
+        files: 65536,
+        ffree: 0,
+      });
+
+      const summary = formatStartupFailureSummary(diskFullError, readDisk);
+
+      expect(summary).toContain(`${tmpdir()} has less than 1 MB free`);
+      expect(summary).toMatch(/no free inodes/);
+    });
+
+    it("reports a disk that has no free space", () => {
+      const readDisk = () => ({ bsize: 4096, bavail: 0, files: 0, ffree: 0 });
+
+      const summary = formatStartupFailureSummary(diskFullError, readDisk);
+
+      expect(summary).toContain(`${tmpdir()} has no free space`);
+      expect(summary).not.toMatch(/inodes/);
+      expect(summary).not.toContain(portsAdvice);
+    });
+
+    it("still points at the disk when it cannot be measured", () => {
+      const readDisk = () => {
+        throw new Error("statfs failed");
+      };
+
+      const summary = formatStartupFailureSummary(diskFullError, readDisk);
+
+      expect(summary.startsWith(diskFullError.message)).toBe(true);
+      expect(summary).toMatch(/free up space/i);
+      expect(summary).not.toContain(portsAdvice);
+    });
   });
 });
