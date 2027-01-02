@@ -26,12 +26,15 @@ export function absoluteWorkspacePath(root: string, path: string): string {
 }
 
 /**
- * Fetch a spreadsheet from the conversation's sandbox and read it. Reading
- * happens in a web worker, which also reports the cells that changed since it
- * last read the same file.
+ * Fetch a spreadsheet from the conversation's sandbox and read it, in a web
+ * worker. `shown` is what the panel shows of this file now, if anything: the
+ * result marks the cells that changed since then. A reload that changed
+ * nothing keeps the marks of the last one that did, so they stay until the
+ * file changes again.
  */
 export async function loadSpreadsheet(
   source: SpreadsheetSource,
+  shown: ParsedSpreadsheet | null,
 ): Promise<ParsedSpreadsheet> {
   const file = await downloadWorkspaceFile({
     conversationId: source.conversationId,
@@ -41,9 +44,13 @@ export async function loadSpreadsheet(
   });
   if (file.size > MAX_SPREADSHEET_BYTES) throw new SpreadsheetTooLargeError();
 
-  return parseInWorker(
+  const parsed = await parseInWorker(
     `${source.conversationId}:${source.path}`,
     source.path,
     await file.arrayBuffer(),
+    shown?.version ?? null,
   );
+  return shown && Object.keys(parsed.changed).length === 0
+    ? { ...parsed, changed: shown.changed }
+    : parsed;
 }

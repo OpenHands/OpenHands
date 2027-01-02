@@ -90,6 +90,40 @@ describe("SpreadsheetView", () => {
     );
   });
 
+  it("says so when a formula has no result stored in the file", () => {
+    renderView({
+      workbook: {
+        sheets: [
+          {
+            name: "Expenses",
+            rowCount: 1,
+            columnCount: 1,
+            truncated: false,
+            cells: {
+              0: {
+                0: {
+                  text: "=SUM(B3:D3)",
+                  formula: "SUM(B3:D3)",
+                  unresolved: true,
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+
+    expect(
+      screen.getByRole("gridcell", { name: "=SUM(B3:D3)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("spreadsheet-cell-formula")).toHaveTextContent(
+      "=SUM(B3:D3)",
+    );
+    expect(screen.getByTestId("spreadsheet-cell-value")).toHaveTextContent(
+      "SPREADSHEET$NO_RESULT",
+    );
+  });
+
   it("moves the selected cell with the arrow keys", async () => {
     const user = userEvent.setup();
     renderView();

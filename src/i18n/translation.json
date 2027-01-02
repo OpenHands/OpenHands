@@ -55438,5 +55438,23 @@
     "uk": "Порожня",
     "ca": "Buida",
     "id": "Kosong"
+  },
+  "SPREADSHEET$NO_RESULT": {
+    "en": "Not calculated yet",
+    "ja": "まだ計算されていません",
+    "zh-CN": "尚未计算",
+    "zh-TW": "尚未計算",
+    "ko-KR": "아직 계산되지 않음",
+    "no": "Ikke beregnet ennå",
+    "it": "Non ancora calcolato",
+    "pt": "Ainda não calculado",
+    "es": "Aún no calculado",
+    "ar": "لم يُحسب بعد",
+    "fr": "Pas encore calculé",
+    "tr": "Henüz hesaplanmadı",
+    "de": "Noch nicht berechnet",
+    "uk": "Ще не обчислено",
+    "ca": "Encara no calculat",
+    "id": "Belum dihitung"
   }
 }

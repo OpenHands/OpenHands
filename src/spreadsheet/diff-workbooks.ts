@@ -10,7 +10,11 @@ function sameCell(
   before: SpreadsheetCell | undefined,
   after: SpreadsheetCell | undefined,
 ): boolean {
-  return before?.text === after?.text && before?.formula === after?.formula;
+  if (before?.formula !== after?.formula) return false;
+  // A formula that only lost or regained its stored result was not edited:
+  // tools that rewrite a file without calculating drop every result.
+  if (after?.formula && (before?.unresolved || after.unresolved)) return true;
+  return before?.text === after?.text;
 }
 
 function changedInSheet(

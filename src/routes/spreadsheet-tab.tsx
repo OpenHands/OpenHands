@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { Sheet } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { downloadWorkspaceFile } from "#/api/workspace-file-download.api";
 import { ConversationTabEmptyState } from "#/components/features/conversation/conversation-tab-empty-state";
@@ -14,6 +14,7 @@ import {
 } from "#/hooks/query/use-spreadsheet-workbook";
 import { useWorkspaceFiles } from "#/hooks/query/use-workspace-files";
 import { useAutoRefreshFilesOnEdit } from "#/hooks/use-auto-refresh-files-on-edit";
+import { useRefreshFilesOnUserMessage } from "#/hooks/use-refresh-files-on-user-message";
 import { useRuntimeIsReady } from "#/hooks/use-runtime-is-ready";
 import { useSpreadsheetSelection } from "#/hooks/use-spreadsheet-selection";
 import { I18nKey } from "#/i18n/declaration";
@@ -23,46 +24,8 @@ import {
 } from "#/spreadsheet/load-spreadsheet";
 import { sortSpreadsheetPaths } from "#/spreadsheet/pick-spreadsheet";
 import { isSpreadsheetPath } from "#/spreadsheet/spreadsheet-path";
-import type { ChangedCells } from "#/spreadsheet/types";
 import { displayErrorToast } from "#/utils/custom-toast-handlers";
 import { downloadBlob } from "#/utils/utils";
-
-const NO_CHANGES: ChangedCells = {};
-
-interface ShownChanges {
-  path: string | null;
-  /** The read these were taken from, to notice the next one. */
-  from: ChangedCells | null;
-  changed: ChangedCells;
-}
-
-/**
- * The cells to mark as changed by the agent. A reload that changed nothing
- * keeps the marks of the last one that did, so they stay until the file
- * changes again or another file is opened.
- */
-function useShownChanges(
-  path: string | null,
-  latest: ChangedCells | undefined,
-): ChangedCells {
-  const [shown, setShown] = useState<ShownChanges>({
-    path: null,
-    from: null,
-    changed: NO_CHANGES,
-  });
-
-  if (shown.path !== path) {
-    setShown({ path, from: latest ?? null, changed: latest ?? NO_CHANGES });
-  } else if (latest && latest !== shown.from) {
-    setShown({
-      path,
-      from: latest,
-      changed: Object.keys(latest).length > 0 ? latest : shown.changed,
-    });
-  }
-
-  return shown.changed;
-}
 
 /**
  * The Spreadsheet tab of a conversation's right panel: the newest spreadsheet
@@ -71,6 +34,7 @@ function useShownChanges(
 export default function SpreadsheetTab() {
   const { t } = useTranslation("openhands");
   useAutoRefreshFilesOnEdit();
+  useRefreshFilesOnUserMessage();
 
   const runtimeIsReady = useRuntimeIsReady();
   const workspace = useSpreadsheetWorkspace();
@@ -87,7 +51,6 @@ export default function SpreadsheetTab() {
     paths,
   );
   const workbookQuery = useSpreadsheetWorkbook(path);
-  const changed = useShownChanges(path, workbookQuery.data?.changed);
 
   const download = useMutation({
     mutationFn: async (file: string) => {
@@ -142,7 +105,7 @@ export default function SpreadsheetTab() {
         paths={paths}
         onSelectPath={selectPath}
         workbook={workbookQuery.data.workbook}
-        changed={changed}
+        changed={workbookQuery.data.changed}
         onDownload={() => download.mutate(path)}
         isDownloading={download.isPending}
       />

@@ -1,5 +1,5 @@
-import { diffWorkbooks } from "./diff-workbooks";
 import { parseSpreadsheet } from "./parse-spreadsheet";
+import { createVersionStore } from "./spreadsheet-versions";
 import type { ChangedCells, SpreadsheetWorkbook } from "./types";
 
 export interface ParseRequest {
@@ -8,14 +8,20 @@ export interface ParseRequest {
   key: string;
   path: string;
   bytes: ArrayBuffer;
+  /** The version of this file the page is showing, if it shows one. */
+  since: number | null;
 }
 
 export type ParseResponse =
-  | { id: number; workbook: SpreadsheetWorkbook; changed: ChangedCells }
+  | {
+      id: number;
+      workbook: SpreadsheetWorkbook;
+      changed: ChangedCells;
+      version: number;
+    }
   | { id: number; error: string };
 
-// The version of each file as last read here, to tell what changed since.
-const lastRead = new Map<string, SpreadsheetWorkbook>();
+const versions = createVersionStore();
 
 // Only what this file uses of the worker's global scope. Pulling in the
 // "webworker" type library instead would change the page's own global types.
@@ -27,16 +33,11 @@ interface WorkerScope {
 const scope = globalThis as unknown as WorkerScope;
 
 scope.onmessage = async (event: MessageEvent<ParseRequest>) => {
-  const { id, key, path, bytes } = event.data;
+  const { id, key, path, bytes, since } = event.data;
   let response: ParseResponse;
   try {
     const workbook = await parseSpreadsheet(path, bytes);
-    response = {
-      id,
-      workbook,
-      changed: diffWorkbooks(lastRead.get(key) ?? null, workbook),
-    };
-    lastRead.set(key, workbook);
+    response = { id, workbook, ...versions.read(key, since, workbook) };
   } catch (error) {
     response = {
       id,

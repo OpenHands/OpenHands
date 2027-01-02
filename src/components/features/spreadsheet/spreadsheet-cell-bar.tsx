@@ -45,9 +45,15 @@ export function SpreadsheetCellBar({
         className="min-w-0 flex-1 truncate text-contrast"
         data-testid="spreadsheet-cell-value"
       >
-        {cell?.text || (
+        {cell?.text && !cell.unresolved ? (
+          cell.text
+        ) : (
           <span className="text-muted">
-            {t(I18nKey.SPREADSHEET$EMPTY_CELL)}
+            {t(
+              cell?.unresolved
+                ? I18nKey.SPREADSHEET$NO_RESULT
+                : I18nKey.SPREADSHEET$EMPTY_CELL,
+            )}
           </span>
         )}
       </span>

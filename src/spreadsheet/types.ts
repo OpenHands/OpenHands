@@ -6,6 +6,11 @@ export interface SpreadsheetCell {
   formula?: string;
   /** Numbers, dates and booleans: shown right-aligned, as spreadsheets do. */
   numeric?: true;
+  /**
+   * The file stores no result for this formula, so `text` is the formula
+   * itself. Files rewritten by a tool that does not calculate look like this.
+   */
+  unresolved?: true;
 }
 
 export interface SpreadsheetSheet {

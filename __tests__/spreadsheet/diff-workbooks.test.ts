@@ -57,6 +57,53 @@ describe("diffWorkbooks", () => {
     expect(changed).toEqual({ Notes: ["0:0", "1:0"] });
   });
 
+  it("does not count a formula that only lost its stored result", () => {
+    // Arrange: a tool rewrote the file without calculating, so the total's
+    // result is gone although nobody edited the total.
+    const before: SpreadsheetWorkbook = {
+      sheets: [
+        {
+          name: "Expenses",
+          rowCount: 1,
+          columnCount: 2,
+          truncated: false,
+          cells: {
+            6: {
+              3: { text: "$2,200", numeric: true },
+              4: { text: "$13,250", formula: "SUM(B7:D7)", numeric: true },
+            },
+          },
+        },
+      ],
+    };
+    const after: SpreadsheetWorkbook = {
+      sheets: [
+        {
+          name: "Expenses",
+          rowCount: 1,
+          columnCount: 2,
+          truncated: false,
+          cells: {
+            6: {
+              3: { text: "$2,600", numeric: true },
+              4: {
+                text: "=SUM(B7:D7)",
+                formula: "SUM(B7:D7)",
+                unresolved: true,
+              },
+            },
+          },
+        },
+      ],
+    };
+
+    // Act
+    const changed = diffWorkbooks(before, after);
+
+    // Assert
+    expect(changed).toEqual({ Expenses: ["6:3"] });
+  });
+
   it("reports nothing when there is no earlier version to compare with", () => {
     expect(
       diffWorkbooks(null, workbook({ Summary: { 0: { 0: "Total" } } })),

@@ -3,8 +3,10 @@ import type { ChangedCells, SpreadsheetWorkbook } from "./types";
 
 export interface ParsedSpreadsheet {
   workbook: SpreadsheetWorkbook;
-  /** Cells that differ from the version of this file read just before. */
+  /** Cells that differ from the version that was being shown. */
   changed: ChangedCells;
+  /** Names this read, to ask later what changed since it. */
+  version: number;
 }
 
 interface Pending {
@@ -43,18 +45,20 @@ function getWorker(): Worker {
 
 /**
  * Read a spreadsheet file off the main thread, so a large file does not
- * freeze the page. `key` identifies the file across calls: the worker keeps
- * the last version it read under it and reports the cells changed since.
+ * freeze the page. `key` identifies the file across calls, and `since` is the
+ * version of it being shown (from an earlier result), or null: the result
+ * reports the cells that changed since that version.
  */
 export function parseInWorker(
   key: string,
   path: string,
   bytes: ArrayBuffer,
+  since: number | null,
 ): Promise<ParsedSpreadsheet> {
   return new Promise((resolve, reject) => {
     nextId += 1;
     pending.set(nextId, { resolve, reject });
-    const request: ParseRequest = { id: nextId, key, path, bytes };
+    const request: ParseRequest = { id: nextId, key, path, bytes, since };
     getWorker().postMessage(request, [bytes]);
   });
 }

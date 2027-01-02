@@ -84,6 +84,26 @@ describe("parseSpreadsheet with an .xlsx file", () => {
     });
   });
 
+  it("shows the formula itself where the file stores no result for it", async () => {
+    // Arrange: what a file looks like after a tool rewrote it without
+    // calculating, which is how agents usually edit spreadsheets.
+    const bytes = await xlsxBytes((workbook) => {
+      const sheet = workbook.addWorksheet("Expenses");
+      sheet.getCell("B3").value = 15200;
+      sheet.getCell("E3").value = { formula: "SUM(B3:D3)" };
+    });
+
+    // Act
+    const workbook = await parseSpreadsheet("Q4-budget.xlsx", bytes);
+
+    // Assert
+    expect(workbook.sheets[0].cells[2][4]).toEqual({
+      text: "=SUM(B3:D3)",
+      formula: "SUM(B3:D3)",
+      unresolved: true,
+    });
+  });
+
   it("lists the sheets in the file's order and leaves out hidden ones", async () => {
     // Arrange
     const bytes = await xlsxBytes((workbook) => {

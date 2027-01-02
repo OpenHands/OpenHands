@@ -30,6 +30,10 @@ function toCell(cell: ExcelJS.Cell): SpreadsheetCell | null {
 
   let text: string;
   let numeric = false;
+  if (formula && (value === null || value === undefined)) {
+    // Better the formula than an empty cell where a total should be.
+    return { text: `=${formula}`, formula, unresolved: true };
+  }
   if (value === null || value === undefined) {
     text = "";
   } else if (

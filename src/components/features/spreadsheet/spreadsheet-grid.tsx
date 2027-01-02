@@ -119,7 +119,8 @@ export function SpreadsheetGrid({
       aria-activedescendant={cellId(selected.row, selected.column)}
       onKeyDown={handleKeyDown}
       data-testid="spreadsheet-grid"
-      className="absolute inset-0 overflow-auto bg-surface text-xs text-contrast focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+      // Focus shows on the selected cell, which is where the keyboard acts.
+      className="group absolute inset-0 overflow-auto bg-surface text-xs text-contrast outline-none"
     >
       <div
         className="relative h-(--grid-height) w-(--grid-width)"
@@ -193,9 +194,10 @@ export function SpreadsheetGrid({
                   className={cn(
                     "absolute top-0 left-(--cell-left) h-7 w-(--cell-width) cursor-cell truncate border-b border-r border-border-subtle px-2 leading-7",
                     cell?.numeric && "text-right tabular-nums",
+                    cell?.unresolved && "text-muted",
                     isChanged && "bg-warning-soft text-warning-soft-foreground",
                     isSelected &&
-                      "z-1 outline-2 -outline-offset-2 outline-focus",
+                      "z-1 outline-2 -outline-offset-2 outline-border group-focus:outline-focus",
                   )}
                   style={
                     {
