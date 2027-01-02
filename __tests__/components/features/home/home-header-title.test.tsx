@@ -14,4 +14,25 @@ describe("HomeHeaderTitle", () => {
       "HOME$ENGINEERING_TASKS_SUBHEADER",
     );
   });
+
+  it("shows the flavor's own title and subtitle under its mount", () => {
+    const globals = window as unknown as Record<string, unknown>;
+    globals.__AGENT_CANVAS_MOUNT__ = "/cyber";
+
+    try {
+      renderWithProviders(<HomeHeaderTitle />);
+
+      expect(
+        screen.getByRole("heading", {
+          level: 1,
+          name: "FLAVOR$CYBER_HOME_TITLE",
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("home-header-subtitle")).toHaveTextContent(
+        "FLAVOR$CYBER_HOME_SUBTITLE",
+      );
+    } finally {
+      delete globals.__AGENT_CANVAS_MOUNT__;
+    }
+  });
 });

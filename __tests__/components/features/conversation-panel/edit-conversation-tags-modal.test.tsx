@@ -86,6 +86,21 @@ describe("EditConversationTagsModal", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("offers no row for the flavor tag the server sets", () => {
+    renderWithProviders(
+      <EditConversationTagsModal
+        tags={{ owner: "alice", openhandsflavor: "cyber" }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("edit-tag-row-owner")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("edit-tag-row-openhandsflavor"),
+    ).not.toBeInTheDocument();
+  });
+
   it("adds a new tag and confirms with the merged map preserving reserved tags", async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();

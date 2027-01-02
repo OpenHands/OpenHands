@@ -262,6 +262,24 @@ describe("static-server.mjs", () => {
       expect(config.basePath).toBe("/");
     });
 
+    it("serves no extra mounts unless asked", () => {
+      expect(parseArgs([]).extraMounts).toEqual([]);
+    });
+
+    it("collects and normalizes repeated --extra-mount values", () => {
+      const config = parseArgs([
+        "--extra-mount",
+        "code/",
+        "--extra-mount",
+        "/finance",
+      ]);
+      expect(config.extraMounts).toEqual(["/code", "/finance"]);
+    });
+
+    it("rejects an extra mount that would claim every path", () => {
+      expect(() => parseArgs(["--extra-mount", "/"])).toThrow(/--extra-mount/);
+    });
+
     it("parses --runtime-services-info", () => {
       const json = '{"mode":"docker"}';
       const config = parseArgs(["--runtime-services-info", json]);
@@ -1082,6 +1100,81 @@ describe("static-server.mjs", () => {
       });
 
       expect(response.status).toBe(404);
+    });
+  });
+
+  describe("extra mounts", () => {
+    function makeBuildDir() {
+      const buildDir = mkdtempSync(path.join(tmpdir(), "agent-canvas-build-"));
+      tempDirs.push(buildDir);
+      mkdirSync(path.join(buildDir, "assets"));
+      writeFileSync(
+        path.join(buildDir, "index.html"),
+        "<html><head></head><body>app</body></html>",
+      );
+      writeFileSync(
+        path.join(buildDir, "assets", "entry.client-test.js"),
+        "export const loaded = true;\n",
+      );
+      return buildDir;
+    }
+
+    it("serves the same app under an extra mount and tells the page which one", async () => {
+      const origin = await startServer(makeBuildDir(), {
+        basePath: "/canvas",
+        extraMounts: ["/code"],
+      });
+
+      const response = await fetch(`${origin}/code/conversations/abc`);
+      const body = await response.text();
+
+      expect(response.status).toBe(200);
+      expect(body).toContain('window.__AGENT_CANVAS_MOUNT__="/code"');
+    });
+
+    it("serves static files from underneath an extra mount", async () => {
+      const origin = await startServer(makeBuildDir(), {
+        basePath: "/canvas",
+        extraMounts: ["/code"],
+      });
+
+      const response = await fetch(
+        `${origin}/code/assets/entry.client-test.js`,
+      );
+
+      expect(response.status).toBe(200);
+      await expect(response.text()).resolves.toContain("loaded = true");
+    });
+
+    it("answers the base path exactly as it does without extra mounts", async () => {
+      const buildDir = makeBuildDir();
+      const plain = await startServer(buildDir, { basePath: "/canvas" });
+      const withMounts = await startServer(buildDir, {
+        basePath: "/canvas",
+        extraMounts: ["/code"],
+      });
+
+      const [before, after] = await Promise.all(
+        [plain, withMounts].map(async (origin) =>
+          (await fetch(`${origin}/canvas/conversations/abc`)).text(),
+        ),
+      );
+
+      expect(after).toBe(before);
+    });
+
+    it("does not claim a path that only starts with a mount's name", async () => {
+      const origin = await startServer(makeBuildDir(), {
+        basePath: "/canvas",
+        extraMounts: ["/code"],
+      });
+
+      const response = await fetch(`${origin}/codex/settings`, {
+        redirect: "manual",
+      });
+
+      expect(response.status).toBe(308);
+      expect(response.headers.get("location")).toBe("/canvas/codex/settings");
     });
   });
 

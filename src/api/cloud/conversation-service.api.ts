@@ -19,6 +19,7 @@ import { isConversationTagPatchApplied } from "../agent-server-adapter";
 import { createCloudClient } from "./client";
 import { recordOrganizationSuspension } from "./organization-suspension-store";
 import { callCloudProxy } from "./proxy";
+import { getActiveConversationFlavor } from "#/flavors/registry";
 
 /**
  * Connect Repo saves the selection on the server
@@ -54,6 +55,20 @@ function overlayStoredRepoSelection(
     selected_workspace:
       conversation.selected_workspace ?? stored.selected_workspace ?? null,
   };
+}
+
+/**
+ * A conversation belongs to one flavor, and each flavor's path shows only its
+ * own. Anything else is treated as not found, so a flavored conversation
+ * cannot be opened in the general app (or the other way round) by its link.
+ */
+function onlyOfActiveFlavor(
+  conversation: AppConversation | null,
+): AppConversation | null {
+  if (!conversation) return null;
+  return (conversation.flavor ?? null) === getActiveConversationFlavor()
+    ? conversation
+    : null;
 }
 
 function getActiveCloudBackend(): Backend {
@@ -103,6 +118,9 @@ export async function searchCloudConversations(
   params.set("limit", String(limit));
   if (pageId) params.set("page_id", pageId);
   params.set("sort_order", "UPDATED_AT_DESC");
+  // Without this the server lists only conversations that have no flavor.
+  const flavor = getActiveConversationFlavor();
+  if (flavor) params.set("flavor__eq", flavor);
 
   const data = await callCloudProxy<{
     items: AppConversation[];
@@ -139,7 +157,7 @@ export async function batchGetCloudConversations(
     path: `/api/v1/app-conversations?${params.toString()}`,
     ...(scope ? { orgId: scope.orgId } : {}),
   });
-  return (data ?? []).map(overlayStoredRepoSelection);
+  return (data ?? []).map(overlayStoredRepoSelection).map(onlyOfActiveFlavor);
 }
 
 /**
@@ -165,11 +183,15 @@ export async function createCloudAppConversation(
   backendOverride?: Backend,
 ): Promise<AppConversationStartTask> {
   const backend = backendOverride ?? getActiveCloudBackend();
+  const flavor = getActiveConversationFlavor();
   const data = await callCloudProxy<AppConversationStartTask>({
     backend,
     method: "POST",
     path: "/api/v1/app-conversations",
-    body: request as unknown as Record<string, unknown>,
+    body: (flavor ? { ...request, flavor } : request) as unknown as Record<
+      string,
+      unknown
+    >,
     headers: AGENT_CANVAS_CLIENT_HEADERS,
   });
   return data;

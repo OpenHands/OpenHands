@@ -3,7 +3,7 @@ import { useConversationWorkspace } from "#/hooks/query/use-conversation-workspa
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
-import { Puzzle } from "lucide-react";
+import { Lock, Puzzle } from "lucide-react";
 import { ConversationStartupProgress } from "#/components/features/chat/conversation-startup-progress";
 import { CustomChatInput } from "#/components/features/chat/custom-chat-input";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -78,6 +78,7 @@ import { writeHomeRecommendedAutomationsDismissed } from "./home-recommended-aut
 import { PinnedAutomationsDashboard } from "./featured-automations/pinned-automations-dashboard";
 import { RunningAutomationsList } from "./featured-automations/running-automations-list";
 import { HomeHeaderTitle } from "./home-header/home-header-title";
+import { getActiveFlavor } from "#/flavors/registry";
 import {
   HomeLauncherModeToggle,
   type HomeLauncherMode,
@@ -172,6 +173,15 @@ export function HomeChatLauncher() {
   const [launcherMode, setLauncherMode] = useState<HomeLauncherMode>("code");
   const displayedLauncherMode = launcherMode;
   const isAutomateMode = launcherMode === "automate";
+  // A flavor has its own home: its own words, no Code or Automate choice, and
+  // no automation suggestions. Cyber stays locked until a domain is verified.
+  const flavorHome = getActiveFlavor()?.home;
+  const isFlavorLocked = Boolean(flavorHome?.lockedKey);
+  const flavorPlaceholderKey =
+    flavorHome?.lockedKey ?? flavorHome?.placeholderKey;
+  const generalPlaceholder = isAutomateMode
+    ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
+    : t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD);
   const handleLauncherModeChange = setLauncherMode;
   const isMountedRef = useRef(true);
 
@@ -785,20 +795,27 @@ export function HomeChatLauncher() {
           <HomeHeaderTitle />
         </div>
 
-        <div
-          className={cn("flex w-full justify-center", activeLaunch && "hidden")}
-        >
-          <HomeLauncherModeToggle
-            mode={displayedLauncherMode}
-            onChange={handleLauncherModeChange}
-          />
-        </div>
+        {flavorHome ? null : (
+          <div
+            className={cn(
+              "flex w-full justify-center",
+              activeLaunch && "hidden",
+            )}
+          >
+            <HomeLauncherModeToggle
+              mode={displayedLauncherMode}
+              onChange={handleLauncherModeChange}
+            />
+          </div>
+        )}
 
         <div className="w-full">
           <CustomChatInput
             onSubmit={handleSubmitWithModelGuard}
             onFilesPaste={handleUpload}
-            disabled={isCreating || llmBlocked || !!activeLaunch}
+            disabled={
+              isCreating || llmBlocked || !!activeLaunch || isFlavorLocked
+            }
             // Same gates as the former Plugins chip, so Plugins stays
             // reachable while a missing model config blocks sending.
             plusMenuActions={
@@ -815,12 +832,21 @@ export function HomeChatLauncher() {
             }
             showModelSelector
             placeholder={
-              isAutomateMode
-                ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
-                : t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD)
+              flavorPlaceholderKey
+                ? t(flavorPlaceholderKey)
+                : generalPlaceholder
             }
           />
         </div>
+        {flavorHome?.lockedHintKey ? (
+          <p
+            data-testid="flavor-home-locked-hint"
+            className="flex items-center gap-1.5 text-xs text-muted"
+          >
+            <Lock className="size-3.5 shrink-0" aria-hidden />
+            {t(flavorHome.lockedHintKey)}
+          </p>
+        ) : null}
 
         {!activeLaunch && isolated && (
           <p role="status" className="text-xs text-text-secondary">
@@ -929,23 +955,25 @@ export function HomeChatLauncher() {
             />
           )}
 
-        <div
-          className={cn(
-            "mt-8 flex w-full flex-col gap-8",
-            activeLaunch && "hidden",
-          )}
-        >
-          {/* @spec HL-002 — Only Home's rail is dismissible; dismissal unmounts it, inset included */}
-          {!isRecommendedAutomationsDismissed && (
-            <RecommendedAutomationsLauncher
-              variant="rail"
-              dismissible
-              onDismiss={() => writeHomeRecommendedAutomationsDismissed(true)}
-            />
-          )}
-          <PinnedAutomationsDashboard />
-          <RunningAutomationsList />
-        </div>
+        {flavorHome ? null : (
+          <div
+            className={cn(
+              "mt-8 flex w-full flex-col gap-8",
+              activeLaunch && "hidden",
+            )}
+          >
+            {/* @spec HL-002 — Only Home's rail is dismissible; dismissal unmounts it, inset included */}
+            {!isRecommendedAutomationsDismissed && (
+              <RecommendedAutomationsLauncher
+                variant="rail"
+                dismissible
+                onDismiss={() => writeHomeRecommendedAutomationsDismissed(true)}
+              />
+            )}
+            <PinnedAutomationsDashboard />
+            <RunningAutomationsList />
+          </div>
+        )}
       </div>
 
       {isLocal ? (

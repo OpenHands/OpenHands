@@ -1,4 +1,5 @@
 const BASE_PATH_WINDOW_KEY = "__AGENT_CANVAS_BASE_PATH__";
+const MOUNT_WINDOW_KEY = "__AGENT_CANVAS_MOUNT__";
 
 function normalizeBasePath(value?: string | null): string {
   const raw = value?.trim();
@@ -8,7 +9,22 @@ function normalizeBasePath(value?: string | null): string {
   return withLeadingSlash.replace(/\/+$/, "");
 }
 
-export function getAgentCanvasBasePath(): string {
+/**
+ * The path the server says this page was opened at, when one build is served
+ * at several paths (`static-server.mjs --extra-mount`). Empty for the build's
+ * own base path.
+ */
+export function getAgentCanvasRuntimeMount(): string {
+  if (typeof window === "undefined") return "";
+
+  const mount = (window as unknown as Record<string, unknown>)[
+    MOUNT_WINDOW_KEY
+  ];
+  return typeof mount === "string" ? normalizeBasePath(mount) : "";
+}
+
+/** The path the build itself lives under, whatever mount the page is at. */
+function getAgentCanvasBuildBasePath(): string {
   const envPath = normalizeBasePath(import.meta.env.VITE_BASE_PATH);
   if (envPath) return envPath;
 
@@ -22,6 +38,10 @@ export function getAgentCanvasBasePath(): string {
   }
 
   return "";
+}
+
+export function getAgentCanvasBasePath(): string {
+  return getAgentCanvasRuntimeMount() || getAgentCanvasBuildBasePath();
 }
 
 /**
@@ -45,11 +65,23 @@ function hasOwnOrigin(path: string): boolean {
 export function buildAgentCanvasPath(path: string): string {
   if (hasOwnOrigin(path)) return path;
 
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const basePath = getAgentCanvasBasePath();
-  if (!basePath) return normalizedPath;
+  return joinBasePath(getAgentCanvasBasePath(), path);
+}
 
-  return `${basePath}${normalizedPath}`;
+/**
+ * Prefix the path of a file that ships with the build, such as the favicon.
+ *
+ * The page head is rendered at build time, so these links must come out the
+ * same under every mount; the server serves the files at the build's own path
+ * wherever the page was opened.
+ */
+export function buildAgentCanvasBuildPath(path: string): string {
+  return joinBasePath(getAgentCanvasBuildBasePath(), path);
+}
+
+function joinBasePath(basePath: string, path: string): string {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return basePath ? `${basePath}${normalizedPath}` : normalizedPath;
 }
 
 function resolveOrigin(origin?: string): string {

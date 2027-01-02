@@ -32,7 +32,10 @@ import {
   type ChildConversationTarget,
 } from "#/constants/child-conversation";
 import type { LaunchChildConversationAction } from "#/types/agent-server/core";
-import { buildAgentCanvasUrl } from "#/utils/base-path";
+import {
+  buildAgentCanvasUrl,
+  getAgentCanvasRuntimeMount,
+} from "#/utils/base-path";
 import { claimClientToolCall } from "#/utils/claim-client-tool-call";
 import { postClientToolResult } from "./client-tool-result";
 import {
@@ -46,6 +49,19 @@ const CLOUD_START_POLL_TIMEOUT_MS = 180_000;
 
 /** Cloud and self-hosted Enterprise serve Agent Canvas here; the host root is the legacy UI. */
 const CLOUD_AGENT_CANVAS_BASE_PATH = "/canvas";
+
+/**
+ * Where a Cloud child opens. When this page is itself served by that Cloud
+ * host under another mount, the child stays under the mount the user is in.
+ */
+function cloudAgentCanvasBasePath(host: string): string {
+  const mount = getAgentCanvasRuntimeMount();
+  if (!mount || typeof window === "undefined") {
+    return CLOUD_AGENT_CANVAS_BASE_PATH;
+  }
+
+  return host === window.location.origin ? mount : CLOUD_AGENT_CANVAS_BASE_PATH;
+}
 
 const LEDGER_STORAGE_KEY_PREFIX = "openhands-child-conversation-launches:";
 
@@ -449,12 +465,13 @@ async function launchCloudChild(
   }
 
   const conversationId = settled.app_conversation_id;
+  const host = backend.host.replace(/\/$/, "");
   return {
     status: "launched",
     target: "cloud",
     conversation_id: conversationId,
     url: conversationId
-      ? `${backend.host.replace(/\/$/, "")}${CLOUD_AGENT_CANVAS_BASE_PATH}/conversations/${conversationId}`
+      ? `${host}${cloudAgentCanvasBasePath(host)}/conversations/${conversationId}`
       : null,
     initial_status: settled.status,
     title: params.title,

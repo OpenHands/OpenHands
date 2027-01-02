@@ -104,6 +104,7 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
     runtimeServicesInfo: null,
     lockToCloud: null,
     basePath: "/",
+    extraMounts: [],
     vscodeBasePath: null,
     // Also settable via the --disable-telemetry flag below.
     disableTelemetry: isEnvFlagEnabled(env.AGENT_CANVAS_DISABLE_TELEMETRY),
@@ -153,6 +154,16 @@ export function parseArgs(argv = process.argv.slice(2), env = process.env) {
       case "--base-path":
         config.basePath = normalizeBasePath(argv[++i]);
         break;
+      case "--extra-mount": {
+        const mount = normalizeBasePath(argv[++i]);
+        if (mount === "/") {
+          throw new Error(
+            "--extra-mount needs a path such as /code; the root would claim every path",
+          );
+        }
+        config.extraMounts.push(mount);
+        break;
+      }
       case "--vscode-base-path": {
         const prefix = argv[++i];
         if (!prefix || !prefix.startsWith("/")) {
@@ -298,6 +309,10 @@ OPTIONS:
   --base-path <path>           Mount the SPA under <path> (default: /).
                                For example, --base-path /canvas serves
                                index.html and assets under /canvas.
+  --extra-mount <path>         Also serve the same build under <path>; may be
+                               repeated. The page is told which mount it was
+                               opened at, so its links stay under that path.
+                               Requests under --base-path are unaffected.
   --vscode-base-path <path>    Advertise to the frontend that this origin
                                serves the editor under <path>, so the editor
                                control renders here. Requires a matching
@@ -374,6 +389,12 @@ ROUTING:
  *   `window.__AGENT_CANVAS_BASE_PATH__` so runtime static assets like locale
  *   files can resolve through the same subpath as the built bundle.
  *
+ * - `mount`: set only for a request under an extra mount (`--extra-mount`),
+ *   exposed as `window.__AGENT_CANVAS_MOUNT__`. Read by
+ *   `getAgentCanvasRuntimeMount()` in `#/utils/base-path` so the router and
+ *   in-app links use the path the page was opened at instead of the one baked
+ *   into the build.
+ *
  * - `vscodeBasePath`: the prefix *this origin* serves the editor under, exposed
  *   as `window.__AGENT_CANVAS_VSCODE_BASE_PATH__`. Read by
  *   `getOriginVSCodeBasePath()` in `#/utils/vscode-origin` to decide whether the
@@ -408,6 +429,7 @@ function makeConfigInjectionScript(
   vscodeBasePath,
   disableTelemetry,
   featurePolicy,
+  mount,
 ) {
   const parts = [];
 
@@ -457,6 +479,12 @@ function makeConfigInjectionScript(
     );
   }
 
+  if (mount) {
+    parts.push(
+      `window.__AGENT_CANVAS_MOUNT__=${serializeForInlineScript(mount)};`,
+    );
+  }
+
   if (vscodeBasePath) {
     parts.push(
       `window.__AGENT_CANVAS_VSCODE_BASE_PATH__=${serializeForInlineScript(vscodeBasePath)};`,
@@ -495,6 +523,7 @@ async function serveInjectedIndexHtml(
     vscodeBasePath,
     disableTelemetry,
     featurePolicy,
+    mount,
   } = {},
 ) {
   let content;
@@ -513,6 +542,7 @@ async function serveInjectedIndexHtml(
     vscodeBasePath,
     disableTelemetry,
     featurePolicy,
+    mount,
   );
   // Inject right before </head> so the key is available before any app code runs.
   // replace() targets the first (and only) </head> in well-formed HTML.
@@ -722,6 +752,7 @@ export function startStaticServer(config) {
     featurePolicy: config.featurePolicy || null,
   };
   const basePath = injectionOpts.basePath;
+  const extraMounts = (config.extraMounts ?? []).map(normalizeBasePath);
   const rejectPrefixes = config.rejectPrefixes ?? [];
   const noReferrerPrefixes = config.noReferrerPrefixes ?? [];
   const staticMiddleware = createStaticMiddleware(dirAbs);
@@ -768,14 +799,20 @@ export function startStaticServer(config) {
       proxy.proxyHttp(req, res, backend);
       return;
     }
+    // The same build under another path: serve it exactly like the base
+    // path, and tell the page which mount it was opened at.
+    const requestPath = url.split("?")[0];
+    const mount = extraMounts.find((candidate) =>
+      isMountedPath(requestPath, candidate),
+    );
     handleStatic(
       req,
       res,
       dirAbs,
       staticMiddleware,
-      injectionOpts,
+      mount ? { ...injectionOpts, mount } : injectionOpts,
       rejectPrefixes,
-      basePath,
+      mount ?? basePath,
     ).catch((err) => {
       console.error(`Static handler error for ${req.url}:`, err);
       if (!res.headersSent) {

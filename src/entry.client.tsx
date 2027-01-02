@@ -13,14 +13,28 @@ import {
 } from "./components/providers";
 import { installMarsWebBridge } from "./api/mars/mars-web-bridge";
 import { redeemPairingLink } from "./api/mars/pairing";
-import { buildAgentCanvasPath } from "./utils/base-path";
+import {
+  buildAgentCanvasPath,
+  getAgentCanvasRuntimeMount,
+} from "./utils/base-path";
 import { waitForI18n } from "./i18n";
 import { shouldStartMockWorker } from "./mocks/should-start-mock-worker";
-import { withBasePathSlash } from "./utils/base-path-url";
+import { resolveRouterBase, withBasePathSlash } from "./utils/base-path-url";
 
 // Sign-in lands on the bare base path; the router only matches it with a
 // trailing slash, so add the slash before hydrating.
-const slashedUrl = withBasePathSlash(window.location, import.meta.env.BASE_URL);
+// One build can be served at several paths. The basename baked into the page
+// is the build's own; under another mount the router must use that mount.
+const runtimeMount = getAgentCanvasRuntimeMount();
+const routerBase = resolveRouterBase(import.meta.env.BASE_URL, runtimeMount);
+if (runtimeMount) {
+  const routerContext = (
+    window as unknown as { __reactRouterContext?: { basename?: string } }
+  ).__reactRouterContext;
+  if (routerContext) routerContext.basename = routerBase;
+}
+
+const slashedUrl = withBasePathSlash(window.location, routerBase);
 if (slashedUrl) {
   window.history.replaceState(window.history.state, "", slashedUrl);
 }
