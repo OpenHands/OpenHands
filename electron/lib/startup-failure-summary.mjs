@@ -12,6 +12,8 @@ export const STARTUP_PORTS_HINT =
 const DISK_FULL_CODE = "ENOSPC";
 
 function formatBytes(bytes) {
+  // Rounding a few free blocks down to "0 MB" would read as a full disk.
+  if (bytes > 0 && bytes < 1024 ** 2) return "less than 1 MB";
   const gigabytes = bytes / 1024 ** 3;
   return gigabytes >= 1
     ? `${gigabytes.toFixed(1)} GB`

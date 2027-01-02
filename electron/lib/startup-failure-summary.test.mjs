@@ -63,6 +63,20 @@ describe("formatStartupFailureSummary", () => {
       expect(summary).not.toContain(portsAdvice);
     });
 
+    it("says less than 1 MB when only a few blocks are free", () => {
+      const readDisk = () => ({
+        bsize: 4096,
+        bavail: 1,
+        files: 65536,
+        ffree: 0,
+      });
+
+      const summary = formatStartupFailureSummary(diskFullError, readDisk);
+
+      expect(summary).toContain(`${tmpdir()} has less than 1 MB free`);
+      expect(summary).toMatch(/no free inodes/);
+    });
+
     it("reports a disk that has no free space", () => {
       const readDisk = () => ({ bsize: 4096, bavail: 0, files: 0, ffree: 0 });
 
