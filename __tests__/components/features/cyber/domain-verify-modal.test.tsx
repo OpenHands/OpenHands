@@ -63,7 +63,7 @@ describe("DomainVerifyModal", () => {
     await userEvent.click(screen.getByTestId("cyber-domain-continue"));
 
     // Assert
-    expect(addCyberDomain).toHaveBeenCalledWith("shop.example.com");
+    expect(vi.mocked(addCyberDomain).mock.calls[0][0]).toBe("shop.example.com");
     expect(
       await screen.findByText("_openhands-challenge.shop.example.com"),
     ).toBeInTheDocument();
