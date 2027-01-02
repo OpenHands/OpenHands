@@ -16,6 +16,14 @@ import DebugStackframeDot from "#/icons/debug-stackframe-dot.svg?react";
 import { ServerStatusContextMenu } from "../controls/server-status-context-menu";
 import { ConversationName } from "./conversation-name";
 import { ConversationGitActionsToggle } from "./conversation-git-actions-toggle";
+import {
+  getActiveConversationFlavor,
+  showsRepositoryControls,
+} from "#/flavors/registry";
+import {
+  CyberRunActions,
+  CyberRunChips,
+} from "#/components/features/cyber/cyber-run-header";
 import { ConversationOverviewToggle } from "./conversation-overview-toggle";
 import { RightPanelToggle } from "./right-panel-toggle";
 import {
@@ -32,6 +40,7 @@ export function ConversationNameWithStatus() {
     conversationId ? state.launches[conversationId]?.error : undefined,
   );
   const { data: conversation } = useActiveConversation();
+  const isCyberConversation = getActiveConversationFlavor() === "cyber";
   const { curAgentState } = useAgentState();
   const { isTask, taskStatus } = useTaskPolling();
   const { mutate: pauseConversation } = useUnifiedPauseConversation();
@@ -161,9 +170,13 @@ export function ConversationNameWithStatus() {
           ) : null}
         </div>
         <ConversationName />
+        {isCyberConversation ? <CyberRunChips /> : null}
       </div>
       <div className="mr-2 flex shrink-0 items-center gap-1">
-        <ConversationGitActionsToggle />
+        {isCyberConversation ? <CyberRunActions /> : null}
+        {showsRepositoryControls(conversation?.selected_repository) ? (
+          <ConversationGitActionsToggle />
+        ) : null}
         <ConversationOverviewToggle />
         <RightPanelToggle />
       </div>

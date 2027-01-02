@@ -1,5 +1,11 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type CSSProperties, type KeyboardEvent, useId, useRef } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
 import { cellKey, columnLabel } from "#/spreadsheet/cell-ref";
 import type { SpreadsheetSheet } from "#/spreadsheet/types";
 import { cn } from "#/utils/utils";
@@ -74,6 +80,14 @@ export function SpreadsheetGrid({
     scrollPaddingStart: ROW_HEADER_WIDTH,
     initialRect: INITIAL_RECT,
   });
+
+  // A cell that is selected from outside the grid ("Show next change") is
+  // brought into view like one reached with the keyboard.
+  const { row: selectedRow, column: selectedColumn } = selected;
+  useEffect(() => {
+    rows.scrollToIndex(selectedRow);
+    columns.scrollToIndex(selectedColumn);
+  }, [rows, columns, selectedRow, selectedColumn]);
 
   const moveTo = (row: number, column: number) => {
     const next = {

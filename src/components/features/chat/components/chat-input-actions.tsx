@@ -39,6 +39,7 @@ import { useAgentState } from "#/hooks/use-agent-state";
 import { AgentState } from "#/types/agent-state";
 import { useUnifiedWebSocketStatus } from "#/hooks/use-unified-websocket-status";
 import { useHandlePlanClick } from "#/hooks/use-handle-plan-click";
+import { getActiveConversationFlavor } from "#/flavors/registry";
 import { I18nKey } from "#/i18n/declaration";
 import { ToolsContextMenuIconText } from "../../controls/tools-context-menu-icon-text";
 import { ContextMenuListItem } from "../../context-menu/context-menu-list-item";
@@ -72,6 +73,8 @@ interface ChatInputActionsProps {
   /** Tracks the text field's editability, not submit availability. */
   isDictationDisabled?: boolean;
   plusMenuActions?: ChatPlusMenuAction[];
+  /** When set, the row shows only these controls and Send. */
+  actions?: React.ReactNode;
 }
 
 export function ChatInputActions({
@@ -86,6 +89,7 @@ export function ChatInputActions({
   onDictationTranscript,
   isDictationDisabled = false,
   plusMenuActions,
+  actions,
 }: ChatInputActionsProps) {
   const { t } = useTranslation("openhands");
   const isComposerDockedMinimal = useComposerDockedMinimal();
@@ -101,9 +105,13 @@ export function ChatInputActions({
   const llmProfileState = useChatInputLlmProfileState();
   // Code/Plan mode switching is an active-conversation cloud OpenHands feature:
   // hide on Home (where HomeLauncherModeToggle already owns Code | Automate)
-  // and hide for ACP conversations (which have no "plan" mode).
+  // and hide for ACP conversations (which have no "plan" mode). A flavor's
+  // agent is set up by the server and has no planning variant either.
   const showChangeAgentButton =
-    isCloud && Boolean(conversationId) && !modelState.isAcpContext;
+    isCloud &&
+    Boolean(conversationId) &&
+    !modelState.isAcpContext &&
+    getActiveConversationFlavor() === null;
   const webSocketStatus = useUnifiedWebSocketStatus();
   const { curAgentState } = useAgentState();
   const { conversationMode, setConversationMode } = useConversationStore();
@@ -527,6 +535,24 @@ export function ChatInputActions({
       >
         {showButton ? (
           <ChatSendButton
+            buttonClassName={buttonClassName}
+            handleSubmit={handleSubmit}
+            disabled={disabled || !canSubmit}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
+  if (actions) {
+    return (
+      <div
+        data-testid="chat-input-actions-custom"
+        className="w-full min-w-0 flex items-center justify-between gap-2"
+      >
+        <div className="flex min-w-0 items-center gap-1.5">{actions}</div>
+        {showButton ? (
+          <ChatSendControl
             buttonClassName={buttonClassName}
             handleSubmit={handleSubmit}
             disabled={disabled || !canSubmit}

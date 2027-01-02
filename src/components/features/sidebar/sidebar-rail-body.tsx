@@ -11,7 +11,11 @@ import {
 } from "lucide-react";
 import { OpenHandsLogoButton } from "#/components/shared/buttons/openhands-logo-button";
 import { FlavorSwitcher } from "#/components/features/flavors/flavor-switcher";
-import { getActiveConversationFlavor } from "#/flavors/registry";
+import {
+  getActiveConversationFlavor,
+  getActiveFlavor,
+} from "#/flavors/registry";
+import { useCyberFindings } from "#/hooks/query/use-cyber-run";
 import { NavigationLink } from "#/components/shared/navigation-link";
 import { getLockedCloudHost } from "#/api/agent-server-config";
 import {
@@ -91,6 +95,8 @@ export interface SidebarRailBodyProps {
   onOpenManageBackends: () => void;
 }
 
+const OPEN_FINDINGS_COUNT_KEY = "CYBER$OPEN_FINDINGS_COUNT";
+
 export function SidebarRailBody({
   collapsed,
   showCollapseToggle,
@@ -117,6 +123,8 @@ export function SidebarRailBody({
   const projectsEnabled = useProjectsEnabled();
   const inProject = useProjectView() !== undefined;
   const inFlavorShell = getActiveConversationFlavor() !== null;
+  // Cyber's sidebar says how many findings are open. Idle in every other shell.
+  const openFindings = useCyberFindings().data?.open_count ?? 0;
   const pathOutsideProject = useProjectsNavStore(
     (state) => state.pathOutsideProject,
   );
@@ -269,7 +277,12 @@ export function SidebarRailBody({
             <SidebarNavLink
               to="/conversations"
               end
-              label={t(I18nKey.SIDEBAR$NEW_CHAT)}
+              // A flavor opens on its home, which is where this link leads.
+              forceActive={inFlavorShell && currentPath === "/"}
+              label={t(
+                getActiveFlavor()?.sidebar?.newConversationKey ??
+                  I18nKey.SIDEBAR$NEW_CHAT,
+              )}
               testId="sidebar-conversations-link"
               collapsed={collapsed}
               icon={<Plus width={ICON_SIZE} height={ICON_SIZE} />}
@@ -277,13 +290,35 @@ export function SidebarRailBody({
             {inFlavorShell ? (
               // A flavor has its own short list; the general app's pages
               // (agents, automations, projects...) are not part of it.
-              <SidebarNavLink
-                to="/mcp"
-                label={t(I18nKey.FLAVOR$CONNECTORS)}
-                testId="sidebar-flavor-connectors-link"
-                collapsed={collapsed}
-                icon={<Plug width={ICON_SIZE} height={ICON_SIZE} />}
-              />
+              <>
+                {getActiveFlavor()?.sidebar?.links?.map((link) => (
+                  <SidebarNavLink
+                    key={link.id}
+                    to={link.to}
+                    label={t(link.labelKey)}
+                    testId={`sidebar-flavor-${link.id}-link`}
+                    badge={
+                      link.id === "findings" && openFindings
+                        ? {
+                            count: openFindings,
+                            label: t(OPEN_FINDINGS_COUNT_KEY, {
+                              count: openFindings,
+                            }),
+                          }
+                        : undefined
+                    }
+                    collapsed={collapsed}
+                    icon={<link.icon width={ICON_SIZE} height={ICON_SIZE} />}
+                  />
+                ))}
+                <SidebarNavLink
+                  to="/mcp"
+                  label={t(I18nKey.FLAVOR$CONNECTORS)}
+                  testId="sidebar-flavor-connectors-link"
+                  collapsed={collapsed}
+                  icon={<Plug width={ICON_SIZE} height={ICON_SIZE} />}
+                />
+              </>
             ) : (
               <>
                 {agentProfilesAvailable ? (

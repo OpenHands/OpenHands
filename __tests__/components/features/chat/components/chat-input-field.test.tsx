@@ -94,6 +94,21 @@ describe("chat-input-field", () => {
         describeEngineeringTask(),
       );
     });
+
+    it("falls back to the flavor's own hint under a flavor's mount", () => {
+      const globals = window as unknown as Record<string, unknown>;
+      globals.__AGENT_CANVAS_MOUNT__ = "/finance";
+      try {
+        renderWithProviders(<Harness disabled={false} />);
+
+        expect(screen.getByTestId("chat-input")).toHaveAttribute(
+          "data-placeholder",
+          "FLAVOR$FINANCE_HOME_PLACEHOLDER",
+        );
+      } finally {
+        delete globals.__AGENT_CANVAS_MOUNT__;
+      }
+    });
   });
 });
 

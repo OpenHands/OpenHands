@@ -26,6 +26,7 @@ const TaskListTab = lazy(() => import("#/routes/task-list-tab"));
 const UsageTab = lazy(() => import("#/routes/usage-tab"));
 const ProjectTab = lazy(() => import("#/routes/project-tab"));
 const SpreadsheetTab = lazy(() => import("#/routes/spreadsheet-tab"));
+const FindingsTab = lazy(() => import("#/routes/findings-tab"));
 const Terminal = lazy(() => import("#/components/features/terminal/terminal"));
 
 const TAB_CONFIG = {
@@ -38,6 +39,7 @@ const TAB_CONFIG = {
   usage: { component: UsageTab },
   project: { component: ProjectTab },
   spreadsheet: { component: SpreadsheetTab },
+  findings: { component: FindingsTab },
 };
 
 export function ConversationTabContent() {
@@ -48,10 +50,11 @@ export function ConversationTabContent() {
   const { conversationPanels } = useCanvasExtensionsRuntime();
   // The Project tab exists only while the conversation is in a project.
   const projectId = useConversationProjectId();
-  // Likewise the Spreadsheet tab exists only in a flavor that has it.
+  // Likewise a flavor's own tab exists only in the flavor that has it.
   const selectedTab =
     (storedTab === "project" && !projectId) ||
-    (storedTab === "spreadsheet" && !activeFlavorHasPanel("spreadsheet"))
+    ((storedTab === "spreadsheet" || storedTab === "findings") &&
+      !activeFlavorHasPanel(storedTab))
       ? "files"
       : storedTab;
 
@@ -77,7 +80,11 @@ export function ConversationTabContent() {
     <TabContainer label={label}>
       <TabContentArea>
         <ConversationTabContentCrossfade
-          showAgentLoading={shouldShownAgentLoading}
+          // Findings are stored on the server: they show while the agent
+          // is still starting, and after its sandbox has gone.
+          showAgentLoading={
+            shouldShownAgentLoading && selectedTab !== "findings"
+          }
           tabKey={tabWrapperKey}
         >
           <TabWrapper key={tabWrapperKey}>

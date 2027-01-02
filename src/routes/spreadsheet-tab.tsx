@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
-import { Sheet } from "lucide-react";
-import { useMemo } from "react";
+import { Download, RefreshCw, Sheet, Upload } from "lucide-react";
+import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { downloadWorkspaceFile } from "#/api/workspace-file-download.api";
 import { ConversationTabEmptyState } from "#/components/features/conversation/conversation-tab-empty-state";
@@ -12,6 +12,7 @@ import {
   useSpreadsheetWorkbook,
   useSpreadsheetWorkspace,
 } from "#/hooks/query/use-spreadsheet-workbook";
+import { useChatAttachmentUpload } from "#/hooks/chat/use-chat-attachment-upload";
 import { useWorkspaceFiles } from "#/hooks/query/use-workspace-files";
 import { useAutoRefreshFilesOnEdit } from "#/hooks/use-auto-refresh-files-on-edit";
 import { useRefreshFilesOnUserMessage } from "#/hooks/use-refresh-files-on-user-message";
@@ -35,6 +36,8 @@ export default function SpreadsheetTab() {
   const { t } = useTranslation("openhands");
   useAutoRefreshFilesOnEdit();
   useRefreshFilesOnUserMessage();
+  const { handleUpload } = useChatAttachmentUpload();
+  const addInputRef = useRef<HTMLInputElement>(null);
 
   const runtimeIsReady = useRuntimeIsReady();
   const workspace = useSpreadsheetWorkspace();
@@ -88,7 +91,36 @@ export default function SpreadsheetTab() {
 
   if (!path) {
     return (
-      <ConversationTabEmptyState icon={<Sheet />}>
+      <ConversationTabEmptyState
+        icon={<Sheet />}
+        action={
+          <>
+            <input
+              ref={addInputRef}
+              type="file"
+              multiple
+              accept=".xlsx,.csv"
+              className="hidden"
+              data-testid="spreadsheet-add-input"
+              onChange={(event) => {
+                // Added to the message box; it reaches the workspace with the
+                // next message.
+                handleUpload(Array.from(event.target.files ?? []));
+                if (addInputRef.current) addInputRef.current.value = "";
+              }}
+            />
+            <BrandButton
+              type="button"
+              variant="primary"
+              testId="spreadsheet-add"
+              startContent={<Upload className="size-3.5" aria-hidden />}
+              onClick={() => addInputRef.current?.click()}
+            >
+              {t(I18nKey.FLAVOR$FINANCE_ADD_SPREADSHEET)}
+            </BrandButton>
+          </>
+        }
+      >
         <span className="block font-semibold text-contrast">
           {t(I18nKey.SPREADSHEET$EMPTY_TITLE)}
         </span>
@@ -112,7 +144,10 @@ export default function SpreadsheetTab() {
     );
   }
 
-  const tooLarge = workbookQuery.error instanceof SpreadsheetTooLargeError;
+  const tooLarge =
+    workbookQuery.error instanceof SpreadsheetTooLargeError
+      ? workbookQuery.error
+      : null;
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <SpreadsheetHeader
@@ -120,31 +155,53 @@ export default function SpreadsheetTab() {
         paths={paths}
         onSelectPath={selectPath}
         changedCount={0}
-        onDownload={() => download.mutate(path)}
+        // A file too large to show offers its download in the panel itself.
+        onDownload={tooLarge ? undefined : () => download.mutate(path)}
         isDownloading={download.isPending}
+        isOpening={!workbookQuery.isError}
       />
       {workbookQuery.isError ? (
         <ConversationTabEmptyState
           icon={<Sheet />}
           action={
-            tooLarge ? undefined : (
+            tooLarge ? (
+              <BrandButton
+                type="button"
+                variant="secondary"
+                testId="spreadsheet-too-large-download"
+                isDisabled={download.isPending}
+                startContent={<Download className="size-3.5" aria-hidden />}
+                onClick={() => download.mutate(path)}
+              >
+                {t(I18nKey.FILES$DOWNLOAD)}
+              </BrandButton>
+            ) : (
               <BrandButton
                 type="button"
                 variant="secondary"
                 testId="spreadsheet-retry"
+                startContent={<RefreshCw className="size-3.5" aria-hidden />}
                 onClick={() => workbookQuery.refetch()}
               >
-                {t(I18nKey.BUTTON$RETRY)}
+                {t(I18nKey.SPREADSHEET$TRY_AGAIN)}
               </BrandButton>
             )
           }
         >
           <span role="alert">
-            {t(
-              tooLarge
-                ? I18nKey.SPREADSHEET$TOO_LARGE
-                : I18nKey.SPREADSHEET$LOAD_ERROR,
-            )}
+            <span className="block font-semibold text-contrast">
+              {t(
+                tooLarge
+                  ? I18nKey.SPREADSHEET$TOO_LARGE_TITLE
+                  : I18nKey.SPREADSHEET$LOAD_ERROR_TITLE,
+              )}
+            </span>
+            {tooLarge
+              ? t(I18nKey.SPREADSHEET$TOO_LARGE_BODY, {
+                  name: path.split("/").pop(),
+                  size: Math.round(tooLarge.bytes / (1024 * 1024)),
+                })
+              : t(I18nKey.SPREADSHEET$LOAD_ERROR_BODY)}
           </span>
         </ConversationTabEmptyState>
       ) : (

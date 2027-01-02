@@ -1,5 +1,5 @@
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
@@ -11,6 +11,11 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import {
+  confirmCyberAuthorization,
+  listCyberDomains,
+  type CyberDomain,
+} from "#/api/cloud/cyber-service.api";
 
 import { HomeChatLauncher } from "#/components/features/home/home-chat-launcher";
 import { ConversationLaunchView } from "#/components/features/chat/conversation-launch-view";
@@ -45,6 +50,7 @@ const mockUseActiveBackend = vi.fn();
 const sendMessageWithAttachments = vi.fn();
 const mockClearAllFiles = vi.fn();
 const mockRestoreMessageToInputIfEmpty = vi.fn();
+const mockSetMessageToSend = vi.fn();
 const enqueueHomeTaskPendingMessage = vi.fn();
 const mockDisplayErrorToast = vi.fn();
 const mockUseLlmConfigured = vi.fn();
@@ -98,6 +104,14 @@ vi.mock("#/api/cloud/gitlab-relay-service.api", () => ({
     mockGetGitLabRelayAvailability(...args),
 }));
 
+vi.mock("#/api/cloud/cyber-service.api", () => ({
+  listCyberDomains: vi.fn(),
+  confirmCyberAuthorization: vi.fn(),
+  addCyberDomain: vi.fn(),
+  checkCyberDomain: vi.fn(),
+  removeCyberDomain: vi.fn(),
+}));
+
 vi.mock("#/utils/send-message-with-attachments", () => ({
   sendMessageWithAttachments: (...args: unknown[]) =>
     sendMessageWithAttachments(...args),
@@ -127,7 +141,7 @@ vi.mock("#/stores/conversation-store", () => ({
         imagesMarkedUploadAsFile: [] as string[],
         images: [] as File[],
         files: [] as File[],
-        setMessageToSend: vi.fn(),
+        setMessageToSend: mockSetMessageToSend,
         addImages: vi.fn(),
         addFiles: vi.fn(),
         toggleImageUploadAsFile: vi.fn(),
@@ -206,11 +220,13 @@ vi.mock("#/components/features/chat/custom-chat-input", () => ({
     placeholder,
     plusMenuActions = [],
     showModelSelector,
+    actions,
   }: {
     onSubmit: (msg: string) => void;
     disabled?: boolean;
     placeholder?: string;
     showModelSelector?: boolean;
+    actions?: React.ReactNode;
     plusMenuActions?: {
       testId: string;
       label: string;
@@ -228,6 +244,7 @@ vi.mock("#/components/features/chat/custom-chat-input", () => ({
       >
         stub submit
       </button>
+      {actions}
       {/* The real + menu is covered by chat-add-file-button.test.tsx. */}
       {plusMenuActions.map((action) => (
         <button
@@ -678,6 +695,53 @@ describe("HomeChatLauncher", () => {
       );
     });
 
+    it("shows the flavor's own controls around the message box, not the general ones", () => {
+      setMount("/finance");
+
+      renderLauncher();
+
+      expect(screen.getByTestId("flavor-home-add-file")).toHaveTextContent(
+        "FLAVOR$FINANCE_ADD_SPREADSHEET",
+      );
+      expect(screen.getByTestId("home-composer-actions")).toHaveClass("hidden");
+    });
+
+    it("puts a starter task in the message box", async () => {
+      setMount("/finance");
+      renderLauncher();
+
+      await userEvent.click(screen.getByTestId("flavor-starter-mistakes"));
+
+      expect(mockSetMessageToSend).toHaveBeenCalledWith(
+        "FLAVOR$FINANCE_STARTER_MISTAKES_PROMPT",
+        "home",
+      );
+    });
+
+    it("recommends the flavor's connectors under the starter tasks", () => {
+      setMount("/finance");
+
+      renderLauncher();
+
+      expect(
+        screen.getByTestId("flavor-recommended-connectors"),
+      ).toBeInTheDocument();
+    });
+
+    it("turns away a file that is not the kind the flavor's home asks for", () => {
+      setMount("/finance");
+      renderLauncher();
+      const notes = new File(["hello"], "notes.txt", { type: "text/plain" });
+
+      fireEvent.drop(screen.getByTestId("home-chat-launcher"), {
+        dataTransfer: { files: [notes], types: ["Files"] },
+      });
+
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "FLAVOR$FINANCE_FILE_REJECTED_TITLE",
+      );
+    });
+
     it("does not accept a message in Cyber until a domain is verified", () => {
       setMount("/cyber");
 
@@ -691,6 +755,88 @@ describe("HomeChatLauncher", () => {
       expect(
         screen.getByText("FLAVOR$CYBER_NO_VERIFIED_DOMAIN"),
       ).toBeInTheDocument();
+      expect(screen.getByTestId("cyber-home-steps")).toBeInTheDocument();
+    });
+
+    describe("in Cyber, with a verified domain", () => {
+      const cyberDomain = (
+        overrides: Partial<CyberDomain> = {},
+      ): CyberDomain => ({
+        id: "domain-1",
+        hostname: "app.example.com",
+        status: "verified",
+        record_name: "_openhands-challenge.app.example.com",
+        record_value: "openhands-verify=7f3c9a21d84e4b0fa6c2e95d1b7730aa",
+        added_by_you: true,
+        created_at: "2027-01-02T09:38:00Z",
+        last_checked_at: "2027-01-02T09:41:00Z",
+        last_check_result: "found",
+        expires_at: "2027-04-02T09:41:00Z",
+        authorized: true,
+        ...overrides,
+      });
+
+      const haveDomains = (...items: CyberDomain[]) => {
+        setMount("/cyber");
+        mockUseActiveBackend.mockReturnValue(cloudBackend);
+        vi.mocked(listCyberDomains).mockResolvedValue({
+          items,
+          authorization_text_version: "wording-1",
+        });
+        return vi
+          .spyOn(AgentServerConversationService, "createConversation")
+          .mockResolvedValue(
+            makeConversationResponse({ app_conversation_id: "conv-cyber" }),
+          );
+      };
+
+      it("starts a security test for the chosen domain", async () => {
+        const createSpy = haveDomains(
+          cyberDomain(),
+          cyberDomain({
+            id: "domain-2",
+            hostname: "shop.example.com",
+            status: "pending",
+          }),
+        );
+        renderLauncher();
+
+        const picker = await screen.findByTestId("cyber-home-domain");
+        await userEvent.click(screen.getByTestId("stub-chat-submit"));
+
+        expect(picker).toHaveValue("domain-1");
+        expect(picker).not.toHaveTextContent("shop.example.com");
+        expect(
+          screen.queryByTestId("cyber-home-steps"),
+        ).not.toBeInTheDocument();
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+        expect(createSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ cyberDomainId: "domain-1" }),
+        );
+      });
+
+      it("asks the user to confirm they may test a domain before its first test", async () => {
+        const createSpy = haveDomains(cyberDomain({ authorized: false }));
+        vi.mocked(confirmCyberAuthorization).mockResolvedValue(cyberDomain());
+        renderLauncher();
+        await screen.findByTestId("cyber-home-domain");
+
+        await userEvent.click(screen.getByTestId("stub-chat-submit"));
+        const confirm = await screen.findByTestId("cyber-authorize-confirm");
+
+        expect(confirm).toBeDisabled();
+        expect(createSpy).not.toHaveBeenCalled();
+
+        await userEvent.click(screen.getByTestId("cyber-authorize-own"));
+        await userEvent.click(screen.getByTestId("cyber-authorize-recorded"));
+        await userEvent.click(confirm);
+
+        await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+        expect(confirmCyberAuthorization).toHaveBeenCalledWith(
+          "domain-1",
+          "wording-1",
+        );
+      });
     });
   });
 

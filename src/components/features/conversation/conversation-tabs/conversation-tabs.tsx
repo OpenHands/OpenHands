@@ -12,6 +12,7 @@ import {
   FolderKanban,
   Gauge,
   Globe,
+  List,
   ListTodo,
   Sheet,
   SquareChevronRight,
@@ -29,7 +30,9 @@ import { DrawerVSCodeLink } from "./drawer-vscode-link";
 import { ChatActionTooltip } from "../../chat/chat-action-tooltip";
 import { I18nKey } from "#/i18n/declaration";
 import { useConversationStore } from "#/stores/conversation-store";
-import { activeFlavorHasPanel } from "#/flavors/registry";
+import { getActiveFlavor, getFlavorConversationTabs } from "#/flavors/registry";
+import type { FlavorPanel } from "#/flavors/types";
+import { useActiveConversation } from "#/hooks/query/use-active-conversation";
 import { ConversationTabsContextMenu } from "./conversation-tabs-context-menu";
 import { useConversationId } from "#/hooks/use-conversation-id";
 import { useSelectConversationTab } from "#/hooks/use-select-conversation-tab";
@@ -42,6 +45,11 @@ import { AgentState } from "#/types/agent-state";
 import { Typography } from "#/ui/typography";
 import { mobileTopBarIconClassName } from "#/utils/mobile-top-bar-icon-button-classes";
 
+const FLAVOR_PANEL_ICONS: Record<FlavorPanel, typeof Sheet> = {
+  spreadsheet: Sheet,
+  findings: List,
+};
+
 export function ConversationTabs({
   variant = "default",
   isPanelResizing = false,
@@ -51,6 +59,7 @@ export function ConversationTabs({
   isPanelResizing?: boolean;
 }) {
   const { conversationId } = useConversationId();
+  const { data: conversation } = useActiveConversation();
   const { setSelectedTab, planContent } = useConversationStore();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -162,16 +171,16 @@ export function ConversationTabs({
     },
   ];
 
-  if (activeFlavorHasPanel("spreadsheet")) {
+  for (const panel of [...(getActiveFlavor()?.panels ?? [])].reverse()) {
     // The flavor's own panel comes before the general tabs.
     tabs.unshift({
-      tabValue: "spreadsheet",
-      isActive: isTabActive("spreadsheet"),
-      icon: Sheet,
-      onClick: () => selectTab("spreadsheet"),
-      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS.spreadsheet),
-      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS.spreadsheet),
-      label: t(CONVERSATION_TAB_LABEL_KEYS.spreadsheet),
+      tabValue: panel,
+      isActive: isTabActive(panel),
+      icon: FLAVOR_PANEL_ICONS[panel],
+      onClick: () => selectTab(panel),
+      tooltipContent: t(CONVERSATION_TAB_LABEL_KEYS[panel]),
+      tooltipAriaLabel: t(CONVERSATION_TAB_LABEL_KEYS[panel]),
+      label: t(CONVERSATION_TAB_LABEL_KEYS[panel]),
     });
   }
 
@@ -214,10 +223,16 @@ export function ConversationTabs({
     });
   }
 
+  // A flavor's conversation has a short list of tabs of its own.
+  const flavorTabs = getFlavorConversationTabs(
+    conversation?.selected_repository,
+  );
+
   // Pinned tabs always show in the bar. Unpinned tabs stay hidden unless the
   // user has that tab selected — then it appears while active so the bar
   // matches the open panel.
   const visibleTabs = tabs.filter((tab) => {
+    if (flavorTabs && !flavorTabs.has(tab.tabValue)) return false;
     if (!persistedState.unpinnedTabs.includes(tab.tabValue)) return true;
     return selectedTab === tab.tabValue;
   });
@@ -492,7 +507,10 @@ export function ConversationTabs({
           {/* The ref'd wrapper must stay mounted — the overflow measurement
               effect above bails if it's missing. */}
           <div ref={vscodeButtonRef} className="ml-auto shrink-0 pr-1">
-            <DrawerVSCodeLink />
+            {/* A flavor's conversations are not for editing code by hand. */}
+            {getActiveFlavor()?.conversationFlavor ? null : (
+              <DrawerVSCodeLink />
+            )}
           </div>
         </div>
       </div>

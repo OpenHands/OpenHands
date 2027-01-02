@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
+import { opensConversationPanel } from "#/flavors/registry";
 import {
   getConversationState,
   setConversationState,
@@ -14,7 +15,8 @@ export type BuiltInConversationTab =
   | "tasklist"
   | "usage"
   | "project"
-  | "spreadsheet";
+  | "spreadsheet"
+  | "findings";
 
 /** A panel an App registered beside the chat: `app:<app name>:<panel id>`. */
 export type AppConversationTab = `app:${string}:${string}`;
@@ -141,7 +143,9 @@ export const useConversationStore = create<ConversationStore>()(
       // a way users didn't expect — they want a clean, focused chat view
       // when they come back to the app and only want the panel back when
       // they themselves opened it during the current session.
-      isRightPanelShown: false,
+      //
+      // A flavor with a panel of its own starts with it open instead.
+      isRightPanelShown: opensConversationPanel(),
       isOverviewPanelShown: false,
       isOverviewPanelPeeked: false,
       selectedTab: "files" as ConversationTab,
@@ -157,7 +161,7 @@ export const useConversationStore = create<ConversationStore>()(
       shouldShownAgentLoading: false,
       submittedMessage: null,
       shouldHideSuggestions: false,
-      hasRightPanelToggled: false,
+      hasRightPanelToggled: opensConversationPanel(),
       planContent: null,
       conversationMode: getInitialConversationMode(),
       subConversationTaskId: null,

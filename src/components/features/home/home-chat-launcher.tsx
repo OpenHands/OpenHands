@@ -1,9 +1,9 @@
 import { useConversationLaunchStore } from "#/stores/conversation-launch-store";
 import { useConversationWorkspace } from "#/hooks/query/use-conversation-workspace";
-import { useEffect, useRef, useState } from "react";
+import { type DragEvent, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
-import { Lock, Puzzle } from "lucide-react";
+import { Puzzle } from "lucide-react";
 import { ConversationStartupProgress } from "#/components/features/chat/conversation-startup-progress";
 import { CustomChatInput } from "#/components/features/chat/custom-chat-input";
 import { useActiveBackend } from "#/contexts/active-backend-context";
@@ -79,6 +79,24 @@ import { PinnedAutomationsDashboard } from "./featured-automations/pinned-automa
 import { RunningAutomationsList } from "./featured-automations/running-automations-list";
 import { HomeHeaderTitle } from "./home-header/home-header-title";
 import { getActiveFlavor } from "#/flavors/registry";
+import {
+  FlavorHomeAttachButton,
+  FlavorHomeDropZone,
+  FlavorHomeFileRejected,
+} from "#/components/features/flavors/flavor-home-attachment";
+import { FlavorHomeStarters } from "#/components/features/flavors/flavor-home-starters";
+import { FlavorRecommendedConnectors } from "#/components/features/flavors/flavor-recommended-connectors";
+import { AuthorizeTestModal } from "#/components/features/cyber/authorize-test-modal";
+import { CyberComposerActions } from "#/components/features/cyber/cyber-composer-actions";
+import { CyberHomeSteps } from "#/components/features/cyber/cyber-home-steps";
+import {
+  CyberRunRefusedNextStep,
+  cyberRunRefusalText,
+} from "#/components/features/cyber/cyber-run-refused";
+import { DomainVerifyModal } from "#/components/features/cyber/domain-verify-modal";
+import { useCyberHome } from "#/components/features/cyber/use-cyber-home";
+import { useConfirmCyberAuthorization } from "#/hooks/mutation/use-cyber-domain-mutations";
+import { getCyberRunRefusal } from "#/utils/cyber-run-refusal";
 import {
   HomeLauncherModeToggle,
   type HomeLauncherMode,
@@ -176,9 +194,22 @@ export function HomeChatLauncher() {
   // A flavor has its own home: its own words, no Code or Automate choice, and
   // no automation suggestions. Cyber stays locked until a domain is verified.
   const flavorHome = getActiveFlavor()?.home;
-  const isFlavorLocked = Boolean(flavorHome?.lockedKey);
-  const flavorPlaceholderKey =
-    flavorHome?.lockedKey ?? flavorHome?.placeholderKey;
+  const flavorAttachment = flavorHome?.attachment;
+  const [isFlavorFileRejected, setIsFlavorFileRejected] = useState(false);
+  const [isDraggingFlavorFile, setIsDraggingFlavorFile] = useState(false);
+  // Cyber's home is locked until the organization has a verified domain.
+  const cyberHome = useCyberHome();
+  const confirmCyberAuthorization = useConfirmCyberAuthorization();
+  const [isAddingCyberDomain, setIsAddingCyberDomain] = useState(false);
+  // The message that waits while the user confirms they may test the domain.
+  const [cyberMessageToAuthorize, setCyberMessageToAuthorize] = useState<
+    string | null
+  >(null);
+  const isFlavorLocked =
+    cyberHome.isCyber && cyberHome.verifiedDomains.length === 0;
+  const flavorPlaceholderKey = isFlavorLocked
+    ? flavorHome?.lockedKey
+    : flavorHome?.placeholderKey;
   const generalPlaceholder = isAutomateMode
     ? t(I18nKey.HOME$AUTOMATE_PROMPT_PLACEHOLDER)
     : t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD);
@@ -212,6 +243,14 @@ export function HomeChatLauncher() {
     restoreMessageToInputIfEmpty,
   } = useConversationStore();
   const { handleUpload } = useChatAttachmentUpload();
+  // A flavor's home takes the one kind of file it asks for, and says so when
+  // it is given another.
+  const addFlavorFiles: typeof handleUpload = async (added, options) => {
+    if (!flavorAttachment) return;
+    const accepted = added.filter(flavorAttachment.accepts);
+    setIsFlavorFileRejected(accepted.length < added.length);
+    if (accepted.length > 0) await handleUpload(accepted, options);
+  };
   const homeLlmProfile = useModelStore((s) => s.homeLlmProfile);
   const homeReasoningSelection = useModelStore((s) => s.homeReasoningSelection);
   const recentRepositories = useHomeStore((s) => s.recentRepositories);
@@ -351,7 +390,10 @@ export function HomeChatLauncher() {
     displayErrorToast(t(I18nKey.HOME$GITLAB_RELAY_SELECTION_INVALID));
   };
 
-  const handleSubmit = (message: string) => {
+  const handleSubmit = (
+    message: string,
+    options?: { cyberAuthorized?: boolean },
+  ) => {
     const trimmed = message.trim();
     const hasAttachments = images.length > 0 || files.length > 0;
     if ((!trimmed && !hasAttachments) || isCreating || launchInFlight.current)
@@ -369,6 +411,19 @@ export function HomeChatLauncher() {
     // API-key error on the first turn).
     if (llmBlocked) {
       restoreDraft();
+      return;
+    }
+
+    // A security test is for one verified domain, and the first test of a
+    // domain waits for the user's confirmation that they may test it. The
+    // server checks both again.
+    const cyberDomain = cyberHome.isCyber ? cyberHome.selectedDomain : null;
+    if (cyberHome.isCyber && !cyberDomain) {
+      restoreDraft();
+      return;
+    }
+    if (cyberDomain && !cyberDomain.authorized && !options?.cyberAuthorized) {
+      setCyberMessageToAuthorize(message);
       return;
     }
 
@@ -458,6 +513,7 @@ export function HomeChatLauncher() {
       automationSetup: isAutomateMode,
       entryPoint: "home_chat_launcher",
       ...(suppressRouterAtStart ? { suppressRouterAtStart: true } : {}),
+      ...(cyberDomain ? { cyberDomainId: cyberDomain.id } : {}),
     };
     // An isolated backend owns its workspace, so a host selection left over
     // from a non-isolated session must not be forwarded: the server rejects it
@@ -684,9 +740,16 @@ export function HomeChatLauncher() {
         // Prefer the server's own message; without one, keep the launcher's
         // existing wording (the error's message).
         const fallback = error instanceof Error ? error.message : "";
-        const errorMessage =
-          getApiErrorMessage(error, fallback) ||
-          t(I18nKey.CONVERSATION$ERROR_STARTING_CONVERSATION);
+        const cyberRefusal = getCyberRunRefusal(error);
+        const errorMessage = cyberRefusal
+          ? cyberRunRefusalText(t, cyberRefusal)
+          : getApiErrorMessage(error, fallback) ||
+            t(I18nKey.CONVERSATION$ERROR_STARTING_CONVERSATION);
+        if (cyberRefusal && clientLaunchId) {
+          useConversationLaunchStore
+            .getState()
+            .update(clientLaunchId, { cyberRefusal });
+        }
         if (isCreated && clientLaunchId && createdTarget) {
           useConversationLaunchStore
             .getState()
@@ -739,8 +802,32 @@ export function HomeChatLauncher() {
       data-testid="home-chat-launcher"
       className={cn(
         "flex w-full flex-col items-center",
-        activeLaunch ? "h-full min-h-0 py-4" : "home-launcher-top-space pb-10",
+        activeLaunch && "h-full min-h-0 py-4",
+        // A flavor's home has more under the message box, so it starts higher.
+        !activeLaunch &&
+          (flavorHome
+            ? "flavor-home-top-space pb-10"
+            : "home-launcher-top-space pb-10"),
       )}
+      {...(flavorAttachment && !activeLaunch
+        ? {
+            onDragOver: (event: DragEvent<HTMLDivElement>) => {
+              if (!event.dataTransfer.types.includes("Files")) return;
+              event.preventDefault();
+              setIsDraggingFlavorFile(true);
+            },
+            onDragLeave: (event: DragEvent<HTMLDivElement>) => {
+              if (event.currentTarget.contains(event.relatedTarget as Node))
+                return;
+              setIsDraggingFlavorFile(false);
+            },
+            onDrop: (event: DragEvent<HTMLDivElement>) => {
+              event.preventDefault();
+              setIsDraggingFlavorFile(false);
+              addFlavorFiles(Array.from(event.dataTransfer.files));
+            },
+          }
+        : {})}
     >
       <div
         className={cn(
@@ -789,11 +876,29 @@ export function HomeChatLauncher() {
             />
           </div>
         )}
+        {activeLaunch?.cyberRefusal ? (
+          <CyberRunRefusedNextStep
+            onFinishVerifying={() => {
+              useConversationLaunchStore.getState().remove(activeLaunch.id);
+              navigate("/domains");
+            }}
+          />
+        ) : null}
         <div
           className={cn("flex w-full justify-center", activeLaunch && "hidden")}
         >
-          <HomeHeaderTitle />
+          <HomeHeaderTitle
+            {...(cyberHome.isCyber && !isFlavorLocked
+              ? {
+                  titleKey: I18nKey.FLAVOR$CYBER_READY_TITLE,
+                  subtitleKey: I18nKey.FLAVOR$CYBER_READY_SUBTITLE,
+                }
+              : {})}
+          />
         </div>
+        {isFlavorLocked && !activeLaunch ? (
+          <CyberHomeSteps onAddDomain={() => setIsAddingCyberDomain(true)} />
+        ) : null}
 
         {flavorHome ? null : (
           <div
@@ -809,10 +914,32 @@ export function HomeChatLauncher() {
           </div>
         )}
 
-        <div className="w-full">
+        {flavorAttachment && isFlavorFileRejected && !activeLaunch ? (
+          <FlavorHomeFileRejected attachment={flavorAttachment} />
+        ) : null}
+        {flavorAttachment && isDraggingFlavorFile ? (
+          <FlavorHomeDropZone attachment={flavorAttachment} />
+        ) : null}
+        <div className={cn("w-full", isDraggingFlavorFile && "hidden")}>
           <CustomChatInput
             onSubmit={handleSubmitWithModelGuard}
-            onFilesPaste={handleUpload}
+            onFilesPaste={flavorAttachment ? addFlavorFiles : handleUpload}
+            actions={
+              flavorAttachment ? (
+                <FlavorHomeAttachButton
+                  attachment={flavorAttachment}
+                  disabled={isCreating || llmBlocked || !!activeLaunch}
+                  onFiles={addFlavorFiles}
+                />
+              ) : cyberHome.isCyber ? (
+                <CyberComposerActions
+                  domains={cyberHome.verifiedDomains}
+                  selectedId={cyberHome.selectedDomain?.id ?? null}
+                  onSelect={cyberHome.selectDomain}
+                  disabled={isCreating || !!activeLaunch}
+                />
+              ) : undefined
+            }
             disabled={
               isCreating || llmBlocked || !!activeLaunch || isFlavorLocked
             }
@@ -830,7 +957,7 @@ export function HomeChatLauncher() {
                     },
                   ]
             }
-            showModelSelector
+            showModelSelector={!flavorHome}
             placeholder={
               flavorPlaceholderKey
                 ? t(flavorPlaceholderKey)
@@ -838,13 +965,9 @@ export function HomeChatLauncher() {
             }
           />
         </div>
-        {flavorHome?.lockedHintKey ? (
-          <p
-            data-testid="flavor-home-locked-hint"
-            className="flex items-center gap-1.5 text-xs text-muted"
-          >
-            <Lock className="size-3.5 shrink-0" aria-hidden />
-            {t(flavorHome.lockedHintKey)}
+        {isFlavorLocked && !activeLaunch ? (
+          <p className="text-center text-xs text-muted">
+            {t(I18nKey.FLAVOR$CYBER_HOME_FOOTER)}
           </p>
         ) : null}
 
@@ -869,7 +992,7 @@ export function HomeChatLauncher() {
           aria-disabled={isAutomateMode}
           className={cn(
             "-mt-2 flex flex-wrap items-center justify-start gap-1.5",
-            activeLaunch && "hidden",
+            (activeLaunch || flavorHome) && "hidden",
             isAutomateMode && "pointer-events-none opacity-40",
           )}
         >
@@ -955,7 +1078,27 @@ export function HomeChatLauncher() {
             />
           )}
 
-        {flavorHome ? null : (
+        {flavorHome ? (
+          <div
+            className={cn(
+              "mt-2 flex w-full flex-col gap-8",
+              activeLaunch && "hidden",
+            )}
+          >
+            {flavorHome.starters && !isFlavorLocked ? (
+              <FlavorHomeStarters
+                starters={flavorHome.starters}
+                values={
+                  cyberHome.selectedDomain
+                    ? { domain: cyberHome.selectedDomain.hostname }
+                    : undefined
+                }
+                disabled={isCreating}
+              />
+            ) : null}
+            {isFlavorLocked ? null : <FlavorRecommendedConnectors />}
+          </div>
+        ) : (
           <div
             className={cn(
               "mt-8 flex w-full flex-col gap-8",
@@ -1021,6 +1164,45 @@ export function HomeChatLauncher() {
           onClose={() => setIsPluginPickerOpen(false)}
         />
       )}
+
+      {isAddingCyberDomain ? (
+        <DomainVerifyModal
+          onClose={() => setIsAddingCyberDomain(false)}
+          onStartTest={(domain) => {
+            cyberHome.selectDomain(domain.id);
+            setIsAddingCyberDomain(false);
+          }}
+        />
+      ) : null}
+      {cyberMessageToAuthorize !== null && cyberHome.selectedDomain ? (
+        <AuthorizeTestModal
+          domain={cyberHome.selectedDomain}
+          isConfirming={confirmCyberAuthorization.isPending}
+          hasFailed={confirmCyberAuthorization.isError}
+          onCancel={() => {
+            restoreMessageToInputIfEmpty(cyberMessageToAuthorize);
+            setCyberMessageToAuthorize(null);
+            confirmCyberAuthorization.reset();
+          }}
+          onConfirm={() => {
+            const domain = cyberHome.selectedDomain;
+            if (!domain || !cyberHome.authorizationTextVersion) return;
+            confirmCyberAuthorization.mutate(
+              {
+                domainId: domain.id,
+                textVersion: cyberHome.authorizationTextVersion,
+              },
+              {
+                onSuccess: () => {
+                  const message = cyberMessageToAuthorize;
+                  setCyberMessageToAuthorize(null);
+                  handleSubmit(message, { cyberAuthorized: true });
+                },
+              },
+            );
+          }}
+        />
+      ) : null}
     </div>
   );
 }

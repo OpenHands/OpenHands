@@ -1,5 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { getActiveFlavor } from "#/flavors/registry";
 import { I18nKey } from "#/i18n/declaration";
 import { useConversationStore } from "#/stores/conversation-store";
 import { focusContentEditableAtEnd } from "#/components/features/chat/utils/chat-input.utils";
@@ -40,7 +41,11 @@ export function ChatInputField({
   const isPlanMode = conversationMode === "plan";
   const inputPlaceholder = isPlanMode
     ? t(I18nKey.COMMON$LET_S_WORK_ON_A_PLAN)
-    : (placeholder ?? t(I18nKey.SUGGESTIONS$WHAT_TO_BUILD));
+    : (placeholder ??
+      t(
+        getActiveFlavor()?.conversationPlaceholderKey ??
+          I18nKey.SUGGESTIONS$WHAT_TO_BUILD,
+      ));
 
   React.useEffect(() => {
     if (!disabled) {

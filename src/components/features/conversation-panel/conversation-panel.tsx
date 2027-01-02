@@ -44,6 +44,10 @@ import { useIsCreatingConversation } from "#/hooks/use-is-creating-conversation"
 import { ConversationCard } from "./conversation-card/conversation-card";
 import { ExecutionStatus } from "#/types/agent-server/core/base/common";
 import { ConversationPanelRow } from "./conversation-panel-row";
+import {
+  getActiveConversationFlavor,
+  getActiveFlavor,
+} from "#/flavors/registry";
 import { StartTaskCard } from "./start-task-card/start-task-card";
 import { ConversationCardSkeleton } from "./conversation-card/conversation-card-skeleton";
 import { CompactConversationRow } from "./compact-conversation-row";
@@ -117,6 +121,9 @@ export function ConversationPanel({
   compact = false,
 }: ConversationPanelProps) {
   const { t } = useTranslation("openhands");
+  const conversationsHeadingKey =
+    getActiveFlavor()?.sidebar?.conversationsHeadingKey ??
+    I18nKey.SIDEBAR$CONVERSATIONS;
   const { conversationId: currentConversationId, navigate } = useNavigation();
   const { backend: activeBackend, orgId } = useActiveBackend();
   const { userId } = useAutomationPermissions();
@@ -125,9 +132,12 @@ export function ConversationPanel({
   // one's org id is the user id, and it has no other members to list for.
   const isTeamOrg =
     activeBackend.kind === "cloud" && !!orgId && !!userId && orgId !== userId;
+  // A flavor's list is only its heading and its conversations. A flavored
+  // conversation cannot be shared, so there is no shared list to switch to.
+  const inFlavor = getActiveConversationFlavor() !== null;
   // An Org Admin can also hide the list from the org's members.
   const canShowSharedList =
-    !compact && isTeamOrg && isSharedConversationDiscoveryEnabled;
+    !compact && !inFlavor && isTeamOrg && isSharedConversationDiscoveryEnabled;
   const [listScope, setListScope] = React.useState<"private" | "shared">(
     "private",
   );
@@ -1628,14 +1638,19 @@ export function ConversationPanel({
                   "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border",
                 )}
               >
-                {t(I18nKey.SIDEBAR$CONVERSATIONS)}
+                {t(conversationsHeadingKey)}
               </button>
             ) : (
               <span className="min-w-0 truncate text-sm font-medium text-muted">
-                {t(I18nKey.SIDEBAR$CONVERSATIONS)}
+                {t(conversationsHeadingKey)}
               </span>
             )}
-            <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <div
+              className={cn(
+                "ml-auto flex shrink-0 items-center gap-0.5",
+                inFlavor && "hidden",
+              )}
+            >
               <ConversationPanelNewThreadPicker
                 backendKind={activeBackend.kind}
               />

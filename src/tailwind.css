@@ -102,8 +102,8 @@
   --color-danger: var(--oh-color-danger);
   --color-danger-foreground: var(--oh-danger-foreground);
   /* Preserve the high-risk alert's existing dark warning colors. */
-  --color-high-risk-border: #FF0006;
-  --color-high-risk-surface: #4A0709;
+  --color-high-risk-border: #ff0006;
+  --color-high-risk-surface: #4a0709;
   --color-success: var(--oh-color-success);
   /* @spec MCP-004 — Form feedback follows readable theme text roles */
   --color-feedback-error: var(--oh-feedback-error);
@@ -160,14 +160,16 @@
   );
 
   /* Existing inset highlights keep their pixel geometry and public colors. */
-  --shadow-badge-inset: inset 0 1px 0 color-mix(in srgb, var(--oh-contrast) 18%, transparent);
+  --shadow-badge-inset: inset 0 1px 0
+    color-mix(in srgb, var(--oh-contrast) 18%, transparent);
   --shadow-reorder-before: inset 0 2px 0 0 var(--oh-focus);
   --shadow-reorder-after: inset 0 -2px 0 0 var(--oh-focus);
 
   /* Existing loading/activity decorations retain their exact paint and pixels. */
-  --color-automation-streaming: #D5C76B;
-  --shadow-automation-streaming: 0 0 24px rgba(213,199,107,0.24);
-  --shadow-session-ready: 0 0 0 3px color-mix(in srgb,var(--oh-status-success) 22%,transparent);
+  --color-automation-streaming: #d5c76b;
+  --shadow-automation-streaming: 0 0 24px rgba(213, 199, 107, 0.24);
+  --shadow-session-ready: 0 0 0 3px
+    color-mix(in srgb, var(--oh-status-success) 22%, transparent);
 
   /* Focus / interactive state aliases */
   --color-focus: var(--oh-focus);
@@ -282,13 +284,33 @@
   ); /* selected within a panel (on 800/925 bg) */
   /* Below-composer Focus-Forward chips: one token per state so every theme
      tunes them directly (see composerChip*ClassName in form-control-classes). */
-  --oh-chip-selected: var(--cool-grey-800); /* soft tint: a chosen workspace, environment, or plugins */
-  --oh-chip-selected-hover: color-mix(in srgb, var(--oh-chip-selected) 88%, var(--oh-contrast)); /* selected chip hover, a step toward the ink */
-  --oh-chip-quiet-hover: color-mix(in srgb, var(--oh-contrast) 8%, transparent); /* hover fill for an unselected / empty chip */
-  --oh-chip-locked: color-mix(in srgb, var(--oh-contrast) 8%, transparent); /* read-only fill once a conversation has started */
-  --oh-chip-border: var(--oh-border-subtle); /* outline for unselected, locked, and disabled chips */
+  --oh-chip-selected: var(
+    --cool-grey-800
+  ); /* soft tint: a chosen workspace, environment, or plugins */
+  --oh-chip-selected-hover: color-mix(
+    in srgb,
+    var(--oh-chip-selected) 88%,
+    var(--oh-contrast)
+  ); /* selected chip hover, a step toward the ink */
+  --oh-chip-quiet-hover: color-mix(
+    in srgb,
+    var(--oh-contrast) 8%,
+    transparent
+  ); /* hover fill for an unselected / empty chip */
+  --oh-chip-locked: color-mix(
+    in srgb,
+    var(--oh-contrast) 8%,
+    transparent
+  ); /* read-only fill once a conversation has started */
+  --oh-chip-border: var(
+    --oh-border-subtle
+  ); /* outline for unselected, locked, and disabled chips */
   --oh-chip-border-hover: var(--oh-border);
-  --oh-chip-open-border: color-mix(in srgb, var(--oh-focus) 50%, var(--oh-border)); /* chip whose popover is open */
+  --oh-chip-open-border: color-mix(
+    in srgb,
+    var(--oh-focus) 50%,
+    var(--oh-border)
+  ); /* chip whose popover is open */
   --oh-context-window-foreground: var(--oh-foreground);
   --oh-context-window-track-weight: 42%;
   --oh-scrollbar: color-mix(in srgb, var(--cool-grey-400) 30%, transparent);
@@ -321,21 +343,41 @@
     --cool-grey-800
   ); /* within-panel separators, list dividers */
   --oh-separator: rgba(113, 120, 136, 0.5);
-  --oh-divider: var(--oh-border-subtle);     /* rules between rows inside a card or panel */
+  --oh-divider: var(
+    --oh-border-subtle
+  ); /* rules between rows inside a card or panel */
   --oh-focus: #ffffff;
   --oh-status-success: #1fbd53;
   --oh-status-error: #ff684e;
   --oh-link: var(--cool-grey-100);
-  --oh-info: oklch(62.3% 0.214 259.815); /* informational blue: content links, update notices */
+  --oh-info: oklch(
+    62.3% 0.214 259.815
+  ); /* informational blue: content links, update notices */
   /* Status badge fills + inks. Dark palettes keep a translucent tint, so the ink
      is lightened until it clears 4.5:1 on the tint over every panel surface.
      Light palettes override the fill with an opaque tint (see light-plus.ts). */
-  --oh-success-soft: color-mix(in srgb, var(--oh-color-success) 10%, transparent);
-  --oh-success-soft-foreground: color-mix(in srgb, var(--oh-color-success) 55%, #ffffff);
+  --oh-success-soft: color-mix(
+    in srgb,
+    var(--oh-color-success) 10%,
+    transparent
+  );
+  --oh-success-soft-foreground: color-mix(
+    in srgb,
+    var(--oh-color-success) 55%,
+    #ffffff
+  );
   --oh-warning-soft: color-mix(in srgb, var(--oh-warning) 10%, transparent);
-  --oh-warning-soft-foreground: color-mix(in srgb, var(--oh-warning) 55%, #ffffff);
+  --oh-warning-soft-foreground: color-mix(
+    in srgb,
+    var(--oh-warning) 55%,
+    #ffffff
+  );
   --oh-danger-soft: color-mix(in srgb, var(--oh-color-danger) 10%, transparent);
-  --oh-danger-soft-foreground: color-mix(in srgb, var(--oh-color-danger) 55%, #ffffff);
+  --oh-danger-soft-foreground: color-mix(
+    in srgb,
+    var(--oh-color-danger) 55%,
+    #ffffff
+  );
   --oh-info-soft: color-mix(in srgb, var(--oh-info) 10%, transparent);
   --oh-info-soft-foreground: color-mix(in srgb, var(--oh-info) 55%, #ffffff);
   --oh-radius: 8px;
@@ -980,6 +1022,10 @@ code .token {
   padding-top: max(4rem, 28vh);
 }
 
+@utility flavor-home-top-space {
+  padding-top: calc(2rem + 8vh);
+}
+
 /* Fixed SVG illustration coordinates stay in pixels in embedded roots. */
 @utility file-drop-image {
   top: -40px;
@@ -1064,7 +1110,11 @@ code .token {
 }
 
 @utility bg-automation-pending {
-  background-image: repeating-linear-gradient(-45deg,var(--oh-muted) 0 1.5px,var(--oh-border) 1.5px 3px);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--oh-muted) 0 1.5px,
+    var(--oh-border) 1.5px 3px
+  );
 }
 
 /* Preserve the loading conversation's ordered percentage widths, at any root size. */
