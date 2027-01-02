@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   validateFiles,
   validateIndividualFileSizes,
@@ -134,13 +134,14 @@ describe("attachment size validation", () => {
 describe("attachment size validation under the Finance mount", () => {
   const TWENTY_FIVE_MEBIBYTES = 25 * MEBIBYTE;
 
-  function setMount(mount?: string) {
-    const globals = window as unknown as Record<string, unknown>;
-    if (mount) globals.__AGENT_CANVAS_MOUNT__ = mount;
-    else delete globals.__AGENT_CANVAS_MOUNT__;
+  // This suite runs without a browser, so the page's mount is stood in for.
+  function setMount(mount: string) {
+    vi.stubGlobal("window", { __AGENT_CANVAS_MOUNT__: mount });
   }
 
-  afterEach(() => setMount());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
 
   it("accepts a spreadsheet up to 25 MiB and rejects one byte over it", () => {
     setMount("/finance");

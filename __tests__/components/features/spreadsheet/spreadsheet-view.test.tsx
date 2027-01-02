@@ -53,8 +53,8 @@ function renderView(
 describe("SpreadsheetView", () => {
   beforeEach(() => {
     // The test environment lays nothing out; give the grid a size to draw in.
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(960);
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(480);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(960);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(480);
   });
 
   afterEach(() => {
