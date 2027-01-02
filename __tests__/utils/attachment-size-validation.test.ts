@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   validateFiles,
   validateIndividualFileSizes,
@@ -128,5 +128,67 @@ describe("attachment size validation", () => {
         [fileWithSize("existing.bin", 2 * MEBIBYTE)],
       ),
     ).toEqual({ isValid: true });
+  });
+});
+
+describe("attachment size validation under the Finance mount", () => {
+  const TWENTY_FIVE_MEBIBYTES = 25 * MEBIBYTE;
+
+  // This suite runs without a browser, so the page's mount is stood in for.
+  function setMount(mount: string) {
+    vi.stubGlobal("window", { __AGENT_CANVAS_MOUNT__: mount });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("accepts a spreadsheet up to 25 MiB and rejects one byte over it", () => {
+    setMount("/finance");
+
+    expect(
+      validateFiles([fileWithSize("Q4-budget.xlsx", TWENTY_FIVE_MEBIBYTES)]),
+    ).toEqual({ isValid: true });
+
+    expect(
+      validateFiles([fileWithSize("export.csv", TWENTY_FIVE_MEBIBYTES + 1)]),
+    ).toEqual({
+      isValid: false,
+      errorMessage: "Files exceeding 25MB are not allowed: export.csv",
+      oversizedFiles: ["export.csv"],
+    });
+  });
+
+  it("keeps the 3 MiB limit for files that are not spreadsheets", () => {
+    setMount("/finance");
+
+    expect(
+      validateFiles([fileWithSize("scan.pdf", THREE_MEBIBYTES + 1)]),
+    ).toEqual({
+      isValid: false,
+      errorMessage: "Files exceeding 3MB are not allowed: scan.pdf",
+      oversizedFiles: ["scan.pdf"],
+    });
+  });
+
+  it("does not count a large spreadsheet against the 3 MiB total of the other files", () => {
+    setMount("/finance");
+
+    expect(
+      validateFiles([
+        fileWithSize("Q4-budget.xlsx", 10 * MEBIBYTE),
+        fileWithSize("notes.md", THREE_MEBIBYTES),
+      ]),
+    ).toEqual({ isValid: true });
+  });
+
+  it("keeps the 3 MiB limit for a spreadsheet outside Finance", () => {
+    expect(
+      validateFiles([fileWithSize("Q4-budget.xlsx", THREE_MEBIBYTES + 1)]),
+    ).toEqual({
+      isValid: false,
+      errorMessage: "Files exceeding 3MB are not allowed: Q4-budget.xlsx",
+      oversizedFiles: ["Q4-budget.xlsx"],
+    });
   });
 });

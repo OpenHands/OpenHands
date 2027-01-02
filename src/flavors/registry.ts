@@ -2,7 +2,7 @@ import { getAgentCanvasRuntimeMount } from "#/utils/base-path";
 import { codeFlavor } from "./definitions/code";
 import { cyberFlavor } from "./definitions/cyber";
 import { financeFlavor } from "./definitions/finance";
-import type { FlavorDefinition } from "./types";
+import type { FlavorDefinition, FlavorPanel } from "./types";
 
 /** Every flavor, in the order the switcher lists them. */
 export const FLAVORS: readonly FlavorDefinition[] = [
@@ -24,4 +24,9 @@ export function getActiveFlavor(): FlavorDefinition | null {
 /** The flavor of the conversations this page lists, starts and opens. */
 export function getActiveConversationFlavor(): string | null {
   return getActiveFlavor()?.conversationFlavor ?? null;
+}
+
+/** Whether the flavor this page was opened as adds `panel` to conversations. */
+export function activeFlavorHasPanel(panel: FlavorPanel): boolean {
+  return getActiveFlavor()?.panels?.includes(panel) ?? false;
 }

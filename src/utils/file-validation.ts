@@ -1,3 +1,6 @@
+import { getActiveFlavor } from "#/flavors/registry";
+import { isSpreadsheetPath } from "#/spreadsheet/spreadsheet-path";
+
 const MAX_FILE_SIZE = 3 * 1024 * 1024; // 3MB maximum file size
 const MAX_TOTAL_SIZE = 3 * 1024 * 1024; // 3MB maximum total size for all files combined
 
@@ -8,18 +11,35 @@ export interface FileValidationResult {
 }
 
 /**
+ * The largest size `file` may have. A flavor can raise it for spreadsheets
+ * (Finance does); every other file keeps the general limit.
+ */
+function maxSizeOf(file: File): number {
+  const spreadsheetLimit = getActiveFlavor()?.spreadsheetUploadBytes;
+  return spreadsheetLimit && isSpreadsheetPath(file.name)
+    ? spreadsheetLimit
+    : MAX_FILE_SIZE;
+}
+
+/** Files under the general limit share one total; raised ones do not. */
+function countsTowardTotal(file: File): boolean {
+  return maxSizeOf(file) === MAX_FILE_SIZE;
+}
+
+/**
  * Validates individual file sizes
  */
 export function validateIndividualFileSizes(
   files: File[],
 ): FileValidationResult {
-  const oversizedFiles = files.filter((file) => file.size > MAX_FILE_SIZE);
+  const oversizedFiles = files.filter((file) => file.size > maxSizeOf(file));
 
   if (oversizedFiles.length > 0) {
     const fileNames = oversizedFiles.map((f) => f.name);
+    const limitMB = maxSizeOf(oversizedFiles[0]) / (1024 * 1024);
     return {
       isValid: false,
-      errorMessage: `Files exceeding 3MB are not allowed: ${fileNames.join(", ")}`,
+      errorMessage: `Files exceeding ${limitMB}MB are not allowed: ${fileNames.join(", ")}`,
       oversizedFiles: fileNames,
     };
   }
@@ -34,11 +54,12 @@ export function validateTotalFileSize(
   newFiles: File[],
   existingFiles: File[] = [],
 ): FileValidationResult {
-  const currentTotalSize = existingFiles.reduce(
-    (sum, file) => sum + file.size,
-    0,
-  );
-  const newFilesSize = newFiles.reduce((sum, file) => sum + file.size, 0);
+  const currentTotalSize = existingFiles
+    .filter(countsTowardTotal)
+    .reduce((sum, file) => sum + file.size, 0);
+  const newFilesSize = newFiles
+    .filter(countsTowardTotal)
+    .reduce((sum, file) => sum + file.size, 0);
   const totalSize = currentTotalSize + newFilesSize;
 
   if (totalSize > MAX_TOTAL_SIZE) {
