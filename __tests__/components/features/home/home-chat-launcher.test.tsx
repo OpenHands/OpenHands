@@ -651,6 +651,49 @@ describe("HomeChatLauncher", () => {
     ).toBeInTheDocument();
   });
 
+  describe("under a flavor's mount", () => {
+    const setMount = (mount?: string) => {
+      const globals = window as unknown as Record<string, unknown>;
+      if (mount) globals.__AGENT_CANVAS_MOUNT__ = mount;
+      else delete globals.__AGENT_CANVAS_MOUNT__;
+    };
+
+    afterEach(() => setMount());
+
+    it("offers the flavor's own home, without the Code or Automate choice and automation suggestions", () => {
+      setMount("/finance");
+
+      renderLauncher();
+
+      expect(
+        screen.queryByTestId("home-launcher-mode-code"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("recommended-automations-rail"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("stub-chat-submit")).toBeEnabled();
+      expect(screen.getByTestId("stub-chat-submit")).toHaveAttribute(
+        "data-placeholder",
+        "FLAVOR$FINANCE_HOME_PLACEHOLDER",
+      );
+    });
+
+    it("does not accept a message in Cyber until a domain is verified", () => {
+      setMount("/cyber");
+
+      renderLauncher();
+
+      expect(screen.getByTestId("stub-chat-submit")).toBeDisabled();
+      expect(screen.getByTestId("stub-chat-submit")).toHaveAttribute(
+        "data-placeholder",
+        "FLAVOR$CYBER_HOME_LOCKED",
+      );
+      expect(
+        screen.getByText("FLAVOR$CYBER_NO_VERIFIED_DOMAIN"),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("clears the stored Home draft when a /model command is handled", async () => {
     const createSpy = vi.spyOn(
       AgentServerConversationService,

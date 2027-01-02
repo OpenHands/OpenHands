@@ -701,6 +701,9 @@ export const RESERVED_CONVERSATION_TAG_KEYS: ReadonlySet<string> = new Set([
   // hovercard names the profile instead of echoing the raw id and revision.
   "agentprofileid",
   "agentprofilerevision",
+  // The domain flavor a Cloud conversation belongs to, which the app server
+  // stamps as a tag and never lets a tag PATCH change.
+  "openhandsflavor",
   // Projects board state the Agent Server owns: whether the agent ended on
   // a question (`turn`, `ask`), why it resolved a conversation, and the pull
   // requests a member opened (`prs`). The board, the resolved banner and the

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  buildAgentCanvasBuildPath,
   buildAgentCanvasPath,
   buildAgentCanvasUrl,
   getAgentCanvasBasePath,
@@ -10,6 +11,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   delete (window as unknown as Record<string, unknown>)
     .__AGENT_CANVAS_BASE_PATH__;
+  delete (window as unknown as Record<string, unknown>).__AGENT_CANVAS_MOUNT__;
 });
 
 describe("Agent Canvas base path", () => {
@@ -32,6 +34,32 @@ describe("Agent Canvas base path", () => {
 
     expect(getAgentCanvasBasePath()).toBe("/canvas");
     expect(buildAgentCanvasPath("settings")).toBe("/canvas/settings");
+  });
+
+  it("follows the mount the server declared for this page", () => {
+    // One build is served at several paths; links must stay under the path
+    // the page was opened at, not the one baked into the build.
+    vi.stubEnv("VITE_BASE_PATH", "/canvas");
+    (window as unknown as Record<string, unknown>).__AGENT_CANVAS_MOUNT__ =
+      "/code";
+
+    expect(getAgentCanvasBasePath()).toBe("/code");
+    expect(buildAgentCanvasPath("/settings")).toBe("/code/settings");
+    expect(buildAgentCanvasUrl("/shared/conversations/abc")).toBe(
+      `${window.location.origin}/code/shared/conversations/abc`,
+    );
+  });
+
+  it("keeps files of the build itself on the build's own path", () => {
+    // The page head is rendered at build time, so its icon and manifest links
+    // must not change with the mount.
+    vi.stubEnv("VITE_BASE_PATH", "/canvas");
+    (window as unknown as Record<string, unknown>).__AGENT_CANVAS_MOUNT__ =
+      "/code";
+
+    expect(buildAgentCanvasBuildPath("/favicon.svg")).toBe(
+      "/canvas/favicon.svg",
+    );
   });
 
   it("leaves paths that carry their own origin untouched", () => {

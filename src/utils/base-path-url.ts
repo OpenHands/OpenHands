@@ -12,3 +12,11 @@ export function withBasePathSlash(
   if (location.pathname !== base.slice(0, -1)) return null;
   return `${base}${location.search}${location.hash}`;
 }
+
+/**
+ * The router basename for this page: the mount the server declared when one
+ * build is served at several paths, otherwise the base the build was made for.
+ */
+export function resolveRouterBase(buildBase: string, mount: string): string {
+  return mount ? `${mount}/` : buildBase;
+}

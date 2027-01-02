@@ -734,6 +734,35 @@ describe("handleLaunchChildConversationAction", () => {
       });
     });
 
+    it("keeps the child under the path this page is served at on the same host", async () => {
+      (window as unknown as Record<string, unknown>).__AGENT_CANVAS_MOUNT__ =
+        "/code";
+      mockPickCloudBackend.mockReturnValueOnce({
+        ...cloudBackend,
+        host: window.location.origin,
+      });
+      mockCreateCloudAppConversation.mockResolvedValue({
+        id: "start-task-id",
+        app_conversation_id: "cloud-child-id",
+        status: "READY",
+      });
+
+      try {
+        await handleLaunchChildConversationAction(
+          action({ target: "cloud" }),
+          PARENT_ID,
+          nextToolCallId(),
+        );
+
+        expect(reportedResult()).toMatchObject({
+          url: `${window.location.origin}/code/conversations/cloud-child-id`,
+        });
+      } finally {
+        delete (window as unknown as Record<string, unknown>)
+          .__AGENT_CANVAS_MOUNT__;
+      }
+    });
+
     it("guides the agent back to local when no cloud backend is connected", async () => {
       mockPickCloudBackend.mockReturnValueOnce(null);
 

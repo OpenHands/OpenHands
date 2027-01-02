@@ -113,6 +113,9 @@ export interface AppConversationStartRequest {
   plugins?: PluginSpec[] | null; // Plugins to load when starting the conversation
   client_tools?: ClientToolSpec[] | null; // Browser/client-handled tools registered with the runtime
   tags?: Record<string, string> | null; // Conversation tags to persist at start
+  // The domain flavor to start the conversation in (Cloud only). The server
+  // refuses one that is not turned on for the user.
+  flavor?: string | null;
   // One-off launch from a saved AgentProfile, resolved server-side (#3727).
   // Accepted by the cloud app-server (OpenHands #15060) on
   // POST /api/v1/app-conversations; the local path uses the encrypted
@@ -235,6 +238,12 @@ export interface AppConversation {
    * carry the ACP subprocess model for display).
    */
   agent_kind?: "openhands" | "acp" | null;
+  /**
+   * The domain flavor the conversation belongs to (Cloud only), set by the
+   * server when it started and never changed. Absent or null for an ordinary
+   * conversation.
+   */
+  flavor?: string | null;
   launched_agent_profile?: LaunchedAgentProfile | null;
   /**
    * For ACP conversations, the registry key of the ACP CLI server the

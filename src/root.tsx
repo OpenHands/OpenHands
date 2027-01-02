@@ -50,7 +50,7 @@ import { useRestoreMarsTunnels } from "#/hooks/use-mars-tunnel-backend";
 import { QUERY_KEYS } from "#/hooks/query/query-keys";
 import { AgentServerUIRoot } from "#/components/providers";
 import { TelemetryConsentBanner } from "#/components/features/analytics/telemetry-consent-banner";
-import { buildAgentCanvasPath } from "#/utils/base-path";
+import { buildAgentCanvasBuildPath } from "#/utils/base-path";
 import { useOnboardingCompletion } from "#/components/features/onboarding/use-onboarding-completion";
 import {
   NavigationProvider,
@@ -318,11 +318,11 @@ export const links: LinksFunction = () => [
   {
     rel: "icon",
     type: "image/svg+xml",
-    href: buildAgentCanvasPath("/favicon.svg"),
+    href: buildAgentCanvasBuildPath("/favicon.svg"),
   },
   {
     rel: "manifest",
-    href: buildAgentCanvasPath("/site.webmanifest"),
+    href: buildAgentCanvasBuildPath("/site.webmanifest"),
   },
 ];
 
